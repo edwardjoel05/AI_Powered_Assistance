@@ -2,7 +2,14 @@ Webcam YOLO + Depth Estimation Demo
 ====================================
 
 This app runs real-time object detection (YOLOv8) and depth estimation
-(Depth Anything V2) on your webcam feed, all locally on your machine.
+(Depth Anything V2 Metric Indoor Small) on your webcam feed, all locally
+on your machine.
+
+Distance is estimated from the depth map inside each detected object's
+bounding box, and the app reports the nearest detected object when enough
+valid depth data is available.
+If no detected object has enough valid depth pixels, the app falls back to
+the nearest visible surface in the full frame.
 
 
 How to Run
@@ -25,7 +32,7 @@ The launcher will:
   4. Open your browser to the app
 
 On the first run, the depth model weights will be downloaded from
-HuggingFace (~100 MB). This only happens once.
+Hugging Face. This only happens once.
 
 
 Requirements
@@ -33,3 +40,12 @@ Requirements
 - Python 3.9 or later
 - A webcam
 - An internet connection (first run only, to download model weights)
+
+
+Model Details
+-------------
+- Detection model: YOLOv8 (`yolov8n.pt` by default)
+- Distance model:
+  `depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf`
+- Distance output:
+  reported in both meters and feet
