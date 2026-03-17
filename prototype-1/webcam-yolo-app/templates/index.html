@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Webcam YOLO Demo</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="hero">
+        <div>
+          <p class="eyebrow">Quick Side Test</p>
+          <h1>Live webcam detection with YOLO and depth</h1>
+          <p class="subtitle">
+            This runs the webcam in your browser, sends sampled frames to a local AI backend,
+            draws boxes plus labels for whatever the model sees, and estimates how far the
+            nearest visible thing is from the camera.
+          </p>
+        </div>
+        <div class="status-card">
+          <div class="status-label">Backend</div>
+          <div id="healthText">Checking local server...</div>
+          <div class="status-meta">
+            Detection: {{ default_model }} on {{ default_device }}<br>
+            Depth: {{ default_depth_model }} on {{ default_depth_device }}
+          </div>
+        </div>
+      </section>
+
+      <section class="controls">
+        <button id="startButton" class="primary-button">Start Webcam</button>
+        <button id="toggleButton" class="secondary-button" disabled>Pause Detection</button>
+        <label class="slider-group" for="confidenceSlider">
+          <span>Confidence</span>
+          <input id="confidenceSlider" type="range" min="0.1" max="0.9" step="0.05" value="{{ default_confidence }}">
+          <strong id="confidenceValue">{{ default_confidence }}</strong>
+        </label>
+      </section>
+
+      <section class="viewer-grid">
+        <div class="viewer-card">
+          <div class="viewer-header">
+            <span>Camera</span>
+            <span id="statusText">Waiting for webcam permission.</span>
+          </div>
+          <div id="stage" class="video-stage">
+            <video id="video" playsinline autoplay muted></video>
+            <canvas id="overlay"></canvas>
+          </div>
+          <div class="distance-card">
+            <div class="distance-label">Closest thing</div>
+            <div id="distanceReadout" class="distance-value">Waiting for the first depth estimate...</div>
+            <div id="distanceMetaText" class="distance-meta">
+              Distance is approximate and updates as the camera feed is processed.
+            </div>
+          </div>
+        </div>
+
+        <aside class="stats-card">
+          <div class="stats-row">
+            <span>Objects</span>
+            <strong id="objectsCount">0</strong>
+          </div>
+          <div class="stats-row">
+            <span>Total Latency</span>
+            <strong id="latencyText">--</strong>
+          </div>
+          <div class="stats-row">
+            <span>Capture Size</span>
+            <strong id="captureSizeText">--</strong>
+          </div>
+          <div class="stats-row">
+            <span>Detection Rate</span>
+            <strong id="detectionRateText">--</strong>
+          </div>
+          <div class="stats-row">
+            <span>Depth Latency</span>
+            <strong id="depthLatencyText">--</strong>
+          </div>
+          <div class="stats-row">
+            <span>Top Labels</span>
+            <strong id="labelsText">--</strong>
+          </div>
+          <p class="stats-note">
+            Frames never leave your machine. The browser posts them to your own local server at
+            <code>127.0.0.1</code> for inference and distance estimation.
+          </p>
+        </aside>
+      </section>
+    </main>
+
+    <script>
+      window.APP_CONFIG = {
+        captureMaxWidth: {{ capture_max_width|tojson }},
+        captureJpegQuality: {{ capture_jpeg_quality|tojson }},
+        targetFps: {{ target_fps|tojson }}
+      };
+    </script>
+    <script type="module" src="{{ url_for('static', filename='app.js') }}"></script>
+  </body>
+</html>
