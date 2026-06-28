@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import cv2
 import yaml
 
 V0_1_ROOT = Path(__file__).resolve().parents[1]
@@ -71,6 +72,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--device",
         default=None,
         help="Inference device override (cuda, cpu, mps)",
+    )
+    parser.add_argument(
+        "--log-every",
+        type=float,
+        default=None,
+        help="Seconds between console detection summaries (overrides config)",
     )
     return parser
 
@@ -144,14 +151,26 @@ def run_loop(args: argparse.Namespace) -> int:
             fullscreen=bool(display_cfg["fullscreen"]),
             show_fps=bool(display_cfg["show_fps"]),
         )
-        display.open()
+        try:
+            display.open()
+            print("Display window opened (DisplayPort/monitor output path active).")
+        except cv2.error as exc:
+            print(
+                "Display window could not be opened in this environment; "
+                f"TensorRT/DisplayPort verification requires Jetson desktop session. ({exc})"
+            )
+            display = None
 
     print(f"Model loaded: {detector.model_path}")
     print("Starting detection loop. Press 'q' to quit.")
 
     frame_count = 0
     last_log = time.perf_counter()
-    log_every = float(runtime_cfg.get("log_every_seconds", 2.0))
+    log_every = (
+        float(args.log_every)
+        if args.log_every is not None
+        else float(runtime_cfg.get("log_every_seconds", 2.0))
+    )
     fps_value = 0.0
     fps_started = time.perf_counter()
     fps_frames = 0
