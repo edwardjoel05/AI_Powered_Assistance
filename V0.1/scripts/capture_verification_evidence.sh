@@ -12,6 +12,7 @@ REPO_ROOT="$(cd "${V0_1_ROOT}/.." && pwd)"
 BUS_JPG="${V0_1_ROOT}/tests/fixtures/bus.jpg"
 BUS_MP4="${SCRATCH}/bus_verification.mp4"
 MAKE_BUS_VIDEO="${V0_1_ROOT}/scripts/make_bus_video.py"
+VERIFICATION_STAMP="${V0_1_ROOT}/scripts/verification_stamp.txt"
 
 mkdir -p "${SCRATCH}"
 
@@ -21,12 +22,19 @@ if [[ -f .venv/bin/activate ]]; then
   source .venv/bin/activate
 fi
 
+EVIDENCE_ROUND="$(python3 -c "import re; from pathlib import Path; text=Path('${MAKE_BUS_VIDEO}').read_text(); m=re.search(r'^EVIDENCE_ROUND\\s*=\\s*(\\d+)', text, re.M); print(m.group(1) if m else 'unknown')")"
+
 echo "=== capture_verification_evidence ===" | tee "${SCRATCH}/capture_meta.log"
+echo "evidence_round=${EVIDENCE_ROUND}" | tee -a "${SCRATCH}/capture_meta.log"
+echo "captured_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a "${SCRATCH}/capture_meta.log"
 echo "scratch=${SCRATCH}" | tee -a "${SCRATCH}/capture_meta.log"
 echo "repo=${REPO_ROOT}" | tee -a "${SCRATCH}/capture_meta.log"
 echo "head=$(git -C "${REPO_ROOT}" rev-parse --short HEAD)" | tee -a "${SCRATCH}/capture_meta.log"
 echo "image_fixture=${BUS_JPG}" | tee -a "${SCRATCH}/capture_meta.log"
 echo "make_bus_video=${MAKE_BUS_VIDEO}" | tee -a "${SCRATCH}/capture_meta.log"
+if [[ -f "${VERIFICATION_STAMP}" ]]; then
+  echo "verification_stamp=$(cat "${VERIFICATION_STAMP}")" | tee -a "${SCRATCH}/capture_meta.log"
+fi
 
 test -f "${BUS_JPG}"
 test -f "${MAKE_BUS_VIDEO}"

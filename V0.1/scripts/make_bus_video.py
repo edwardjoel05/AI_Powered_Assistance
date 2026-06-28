@@ -8,11 +8,20 @@ from pathlib import Path
 
 import cv2
 
+EVIDENCE_ROUND = 26
+DEFAULT_FRAME_COUNT = 45
+DEFAULT_FPS = 15
+FRAME_LABEL_PREFIX = "video_frame_"
+
 V0_1_ROOT = Path(__file__).resolve().parents[1]
 BUS_JPG = V0_1_ROOT / "tests" / "fixtures" / "bus.jpg"
 
 
-def make_video(output_path: Path, frame_count: int = 45) -> Path:
+def make_video(
+    output_path: Path,
+    frame_count: int = DEFAULT_FRAME_COUNT,
+    fps: int = DEFAULT_FPS,
+) -> Path:
     image = cv2.imread(str(BUS_JPG))
     if image is None:
         raise RuntimeError(f"failed to read fixture image: {BUS_JPG}")
@@ -22,7 +31,7 @@ def make_video(output_path: Path, frame_count: int = 45) -> Path:
     writer = cv2.VideoWriter(
         str(output_path),
         cv2.VideoWriter_fourcc(*"mp4v"),
-        15,
+        fps,
         (width, height),
     )
     if not writer.isOpened():
@@ -32,7 +41,7 @@ def make_video(output_path: Path, frame_count: int = 45) -> Path:
         frame = image.copy()
         cv2.putText(
             frame,
-            f"video_frame_{index}",
+            f"{FRAME_LABEL_PREFIX}{index}",
             (20, 40),
             cv2.FONT_HERSHEY_SIMPLEX,
             1.0,

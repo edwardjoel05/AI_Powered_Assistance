@@ -39,9 +39,10 @@ def test_image_file_source_reads_committed_bus_fixture() -> None:
 
 def test_video_file_source_reads_generated_bus_video(tmp_path: Path) -> None:
     pytest.importorskip("cv2")
-    from scripts.make_bus_video import make_video
+    from scripts.make_bus_video import FRAME_LABEL_PREFIX, make_video
 
     assert BUS_JPG.exists()
+    assert FRAME_LABEL_PREFIX == "video_frame_"
     video_path = tmp_path / "bus_test.mp4"
     make_video(video_path, frame_count=10)
 
