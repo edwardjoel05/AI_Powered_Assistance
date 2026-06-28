@@ -79,6 +79,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Seconds between console detection summaries (overrides config)",
     )
+    parser.add_argument(
+        "--save-frame",
+        default=None,
+        help="Save the last annotated frame to this image path (verification aid)",
+    )
     return parser
 
 
@@ -171,12 +176,12 @@ def run_loop(args: argparse.Namespace) -> int:
         if args.log_every is not None
         else float(runtime_cfg.get("log_every_seconds", 2.0))
     )
-    fps_value = 0.0
-    fps_started = time.perf_counter()
-    fps_frames = 0
+    loop_started = time.perf_counter()
+    last_annotated = None
 
     try:
         while True:
+            frame_started = time.perf_counter()
             ok, frame = frame_source.read()
             if not ok or frame is None:
                 print("Frame capture ended.")
@@ -185,22 +190,20 @@ def run_loop(args: argparse.Namespace) -> int:
             result = detector.detect(frame)
             detections = result["detections"]
             annotated = draw_detections(frame, detections, line_width=int(display_cfg["line_width"]))
-
-            fps_frames += 1
-            elapsed = time.perf_counter() - fps_started
-            if elapsed >= 1.0:
-                fps_value = fps_frames / elapsed
-                fps_frames = 0
-                fps_started = time.perf_counter()
+            last_annotated = annotated
 
             frame_count += 1
+            total_elapsed = time.perf_counter() - loop_started
+            fps_value = frame_count / total_elapsed if total_elapsed > 0 else 0.0
+
             now = time.perf_counter()
             if now - last_log >= log_every:
                 labels = [f"{d.label} {round(d.confidence * 100)}%" for d in detections]
+                overlay_changed = not (annotated == frame).all()
                 print(
                     f"frame={frame_count} fps={fps_value:.1f} "
                     f"inference_ms={result['inference_ms']} detections={len(detections)} "
-                    f"labels={labels}"
+                    f"labels={labels} overlay_rendered={overlay_changed}"
                 )
                 last_log = now
 
@@ -218,7 +221,15 @@ def run_loop(args: argparse.Namespace) -> int:
             if args.max_frames > 0 and frame_count >= args.max_frames:
                 break
 
+            _ = time.perf_counter() - frame_started
+
     finally:
+        if args.save_frame and last_annotated is not None:
+            save_path = Path(args.save_frame)
+            save_path.parent.mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(save_path), last_annotated)
+            print(f"Saved annotated frame with overlays to: {save_path}")
+
         frame_source.release()
         if display is not None:
             display.close()

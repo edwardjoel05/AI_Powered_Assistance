@@ -21,9 +21,9 @@ def test_resolve_model_path_prefers_missing_engine_fallback() -> None:
     assert resolved == str(PROTOTYPE_WEIGHTS)
 
 
-@pytest.mark.skipif(not PROTOTYPE_WEIGHTS.exists(), reason="prototype weights not available")
-@pytest.mark.skipif(not BUS_JPG.exists(), reason="bus.jpg fixture not available")
 def test_detector_returns_non_empty_detections_on_bus_image() -> None:
+    assert PROTOTYPE_WEIGHTS.exists(), f"missing weights: {PROTOTYPE_WEIGHTS}"
+    assert BUS_JPG.exists(), f"missing fixture: {BUS_JPG}"
     frame = cv2.imread(str(BUS_JPG))
     assert frame is not None
 

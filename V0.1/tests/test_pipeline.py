@@ -16,9 +16,9 @@ PROTOTYPE_WEIGHTS = REPO_ROOT / "local-model-prototype-1" / "webcam-yolo-app" / 
 BUS_JPG = Path(__file__).resolve().parent / "fixtures" / "bus.jpg"
 
 
-@pytest.mark.skipif(not PROTOTYPE_WEIGHTS.exists(), reason="prototype weights not available")
-@pytest.mark.skipif(not BUS_JPG.exists(), reason="bus.jpg fixture not available")
 def test_detector_finds_objects_on_bus_image() -> None:
+    assert PROTOTYPE_WEIGHTS.exists(), f"missing weights: {PROTOTYPE_WEIGHTS}"
+    assert BUS_JPG.exists(), f"missing fixture: {BUS_JPG}"
     frame = cv2.imread(str(BUS_JPG))
     assert frame is not None
 
@@ -39,9 +39,9 @@ def test_detector_finds_objects_on_bus_image() -> None:
     assert first.y2 > first.y1
 
 
-@pytest.mark.skipif(not PROTOTYPE_WEIGHTS.exists(), reason="prototype weights not available")
-@pytest.mark.skipif(not BUS_JPG.exists(), reason="bus.jpg fixture not available")
 def test_pipeline_produces_percent_labels_on_annotated_frame() -> None:
+    assert PROTOTYPE_WEIGHTS.exists(), f"missing weights: {PROTOTYPE_WEIGHTS}"
+    assert BUS_JPG.exists(), f"missing fixture: {BUS_JPG}"
     frame = cv2.imread(str(BUS_JPG))
     assert frame is not None
 
