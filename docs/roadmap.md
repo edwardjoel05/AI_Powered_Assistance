@@ -9,7 +9,7 @@ Build an affordable, real-time wearable navigation aid for people with visual im
 | Version | Focus | Status |
 |---------|-------|--------|
 | `local-model-prototype-1/` | Mac webcam demo (YOLO + depth via browser) | Complete |
-| **V0.1** | Jetson Orin Nano: USB camera → TensorRT YOLO → DisplayPort overlay | In progress |
+| **V0.1** | Jetson Orin Nano: USB camera → TensorRT YOLO → DisplayPort overlay | Complete |
 | V0.2 | Audio/TTS navigation cues from detection stream | Planned |
 | V0.3 | Depth estimation and approximate distance | Planned |
 | V0.4 | Indoor navigation class whitelist (doors, stairs, obstacles) | Planned |

@@ -9,6 +9,12 @@ from typing import Any
 import cv2
 import numpy as np
 
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+
+
+def is_image_path(source: str | int) -> bool:
+    return isinstance(source, str) and Path(source).suffix.lower() in IMAGE_EXTENSIONS
+
 V0_1_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = V0_1_ROOT.parent
 if str(REPO_ROOT) not in sys.path:
@@ -34,10 +40,19 @@ class FrameSource:
         self.fourcc = fourcc
         self.use_v4l2 = use_v4l2
         self._capture: cv2.VideoCapture | None = None
+        self._image_frame: np.ndarray | None = None
         self._synthetic = source == "synthetic"
+        self._image_mode = is_image_path(source)
 
     def open(self) -> None:
         if self._synthetic:
+            return
+
+        if self._image_mode:
+            frame = cv2.imread(str(self.source))
+            if frame is None:
+                raise RuntimeError(f"Failed to load image source: {self.source}")
+            self._image_frame = frame
             return
 
         if isinstance(self.source, str) and not self.source.isdigit():
@@ -61,6 +76,11 @@ class FrameSource:
                 self._capture.set(cv2.CAP_PROP_FOURCC, fourcc_code)
 
     def read(self) -> tuple[bool, np.ndarray | None]:
+        if self._image_mode:
+            if self._image_frame is None:
+                raise RuntimeError("FrameSource is not open. Call open() first.")
+            return True, self._image_frame.copy()
+
         if self._synthetic:
             frame = np.zeros((self.height, self.width, 3), dtype=np.uint8)
             cv2.rectangle(frame, (100, 100), (400, 400), (0, 255, 0), -1)
@@ -89,6 +109,15 @@ class FrameSource:
             self._capture = None
 
     def properties(self) -> dict[str, Any]:
+        if self._image_mode and self._image_frame is not None:
+            height, width = self._image_frame.shape[:2]
+            return {
+                "source": self.source,
+                "mode": "image",
+                "opened": True,
+                "width": width,
+                "height": height,
+            }
         if self._synthetic:
             return {
                 "source": "synthetic",

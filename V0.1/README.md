@@ -61,6 +61,7 @@ python src/main.py
 |------|-------------|
 | `--source 0` | USB camera index (default from config) |
 | `--source path/to/video.mp4` | Video file for testing |
+| `--source tests/fixtures/bus.jpg` | Committed still-image fixture (repeats each frame) |
 | `--source synthetic` | Built-in test pattern (no camera needed) |
 | `--no-display` | Headless mode (console FPS/detection logging only) |
 | `--max-frames N` | Stop after N frames |

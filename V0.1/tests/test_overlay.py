@@ -1,4 +1,4 @@
-"""Tests for overlay rendering on real frames."""
+"""Tests for overlay rendering with percent labels under boxes."""
 
 from __future__ import annotations
 

@@ -6,10 +6,15 @@ from pathlib import Path
 
 import numpy as np
 
-from src.camera import FrameSource
+from src.camera import FrameSource, is_image_path
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
-BUS_MP4 = FIXTURES / "bus.mp4"
+BUS_JPG = FIXTURES / "bus.jpg"
+
+
+def test_is_image_path_detects_jpg() -> None:
+    assert is_image_path(str(BUS_JPG)) is True
+    assert is_image_path("synthetic") is False
 
 
 def test_synthetic_frame_source_returns_pattern_frame() -> None:
@@ -30,10 +35,10 @@ def test_synthetic_frame_source_returns_pattern_frame() -> None:
     source.release()
 
 
-def test_video_file_source_reads_bus_fixture() -> None:
-    assert BUS_MP4.exists(), f"missing fixture video: {BUS_MP4}"
+def test_image_file_source_reads_committed_bus_fixture() -> None:
+    assert BUS_JPG.exists(), f"missing committed fixture: {BUS_JPG}"
 
-    source = FrameSource(source=str(BUS_MP4))
+    source = FrameSource(source=str(BUS_JPG))
     source.open()
 
     ok, frame = source.read()
@@ -43,5 +48,12 @@ def test_video_file_source_reads_bus_fixture() -> None:
     assert frame.shape[0] > 0 and frame.shape[1] > 0
 
     props = source.properties()
+    assert props["mode"] == "image"
     assert props["opened"] is True
+
+    ok2, frame2 = source.read()
+    assert ok2 is True
+    assert frame2 is not None
+    assert frame2.shape == frame.shape
+
     source.release()

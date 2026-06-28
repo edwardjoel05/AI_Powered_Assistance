@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise detector + overlay entry points on bus.jpg for verification."""
+"""Exercise detector + overlay entry points on committed bus.jpg fixture."""
 
 from __future__ import annotations
 

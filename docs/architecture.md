@@ -37,5 +37,5 @@ flowchart TB
 
 ## Platform Notes
 
-- **Development (Mac):** Test overlay and detection logic with `--source video.mp4` or `--no-display`
+- **Development (Mac):** Test overlay and detection logic with `--source tests/fixtures/bus.jpg`
 - **Deployment (Jetson):** Export TensorRT engine on-device; run from desktop session for DisplayPort output

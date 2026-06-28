@@ -36,7 +36,7 @@ def draw_detections(
     detections: list[Detection],
     line_width: int = 2,
 ) -> np.ndarray:
-    """Annotate frame with boxes and labels positioned under each box."""
+    """Annotate frame with boxes and percent labels positioned under each box."""
     annotated = frame.copy()
     height, width = annotated.shape[:2]
 

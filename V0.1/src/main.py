@@ -19,7 +19,7 @@ if str(REPO_ROOT) not in sys.path:
 if str(V0_1_ROOT) not in sys.path:
     sys.path.insert(0, str(V0_1_ROOT))
 
-from src.camera import FrameSource
+from src.camera import FrameSource, is_image_path
 from src.detector import YoloDetector
 from src.display import DisplayWindow
 from src.overlay import draw_detections
@@ -136,7 +136,14 @@ def run_loop(args: argparse.Namespace) -> int:
         height=int(camera_cfg["height"]),
         fps=int(camera_cfg["fps"]),
         fourcc=str(camera_cfg.get("fourcc", "MJPG")),
-        use_v4l2=source != "synthetic" and not (isinstance(source, str) and not str(source).isdigit()),
+        use_v4l2=(
+            source != "synthetic"
+            and (
+                isinstance(source, int)
+                or (isinstance(source, str) and source.isdigit())
+            )
+            and not (isinstance(source, str) and is_image_path(source))
+        ),
     )
     frame_source.open()
 

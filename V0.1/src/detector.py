@@ -1,4 +1,4 @@
-"""YOLO object detection with TensorRT engine preference."""
+"""YOLO object detection with TensorRT engine preference on Jetson."""
 
 from __future__ import annotations
 

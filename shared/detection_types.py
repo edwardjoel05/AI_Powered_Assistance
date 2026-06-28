@@ -1,4 +1,4 @@
-"""Shared detection types used across V0.x versions."""
+"""Shared detection types and label formatting across V0.x versions."""
 
 from __future__ import annotations
 

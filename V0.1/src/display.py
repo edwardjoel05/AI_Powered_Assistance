@@ -1,4 +1,4 @@
-"""Fullscreen display output for DisplayPort monitor."""
+"""Fullscreen display output for DisplayPort-connected monitor."""
 
 from __future__ import annotations
 
