@@ -22,7 +22,7 @@ if str(REPO_ROOT) not in sys.path:
 
 
 class FrameSource:
-    """Capture frames from a USB camera, video file, or synthetic test pattern."""
+    """Capture frames from USB camera, video file, still image, or synthetic pattern."""
 
     def __init__(
         self,
@@ -84,15 +84,7 @@ class FrameSource:
         if self._synthetic:
             frame = np.zeros((self.height, self.width, 3), dtype=np.uint8)
             cv2.rectangle(frame, (100, 100), (400, 400), (0, 255, 0), -1)
-            cv2.putText(
-                frame,
-                "synthetic",
-                (120, 260),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                1.0,
-                (255, 255, 255),
-                2,
-            )
+            cv2.putText(frame, "synthetic", (120, 260), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 2)
             return True, frame
 
         if self._capture is None:
@@ -111,20 +103,9 @@ class FrameSource:
     def properties(self) -> dict[str, Any]:
         if self._image_mode and self._image_frame is not None:
             height, width = self._image_frame.shape[:2]
-            return {
-                "source": self.source,
-                "mode": "image",
-                "opened": True,
-                "width": width,
-                "height": height,
-            }
+            return {"source": self.source, "mode": "image", "opened": True, "width": width, "height": height}
         if self._synthetic:
-            return {
-                "source": "synthetic",
-                "width": self.width,
-                "height": self.height,
-                "fps": self.fps,
-            }
+            return {"source": "synthetic", "width": self.width, "height": self.height, "fps": self.fps}
         if self._capture is None:
             return {"source": self.source, "opened": False}
         return {

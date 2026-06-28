@@ -42,48 +42,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Jetson Orin Nano object detection with DisplayPort overlay (V0.1)"
     )
-    parser.add_argument(
-        "--config",
-        default=str(V0_1_ROOT / "config.yaml"),
-        help="Path to config.yaml",
-    )
-    parser.add_argument(
-        "--source",
-        default=None,
-        help="Camera index, video path, or 'synthetic' for test frames",
-    )
-    parser.add_argument(
-        "--model",
-        default=None,
-        help="Override model path (.engine or .pt)",
-    )
-    parser.add_argument(
-        "--no-display",
-        action="store_true",
-        help="Run detection loop without opening a display window",
-    )
-    parser.add_argument(
-        "--max-frames",
-        type=int,
-        default=0,
-        help="Stop after N frames (0 = run until quit)",
-    )
-    parser.add_argument(
-        "--device",
-        default=None,
-        help="Inference device override (cuda, cpu, mps)",
-    )
-    parser.add_argument(
-        "--log-every",
-        type=float,
-        default=None,
-        help="Seconds between console detection summaries (overrides config)",
-    )
-    parser.add_argument(
-        "--save-frame",
-        default=None,
-        help="Save the last annotated frame to this image path (verification aid)",
-    )
+    parser.add_argument("--config", default=str(V0_1_ROOT / "config.yaml"))
+    parser.add_argument("--source", default=None)
+    parser.add_argument("--model", default=None)
+    parser.add_argument("--no-display", action="store_true")
+    parser.add_argument("--max-frames", type=int, default=0)
+    parser.add_argument("--device", default=None)
+    parser.add_argument("--log-every", type=float, default=None)
+    parser.add_argument("--save-frame", default=None)
     return parser
 
 
@@ -188,7 +154,6 @@ def run_loop(args: argparse.Namespace) -> int:
 
     try:
         while True:
-            frame_started = time.perf_counter()
             ok, frame = frame_source.read()
             if not ok or frame is None:
                 print("Frame capture ended.")
@@ -227,8 +192,6 @@ def run_loop(args: argparse.Namespace) -> int:
 
             if args.max_frames > 0 and frame_count >= args.max_frames:
                 break
-
-            _ = time.perf_counter() - frame_started
 
     finally:
         if args.save_frame and last_annotated is not None:

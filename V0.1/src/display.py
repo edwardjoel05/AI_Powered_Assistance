@@ -9,8 +9,6 @@ FONT = cv2.FONT_HERSHEY_SIMPLEX
 
 
 class DisplayWindow:
-    """Manage an OpenCV display window for live annotated frames."""
-
     def __init__(
         self,
         window_name: str = "AI Powered Assistance V0.1",
@@ -25,11 +23,7 @@ class DisplayWindow:
     def open(self) -> None:
         cv2.namedWindow(self.window_name, cv2.WINDOW_NORMAL)
         if self.fullscreen:
-            cv2.setWindowProperty(
-                self.window_name,
-                cv2.WND_PROP_FULLSCREEN,
-                cv2.WINDOW_FULLSCREEN,
-            )
+            cv2.setWindowProperty(self.window_name, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
         self._opened = True
 
     def show(
@@ -42,28 +36,17 @@ class DisplayWindow:
         if not self._opened:
             raise RuntimeError("DisplayWindow is not open. Call open() first.")
 
-        display_frame = frame
+        display_frame = frame.copy() if self.show_fps else frame
         if self.show_fps:
-            display_frame = frame.copy()
             hud_lines = []
             if fps is not None:
                 hud_lines.append(f"FPS: {fps:.1f}")
             if inference_ms is not None:
                 hud_lines.append(f"Inference: {inference_ms:.1f} ms")
             hud_lines.append(f"Detections: {detection_count}")
-
             y = 24
             for line in hud_lines:
-                cv2.putText(
-                    display_frame,
-                    line,
-                    (12, y),
-                    FONT,
-                    0.6,
-                    (255, 255, 255),
-                    2,
-                    lineType=cv2.LINE_AA,
-                )
+                cv2.putText(display_frame, line, (12, y), FONT, 0.6, (255, 255, 255), 2, lineType=cv2.LINE_AA)
                 y += 24
 
         cv2.imshow(self.window_name, display_frame)

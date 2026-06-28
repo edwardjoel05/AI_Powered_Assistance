@@ -20,7 +20,6 @@ from shared.detection_types import Detection
 
 
 def resolve_model_path(engine_path: str | Path, fallback_path: str | Path) -> str:
-    """Prefer TensorRT engine; fall back to PyTorch weights."""
     engine = Path(engine_path)
     if engine.is_file():
         return str(engine.resolve())
@@ -66,8 +65,6 @@ def parse_yolo_results(result: Any, names: dict[int, str] | list[str]) -> list[D
 
 
 class YoloDetector:
-    """Run YOLO inference and return structured detections."""
-
     def __init__(
         self,
         engine_path: str | Path,
@@ -97,10 +94,8 @@ class YoloDetector:
                 verbose=False,
             )
         elapsed_ms = (time.perf_counter() - started) * 1000
-
         result = results[0]
         detections = parse_yolo_results(result, result.names)
-
         return {
             "detections": detections,
             "inference_ms": round(elapsed_ms, 1),

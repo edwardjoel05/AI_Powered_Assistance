@@ -11,6 +11,7 @@ V0_1_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_ROOT="$(cd "${V0_1_ROOT}/.." && pwd)"
 BUS_JPG="${V0_1_ROOT}/tests/fixtures/bus.jpg"
 BUS_MP4="${SCRATCH}/bus_verification.mp4"
+MAKE_BUS_VIDEO="${V0_1_ROOT}/scripts/make_bus_video.py"
 
 mkdir -p "${SCRATCH}"
 
@@ -23,9 +24,12 @@ fi
 echo "=== capture_verification_evidence ===" | tee "${SCRATCH}/capture_meta.log"
 echo "scratch=${SCRATCH}" | tee -a "${SCRATCH}/capture_meta.log"
 echo "repo=${REPO_ROOT}" | tee -a "${SCRATCH}/capture_meta.log"
+echo "head=$(git -C "${REPO_ROOT}" rev-parse --short HEAD)" | tee -a "${SCRATCH}/capture_meta.log"
 echo "image_fixture=${BUS_JPG}" | tee -a "${SCRATCH}/capture_meta.log"
+echo "make_bus_video=${MAKE_BUS_VIDEO}" | tee -a "${SCRATCH}/capture_meta.log"
 
 test -f "${BUS_JPG}"
+test -f "${MAKE_BUS_VIDEO}"
 
 python3 scripts/make_bus_video.py "${BUS_MP4}" | tee -a "${SCRATCH}/capture_meta.log"
 test -f "${BUS_MP4}"
@@ -56,15 +60,19 @@ python3 src/main.py \
 
 {
   echo "=== Grep evidence $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
-  rg -n "82%|under each|DisplayPort|TensorRT|V4L2|MJPG|fullscreen|overlay_rendered|Display window opened|video_frame_" \
+  rg -n "make_bus_video|video_frame_|82%|under each|DisplayPort|TensorRT|V4L2|MJPG|fullscreen|overlay_rendered|Display window opened" \
     "${V0_1_ROOT}/src" "${V0_1_ROOT}/scripts" "${V0_1_ROOT}/README.md" "${V0_1_ROOT}/tests" || true
 } | tee "${SCRATCH}/v01_grep_evidence.txt"
 
 {
   echo "=== Repo layout $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
   ls -la "${REPO_ROOT}"
-  echo "=== V0.1 tracked files (git ls-tree HEAD V0.1) ==="
+  echo "=== HEAD commit ==="
+  git -C "${REPO_ROOT}" log -1 --oneline
+  echo "=== V0.1 tracked files (git ls-tree HEAD) ==="
   git -C "${REPO_ROOT}" ls-tree -r --name-only HEAD V0.1 docs shared
+  echo "=== On-disk V0.1/scripts ==="
+  ls -la "${V0_1_ROOT}/scripts"
   echo "=== On-disk V0.1/src ==="
   ls -la "${V0_1_ROOT}/src"
   echo "=== On-disk tests/fixtures ==="
@@ -74,9 +82,21 @@ python3 src/main.py \
 {
   echo "=== git diff --name-only ${GIT_BASE}..HEAD ==="
   git -C "${REPO_ROOT}" diff --name-only "${GIT_BASE}..HEAD"
-  echo "=== git log -3 --oneline ==="
-  git -C "${REPO_ROOT}" log -3 --oneline
-  echo "=== assert tracked paths exist on disk ==="
+  echo "=== git log -5 --oneline ==="
+  git -C "${REPO_ROOT}" log -5 --oneline
+  echo "=== required V0.1 paths ==="
+  for path in \
+    V0.1/scripts/make_bus_video.py \
+    V0.1/scripts/capture_verification_evidence.sh \
+    V0.1/src/main.py \
+    V0.1/src/camera.py \
+    V0.1/src/detector.py \
+    V0.1/src/overlay.py \
+    V0.1/src/display.py \
+    V0.1/tests/fixtures/bus.jpg; do
+    test -e "${REPO_ROOT}/${path}" && echo "ok ${path}" || echo "MISSING ${path}"
+  done
+  echo "=== assert all diff paths exist ==="
   while IFS= read -r path; do
     [[ -z "${path}" ]] && continue
     test -e "${REPO_ROOT}/${path}" || { echo "MISSING: ${path}" >&2; exit 1; }
