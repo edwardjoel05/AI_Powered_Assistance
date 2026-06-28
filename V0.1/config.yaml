@@ -1,0 +1,23 @@
+camera:
+  device_index: 0
+  width: 1280
+  height: 720
+  fps: 30
+  fourcc: MJPG
+
+model:
+  engine_path: models/yolo11n.engine
+  fallback_path: yolo11n.pt
+  image_size: 640
+  conf_threshold: 0.35
+  iou_threshold: 0.45
+  device: cuda
+
+display:
+  window_name: "AI Powered Assistance V0.1"
+  fullscreen: true
+  show_fps: true
+  line_width: 2
+
+runtime:
+  log_every_seconds: 2.0

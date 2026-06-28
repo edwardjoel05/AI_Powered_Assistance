@@ -1,0 +1,9 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+V0.1/.venv/
+V0.1/models/*.engine
+V0.1/models/*.pt
+!V0.1/models/.gitkeep
+local-model-prototype-1/webcam-yolo-app/.venv/
