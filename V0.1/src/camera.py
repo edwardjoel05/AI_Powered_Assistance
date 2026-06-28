@@ -129,6 +129,7 @@ class FrameSource:
             return {"source": self.source, "opened": False}
         return {
             "source": self.source,
+            "mode": "video",
             "opened": self._capture.isOpened(),
             "width": int(self._capture.get(cv2.CAP_PROP_FRAME_WIDTH)),
             "height": int(self._capture.get(cv2.CAP_PROP_FRAME_HEIGHT)),
