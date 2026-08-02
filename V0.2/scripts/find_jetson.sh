@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead
+# Project: AI Powered Assistance — https://github.com/edwardjoel05/AI_Powered_Assistance
 # Find APA Jetson on the LAN when DHCP IP may have changed.
 set -u
 HOST="${APA_JETSON_HOST:-aditano-desktop.local}"

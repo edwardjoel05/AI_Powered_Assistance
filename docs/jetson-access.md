@@ -1,3 +1,4 @@
+<!-- Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead -->
 # Jetson access & rediscovery (APA)
 
 IP is **DHCP** — do not treat `192.168.1.203` as permanent.

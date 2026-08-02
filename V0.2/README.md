@@ -1,3 +1,4 @@
+<!-- Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead -->
 # V0.2 — Live nav stack (TTS + depth HUD + power UI)
 
 Spoken navigation cues and Jetson UI for assistive guidance. Builds on **V0.1** capture/detect/display.

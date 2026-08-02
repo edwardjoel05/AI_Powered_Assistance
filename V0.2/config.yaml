@@ -1,3 +1,5 @@
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead
+# Project: AI Powered Assistance
 # V0.2 — nav-focused open-vocab detect + depth + TTS
 # source: csi0 = Jetson CAM0 via nvargus; 0 = USB V4L2
 camera:

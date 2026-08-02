@@ -1,11 +1,15 @@
+<!-- Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead -->
 # Agent / session handoff — AI Powered Assistance
 
 **Last updated:** 2026-08-01 (Joy / Hermes + Tone)  
+**Primary author (code + Jetson):** **Anthony M. DiTano** — see `AUTHORS.md`, `.github/CODEOWNERS`  
 **Canonical git:** https://github.com/edwardjoel05/AI_Powered_Assistance (`main`)  
 **Local Mac path:** `/Users/anthonyditano/Documents/GitHub/AI Powered Assistance`  
 **On-device path:** `aditano@<jetson>:~/AI_Powered_Assistance/` (rsync from Mac)
 
-Read this first if you are **Grok Build, Codex, Claude Code, or a new Hermes session**.
+Read this first if you are **Grok Build, Codex, Claude Code, a teammate, or a new Hermes session**.
+
+**Attribution:** Do not remove `Author: Anthony M. DiTano` headers from V0.1 / V0.2 / shared / Jetson docs when editing. Add your name in commits for your changes.
 
 ---
 

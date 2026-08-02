@@ -1,3 +1,6 @@
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead
+# Project: AI Powered Assistance — https://github.com/edwardjoel05/AI_Powered_Assistance
+
 """Re-export V0.1 detector."""
 
 from ._v01_import import load_v01_module

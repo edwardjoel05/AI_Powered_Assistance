@@ -1,3 +1,4 @@
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / Jetson lead
 [Unit]
 Description=AI Powered Assistance V0.2 kiosk launch
 After=display-manager.service multi-user.target

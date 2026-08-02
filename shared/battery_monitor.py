@@ -1,3 +1,6 @@
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead
+# Project: AI Powered Assistance — https://github.com/edwardjoel05/AI_Powered_Assistance
+
 """Battery status: sysfs power_supply, or INA219 pack voltage → estimated %."""
 
 from __future__ import annotations

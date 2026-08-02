@@ -1,3 +1,6 @@
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead
+# Project: AI Powered Assistance — https://github.com/edwardjoel05/AI_Powered_Assistance
+
 """Load V0.1 modules by file path to avoid clashing with V0.2's ``src`` package."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+<!-- Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead -->
 <!-- harness-round-12 -->
 # Architecture Overview
 

@@ -1,0 +1,16 @@
+# CODEOWNERS — AI Powered Assistance
+# GitHub review ownership. Names are GitHub usernames.
+# Primary implementer / captain: Anthony M. DiTano (@aditano)
+
+# Default: captain reviews core paths
+* @aditano
+
+# Jetson edge stack (Anthony DiTano lead)
+/V0.1/ @aditano
+/V0.2/ @aditano
+/shared/ @aditano
+/docs/HANDOFF.md @aditano
+/docs/jetson-access.md @aditano
+/docs/roadmap.md @aditano
+/docs/architecture.md @aditano
+/AUTHORS.md @aditano

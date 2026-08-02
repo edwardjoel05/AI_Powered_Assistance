@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead
+# Project: AI Powered Assistance — https://github.com/edwardjoel05/AI_Powered_Assistance
 # Launch APA V0.2 on Jetson — single instance, GUI-safe autostart.
 # Log: ~/apa-autostart.log
 

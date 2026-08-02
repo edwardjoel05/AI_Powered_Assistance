@@ -1,3 +1,6 @@
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead
+# Project: AI Powered Assistance — https://github.com/edwardjoel05/AI_Powered_Assistance
+
 # harness-round-12 / csi-nvargus-2026-08-01
 """Camera capture via OpenCV: USB/V4L2, CSI (nvargus GStreamer), file, image, synthetic."""
 

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead
+# Project: AI Powered Assistance — https://github.com/edwardjoel05/AI_Powered_Assistance
+
 """V0.2 entry: camera → YOLO → depth distance HUD → TTS cues → pause/quit UI."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+<!-- Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead -->
 <!-- 2026-08-01 handoff refresh -->
 # AI Powered Assistance — Roadmap
 

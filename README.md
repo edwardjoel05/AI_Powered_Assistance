@@ -1,3 +1,4 @@
+<!-- Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead -->
 <!-- handoff 2026-08-01 -->
 # AI Powered Assistance
 
@@ -13,6 +14,17 @@ Affordable, real-time assistive navigation using edge AI — converting visual i
 | [`docs/architecture.md`](docs/architecture.md) | System sketch |
 
 **GitHub (canonical):** https://github.com/edwardjoel05/AI_Powered_Assistance (`main`)
+
+## Team & authorship
+
+| Name | Role |
+|------|------|
+| **Anthony M. DiTano** | Captain · hardware / Jetson · primary author of V0.1/V0.2 edge stack in this repo |
+| Ted Joel | Teammate (GitHub org/repo host) |
+| An Phan | Teammate |
+| Dr. Maggie Wang | Advisor |
+
+See **[`AUTHORS.md`](AUTHORS.md)** and **[`.github/CODEOWNERS`](.github/CODEOWNERS)**. Source files carry Anthony DiTano author headers on paths he implemented.
 
 ## Project structure
 

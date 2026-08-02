@@ -1,3 +1,6 @@
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead
+# Project: AI Powered Assistance — https://github.com/edwardjoel05/AI_Powered_Assistance
+
 """Cue policy: direction bins, class priority, cooldown, and phrase building.
 
 Selects a single highest-priority navigation-relevant detection and turns it
