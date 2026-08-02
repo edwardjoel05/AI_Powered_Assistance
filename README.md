@@ -1,38 +1,37 @@
-<!-- harness-round-12 -->
+<!-- handoff 2026-08-01 -->
 # AI Powered Assistance
 
 Affordable, real-time assistive navigation using edge AI — converting visual information into actionable guidance for people with visual impairment.
+
+## Start here (humans + agents)
+
+| Doc | Why |
+|-----|-----|
+| **[`docs/HANDOFF.md`](docs/HANDOFF.md)** | **Full continuity** — hardware, what’s live, power caveats, run/deploy |
+| [`docs/jetson-access.md`](docs/jetson-access.md) | Find the Jetson if DHCP IP changes |
+| [`docs/roadmap.md`](docs/roadmap.md) | Version milestones |
+| [`docs/architecture.md`](docs/architecture.md) | System sketch |
+
+**GitHub (canonical):** https://github.com/edwardjoel05/AI_Powered_Assistance (`main`)
 
 ## Project structure
 
 | Path | Description |
 |------|-------------|
 | [`local-model-prototype-1/`](local-model-prototype-1/) | Mac webcam prototype (YOLO + depth via browser) |
-| [`V0.1/`](V0.1/) | Jetson Orin Nano: USB camera → TensorRT YOLO → DisplayPort overlay |
-| [`V0.2/`](V0.2/) | TTS navigation cues (priority + direction + non-blocking speech) |
-| [`docs/`](docs/) | Cross-version roadmap, architecture, and plans |
-| [`shared/`](shared/) | Shared types and utilities across versions |
+| [`V0.1/`](V0.1/) | Jetson capture + detector + overlay + display |
+| [`V0.2/`](V0.2/) | Live nav app: world detect, depth HUD, TTS cues, power UI, autostart |
+| [`docs/`](docs/) | Roadmap, architecture, **HANDOFF**, plans |
+| [`shared/`](shared/) | Depth, battery, telemetry, detection types |
 
-## Roadmap
+## Current status (2026-08-01)
 
-See [`docs/roadmap.md`](docs/roadmap.md) for version milestones (V0.1 through V0.5).
+- **Jetson Orin Nano Super** running **V0.2 live**: CSI IMX219, YOLO-World (doors/stairs/…), depth distance HUD, battery/temp/watts, FULL/LOW power, pause/desktop/shutdown UI, boot autostart.
+- Still needed: **wider camera**, **speaker**, wearable packaging, haptics later.
 
-## Quick start (V0.1)
+## Quick start
 
-On the Jetson Orin Nano:
-
-```bash
-cd V0.1
-./scripts/setup_jetson.sh
-./scripts/export_model.sh
-python src/main.py
-```
-
-See [`V0.1/README.md`](V0.1/README.md) for full setup and usage.
-
-## Quick start (V0.2 TTS)
-
-Mac headless smoke (log backend, no speakers required):
+### Mac (tests / headless smoke)
 
 ```bash
 cd V0.2
@@ -42,4 +41,18 @@ pytest tests/ -q
 python src/main.py --source ../V0.1/tests/fixtures/bus.jpg --no-display --tts-backend log --max-frames 10
 ```
 
-See [`V0.2/README.md`](V0.2/README.md) for Jetson audio setup (`espeak-ng` + `pyttsx3`).
+### Jetson (live)
+
+```bash
+# from Mac: find board
+./V0.2/scripts/find_jetson.sh
+ssh aditano@aditano-desktop.local
+
+bash ~/AI_Powered_Assistance/V0.2/scripts/run_live.sh --tts-backend log
+```
+
+Full setup, power modes, and deploy notes: **`docs/HANDOFF.md`**.
+
+## Roadmap
+
+See [`docs/roadmap.md`](docs/roadmap.md). High level: V0.1 see → V0.2 hear → depth/whitelist polish → wearable → haptics → V1 demo.

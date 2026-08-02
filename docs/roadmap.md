@@ -1,42 +1,48 @@
-<!-- harness-round-12 / joy-2026-08-01 -->
+<!-- 2026-08-01 handoff refresh -->
 # AI Powered Assistance — Roadmap
 
 ## Vision
 
-Build an affordable, real-time wearable navigation aid for people with visual impairment. The device converts live camera input into actionable spatial information — starting with visual detection, then audio cues, then distance-aware guidance.
+Affordable, real-time wearable navigation aid for people with visual impairment. Live camera → spatial info (detect → audio → distance → later haptics), **on-device** on Jetson.
 
 ## Versions
 
 | Version | Focus | Status |
 |---------|-------|--------|
-| `local-model-prototype-1/` | Mac webcam demo (YOLO + depth via browser) | Complete |
-| **V0.1** | Jetson Orin Nano: USB camera → TensorRT YOLO → DisplayPort overlay | **Complete on hardware (2026-08-01)** |
-| **V0.2** | Audio/TTS navigation cues from detection stream | **In progress** — plan: `docs/plans/v0.2-tts-navigation-cues.md` |
-| V0.3 | Depth estimation and approximate distance | Planned |
-| V0.4 | Indoor navigation class whitelist (doors, stairs, obstacles) | Planned |
-| V0.5 | Wearable prototype (headless, portable power, compact form) | Planned |
+| `local-model-prototype-1/` | Mac webcam demo (YOLO + depth browser) | Complete |
+| **V0.1** | Jetson: camera → YOLO/TRT → DP overlay | **Complete on hardware (2026-08-01)** |
+| **V0.2** | TTS cues + live Jetson nav stack | **Live on hardware** — world model, CSI, depth HUD, power UI, autostart (see `docs/HANDOFF.md`) |
+| **V0.3** | Depth packaging / distance-aware cues | **Partial** — metric depth already in V0.2 HUD; still need cue phrasing + reliability |
+| **V0.4** | Indoor nav class discipline | **Partial** — YOLO-World nav vocab + priorities live; still tune false positives |
+| V0.5 | Wearable form (headless, battery, mount) | Planned |
+| V0.6+ | Haptics, field robustness | Planned |
+| V1.0 | Capstone demo product | Planned |
 
-## V0.1 Success Criteria
+## V0.2 live success criteria (met / partial)
 
-- Live USB camera feed on DisplayPort with bounding boxes
-- Confidence shown as percent under each label (e.g. `chair 82%`)
-- >= 15 FPS at 720p or >= 25 FPS at 640p on Jetson Orin Nano Dev Kit
-- Hardware green: Orin Nano Super P3766, JP R36.4.x, `yolo11n.engine` on-device
+| Criterion | State |
+|-----------|--------|
+| Spoken cue priority + L/C/R | Met (log or pyttsx3) |
+| Nav-relevant classes incl. doors | Met (YOLO-World) |
+| Non-blocking TTS | Met |
+| Unit tests cue/tts | Met (28 tests) |
+| CSI camera path | Met (IMX219 nvargus) |
+| Distance on HUD | Met (Depth Anything metric) |
+| Power FULL/LOW UI | Met (LOW: 0.5s infer + 25W when nvpmodel allows) |
+| Autostart on boot | Implemented — verify after each reboot via `~/apa-autostart.log` |
+| Speaker hardware | **Open** |
+| Wide FOV camera | **Open** |
 
-## V0.2 Success Criteria
+## Near-term priorities
 
-- Spoken cue for highest-priority detection with left/center/right
-- Navigation class filter + cooldown (no COCO spam)
-- Non-blocking TTS; headless+audio path works
-- Unit tests for cue policy; Mac + Jetson run docs
+1. Hardware: **wider camera + speaker**  
+2. Confirm **autostart** every cold boot  
+3. Tune world classes / conf to cut junk labels  
+4. Speak distance in TTS phrases (not only HUD)  
+5. Wearable power/mount  
+6. Haptics spike  
 
-## Near-term notes (Grok Build + Joy, 2026-08-01)
+## Agent continuity
 
-After V0.1 live demo, next engineering priorities:
-
-1. Stabilize platform (power, heat, autostart)
-2. Measure real FPS with C270
-3. **V0.2 TTS** — speak top object + direction without looking at monitor
-4. Class filtering for navigation-relevant labels
-5. Parallel: haptics/GPIO vest path (not blocking V0.2)
-6. Then V0.3 depth
+**Always read `docs/HANDOFF.md` first.**  
+Git: `https://github.com/edwardjoel05/AI_Powered_Assistance` · push/pull `main`.
