@@ -1,0 +1,13 @@
+# V0.2 TTS navigation cues
+#
+# Unit tests (cue_policy + log TTS) need only:
+PyYAML>=6.0
+pytest>=7.0.0
+pyttsx3>=2.90
+
+# Full main.py pipeline also needs V0.1 detection stack:
+#   pip install -r ../V0.1/requirements-jetson.txt
+# (ultralytics, opencv-python, numpy)
+#
+# Note: on macOS, pyttsx3 pulls pyobjc (large). For CI/headless use
+#   --tts-backend log  (no speakers required).

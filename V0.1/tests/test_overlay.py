@@ -1,3 +1,4 @@
+# harness-round-12
 """Tests for overlay rendering with percent labels under boxes."""
 
 from __future__ import annotations

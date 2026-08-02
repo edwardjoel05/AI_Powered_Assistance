@@ -1,0 +1,10 @@
+[Unit]
+Description=AI Powered Assistance V0.2 (DISABLED — use GNOME autostart)
+# Kept for optional re-enable. GUI autostart is more reliable with OpenCV/X11.
+
+[Service]
+Type=oneshot
+ExecStart=/bin/true
+
+[Install]
+WantedBy=

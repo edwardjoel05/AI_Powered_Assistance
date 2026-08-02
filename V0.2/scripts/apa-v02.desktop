@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=AI Powered Assistance V0.2
+Comment=Autostart camera navigation after login
+Exec=/bin/bash /home/aditano/AI_Powered_Assistance/V0.2/scripts/run_live.sh
+Path=/home/aditano/AI_Powered_Assistance/V0.2
+Terminal=false
+X-GNOME-Autostart-enabled=true
+# Delay so GNOME + nvargus are ready
+X-GNOME-Autostart-Delay=20
+StartupNotify=false
+OnlyShowIn=GNOME;Unity;XFCE;

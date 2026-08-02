@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# harness-round-12
 # Jetson Orin Nano setup for V0.1 object detection pipeline.
 
 set -euo pipefail

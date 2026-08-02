@@ -1,3 +1,4 @@
+# harness-round-12
 """Tests for shared detection type formatting."""
 
 from __future__ import annotations

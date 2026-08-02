@@ -1,3 +1,4 @@
+<!-- harness-round-12 -->
 # V0.1 test fixtures
 
 - `bus.jpg` — committed Ultralytics bus sample image (git-tracked)

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# harness-round-12
 """Exercise detector + overlay entry points on committed bus.jpg fixture."""
 
 from __future__ import annotations

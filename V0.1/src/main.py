@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# harness-round-21
 """V0.1 entry point: USB camera -> YOLO -> DisplayPort overlay."""
 
 from __future__ import annotations

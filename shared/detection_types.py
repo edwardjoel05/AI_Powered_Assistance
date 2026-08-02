@@ -1,3 +1,4 @@
+# harness-round-12
 """Shared detection types and label formatting across V0.x versions."""
 
 from __future__ import annotations

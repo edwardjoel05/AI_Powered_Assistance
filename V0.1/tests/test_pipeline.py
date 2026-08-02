@@ -1,3 +1,4 @@
+# harness-round-12
 """Integration tests for detector + overlay on real fixture imagery."""
 
 from __future__ import annotations

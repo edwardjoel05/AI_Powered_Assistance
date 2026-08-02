@@ -1,3 +1,4 @@
+<!-- harness-round-12 -->
 # V0.1 — Jetson Orin Nano Object Detection
 
 Real-time USB camera object detection with bounding boxes and percent-confidence labels on a DisplayPort monitor.

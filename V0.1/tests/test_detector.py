@@ -1,3 +1,4 @@
+# harness-round-12
 """Tests for YOLO detector using real model weights."""
 
 from __future__ import annotations
