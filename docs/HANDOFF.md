@@ -2,14 +2,14 @@
 # Agent / session handoff — AI Powered Assistance
 
 **Last updated:** 2026-08-01 (Joy / Hermes + Tone)  
-**Primary author (code + Jetson):** **Anthony M. DiTano** — see `AUTHORS.md`, `.github/CODEOWNERS`  
+**Primary author (code + Jetson):** **Anthony M. DiTano**
 **Canonical git:** https://github.com/edwardjoel05/AI_Powered_Assistance (`main`)  
 **Local Mac path:** `/Users/anthonyditano/Documents/GitHub/AI Powered Assistance`  
 **On-device path:** `aditano@<jetson>:~/AI_Powered_Assistance/` (rsync from Mac)
 
 Read this first if you are **Grok Build, Codex, Claude Code, a teammate, or a new Hermes session**.
 
-**Attribution:** Do not remove `Author: Anthony M. DiTano` headers from V0.1 / V0.2 / shared / Jetson docs when editing. Add your name in commits for your changes.
+**Attribution:** Git history and source-file headers record implementation authorship. Add your name in commits for your changes.
 
 ---
 
@@ -128,6 +128,7 @@ python -u src/main.py --source csi0 --device cuda --tts-backend log
 
 ```bash
 cd V0.2 && source .venv/bin/activate
+python ../V0.1/scripts/download_test_model.py
 pytest tests/ -q
 python src/main.py --source ../V0.1/tests/fixtures/bus.jpg --no-display --tts-backend log --max-frames 10
 ```

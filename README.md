@@ -15,7 +15,7 @@ Affordable, real-time assistive navigation using edge AI — converting visual i
 
 **GitHub (canonical):** https://github.com/edwardjoel05/AI_Powered_Assistance (`main`)
 
-## Team & authorship
+## Team
 
 | Name | Role |
 |------|------|
@@ -24,7 +24,7 @@ Affordable, real-time assistive navigation using edge AI — converting visual i
 | An Phan | Teammate |
 | Dr. Maggie Wang | Advisor |
 
-See **[`AUTHORS.md`](AUTHORS.md)** and **[`.github/CODEOWNERS`](.github/CODEOWNERS)**. Source files carry Anthony DiTano author headers on paths he implemented.
+Git history and source-file headers record implementation authorship.
 
 ## Project structure
 
@@ -49,6 +49,7 @@ See **[`AUTHORS.md`](AUTHORS.md)** and **[`.github/CODEOWNERS`](.github/CODEOWNE
 cd V0.2
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt -r ../V0.1/requirements-jetson.txt
+python ../V0.1/scripts/download_test_model.py
 pytest tests/ -q
 python src/main.py --source ../V0.1/tests/fixtures/bus.jpg --no-display --tts-backend log --max-frames 10
 ```

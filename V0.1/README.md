@@ -108,9 +108,12 @@ YOLO inference and overlay logic can be tested without Jetson hardware:
 
 ```bash
 pip install -r requirements-jetson.txt
+python scripts/download_test_model.py
 python src/main.py --source synthetic --no-display --max-frames 5 --device cpu
 pytest tests/
 ```
+
+The model-download command stores `yolov8n.pt` in the ignored prototype-model path used by the integration tests. Model weights are not stored in Git.
 
 TensorRT export and DisplayPort fullscreen require the Jetson.
 

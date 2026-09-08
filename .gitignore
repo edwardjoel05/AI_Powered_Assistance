@@ -1,21 +1,23 @@
-# harness-round-12
+# macOS
 .DS_Store
+
+# Python bytecode and test caches
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.cache/
+
+# Virtual environments
 .venv/
 **/.venv/
-V0.1/.venv/
-V0.2/.venv/
-V0.1/models/*.engine
-V0.1/models/*.pt
-V0.2/models/*.engine
-V0.2/models/*.pt
-!V0.1/models/.gitkeep
-!V0.2/models/.gitkeep
+
+# Model weights and inference artifacts
 *.engine
 *.pt
 !**/tests/**/*.pt
+!V0.1/models/.gitkeep
+!V0.2/models/.gitkeep
+
+# Generated test media and runtime output
 V0.1/tests/fixtures/bus.mp4
-local-model-prototype-1/webcam-yolo-app/.venv/
 *.log
-.cache/
