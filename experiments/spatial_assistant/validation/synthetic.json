@@ -1,0 +1,15 @@
+{
+  "frames": 100,
+  "tracked_frames": 100,
+  "keyframes": 19,
+  "loop_closures": 2,
+  "object_nodes": 3,
+  "cloud_points": 9050,
+  "p50_frame_ms": 11.4,
+  "p95_frame_ms": 33.87,
+  "p95_local_cue_ms": 1.09,
+  "peak_process_rss_mb": 188.2,
+  "source": "synthetic RGB-D / fixture labels",
+  "note": "Host measurements; not Jetson benchmarks. Simulator labels are fixtures.",
+  "synthetic_trajectory_rmse_m": 0.0466
+}
