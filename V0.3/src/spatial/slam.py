@@ -104,6 +104,16 @@ class RGBDSLAM:
         if not len(pixels):
             return Features(pixels, None, np.empty((0, 3)))
         u, v = np.rint(pixels).astype(int).T
+        h, w = frame.depth.shape
+        # Round can land on H/W; drop OOB keypoints instead of IndexError.
+        inside = (u >= 0) & (u < w) & (v >= 0) & (v < h)
+        if not np.all(inside):
+            pixels = pixels[inside]
+            u, v = u[inside], v[inside]
+            if desc is not None:
+                desc = desc[inside]
+            if not len(pixels):
+                return Features(pixels, None, np.empty((0, 3)))
         z = frame.depth[v, u]
         points = np.c_[(pixels[:, 0]-frame.K[0, 2])*z/frame.K[0, 0],
                        (pixels[:, 1]-frame.K[1, 2])*z/frame.K[1, 1], z]

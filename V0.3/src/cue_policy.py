@@ -149,7 +149,7 @@ class CuePolicy:
                 right_min=self.config.right_min,
             )
             meters = None
-            if distances_m is not None and index < len(distances_m):
+            if distances_m is not None and len(distances_m) == len(detections) and index < len(distances_m):
                 meters = distances_m[index]
             phrase = self.build_phrase(det.label, direction, distance_m=meters)
             candidates.append(

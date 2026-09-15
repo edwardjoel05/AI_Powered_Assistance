@@ -9,9 +9,10 @@ Affordable, real-time assistive navigation using edge AI — converting visual i
 | Doc | Why |
 |-----|-----|
 | **[`docs/HANDOFF.md`](docs/HANDOFF.md)** | **Full continuity** — hardware, what’s live, power caveats, run/deploy |
+| [`docs/v0.3-overview.md`](docs/v0.3-overview.md) | **What V0.3 does** — system diagram and behavior |
 | [`docs/jetson-access.md`](docs/jetson-access.md) | Find the Jetson if DHCP IP changes |
 | [`docs/roadmap.md`](docs/roadmap.md) | Version milestones |
-| [`docs/architecture.md`](docs/architecture.md) | System sketch |
+| [`docs/architecture.md`](docs/architecture.md) | System sketch across versions |
 | [`docs/depth-model-research.md`](docs/depth-model-research.md) | Depth model default + reevaluate notes |
 
 **GitHub (canonical):** https://github.com/edwardjoel05/AI_Powered_Assistance (`main`)  

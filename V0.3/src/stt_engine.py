@@ -67,6 +67,9 @@ class SttEngine:
             del frames, _time
             if status:
                 print(f"STT capture status: {status}", flush=True)
+            if self.max_seconds > 0 and self._started is not None:
+                if time.monotonic() - self._started >= self.max_seconds:
+                    return
             chunks.append(np.asarray(indata[:, 0], dtype=np.float32).copy())
 
         self._chunks = chunks

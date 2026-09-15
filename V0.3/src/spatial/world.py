@@ -37,10 +37,11 @@ class ObjectNode:
 
 
 class WorldMap:
-    def __init__(self, graph, voxel_size=.10, max_objects=500):
+    def __init__(self, graph, voxel_size=.10, max_objects=500, min_confidence=.25):
         self.graph = graph
         self.voxel_size = voxel_size
         self.max_objects = max_objects
+        self.min_confidence = float(min_confidence)
         self.objects: list[ObjectNode] = []
         self.next_id = 1
 
@@ -54,7 +55,7 @@ class WorldMap:
         anchor = tracking.keyframe_id
         T_anchor_camera = inverse(self.graph.keyframes[anchor].pose) @ tracking.pose
         for d in frame.detections:
-            if not np.isfinite(d.confidence) or not .5 <= d.confidence <= 1:
+            if not np.isfinite(d.confidence) or not self.min_confidence <= d.confidence <= 1:
                 continue
             x1, y1, x2, y2 = d.bbox
             x1, x2 = max(0,x1), min(w,x2)

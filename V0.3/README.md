@@ -7,7 +7,8 @@ local VLM → TTS. No desktop UI (saves GPU/CPU). Always MAXN_SUPER.
 
 Research software, **not a validated mobility aid**.
 
-> **Agents:** [`../docs/HANDOFF.md`](../docs/HANDOFF.md) and
+> **Agents:** [`../docs/HANDOFF.md`](../docs/HANDOFF.md),
+> [`../docs/v0.3-overview.md`](../docs/v0.3-overview.md), and
 > [`../docs/depth-model-research.md`](../docs/depth-model-research.md).
 
 ## Layout

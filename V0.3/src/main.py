@@ -286,7 +286,6 @@ def run_loop(args: argparse.Namespace) -> int:
         fourcc=str(camera_cfg.get("fourcc", "MJPG")),
         use_v4l2=use_v4l2,
     )
-    frame_source.open()
     K = camera_intrinsics(
         camera_cfg, int(camera_cfg["width"]), int(camera_cfg["height"])
     )
@@ -368,7 +367,15 @@ def run_loop(args: argparse.Namespace) -> int:
         max_keyframes=int(slam_cfg.get("max_keyframes", 180)),
         min_inliers=int(slam_cfg.get("min_inliers", 18)),
     ) if slam_enabled else None
-    world = WorldMap(slam.graph, voxel_size=float(slam_cfg.get("voxel_size", 0.10))) if slam else None
+    world = (
+        WorldMap(
+            slam.graph,
+            voxel_size=float(slam_cfg.get("voxel_size", 0.10)),
+            min_confidence=float(slam_cfg.get("map_min_confidence", 0.25)),
+        )
+        if slam
+        else None
+    )
 
     vlm = None
     if vlm_enabled:
@@ -445,12 +452,16 @@ def run_loop(args: argparse.Namespace) -> int:
     last_tracking = Tracking("lost", None)
     stream_t0 = time.monotonic()
     exit_code = 0
+    pending_answer: dict | None = None
 
     try:
+        frame_source.open()
         while not stop["flag"]:
             ok, frame = frame_source.read()
             if not ok or frame is None:
                 logger.line("Frame capture ended.")
+                if args.max_frames <= 0 or processed_count < args.max_frames:
+                    exit_code = 1
                 break
 
             run_detect = processed_count % detect_every == 0 or not last_detections
@@ -465,6 +476,13 @@ def run_loop(args: argparse.Namespace) -> int:
             run_depth = depth is not None and (
                 last_depth_map is None or processed_count % depth_every == 0
             )
+            # Stale per-detection metres must not outlive a new detection set.
+            if (
+                distances_m is not None
+                and len(distances_m) != len(detections)
+            ):
+                distances_m = None
+                last_distances_m = None
             if run_depth and depth is not None:
                 depth_out = depth.estimate(frame, detections)
                 last_depth_ms = float(depth_out["depth_inference_ms"])
@@ -545,26 +563,34 @@ def run_loop(args: argparse.Namespace) -> int:
                 elif transcript:
                     logger.event("question_no_map", question=transcript)
 
-            answer = conversation.poll()
+            fresh = conversation.poll()
+            if fresh is not None:
+                pending_answer = fresh
+            answer = pending_answer
             if answer is not None:
                 now = time.monotonic()
                 allowed = arbiter.conversation_allowed(now)
                 spoken = False
                 if allowed and tts is not None:
                     spoken = tts.speak(str(answer.get("text", "")), interrupt=False)
-                logger.conversation(
-                    {
-                        "question": answer.get("question"),
-                        "text": answer.get("text"),
-                        "backend": answer.get("backend"),
-                        "model_generated": answer.get("model_generated"),
-                        "spoken": spoken,
-                        "blocked": not allowed,
-                        "error": answer.get("error"),
-                    }
-                )
+                elif allowed:
+                    # No TTS backend: treat as delivered so we do not hold forever.
+                    spoken = True
+                if fresh is not None or spoken:
+                    logger.conversation(
+                        {
+                            "question": answer.get("question"),
+                            "text": answer.get("text"),
+                            "backend": answer.get("backend"),
+                            "model_generated": answer.get("model_generated"),
+                            "spoken": spoken,
+                            "blocked": not allowed,
+                            "error": answer.get("error"),
+                        }
+                    )
                 if spoken:
                     logger.line(f"ANSWER {answer.get('backend')}: {answer.get('text')}")
+                    pending_answer = None
 
             processed_count += 1
             fps_window_frames += 1
