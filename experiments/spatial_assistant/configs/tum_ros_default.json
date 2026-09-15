@@ -1,5 +1,0 @@
-{
-  "K": [[525.0, 0, 319.5], [0, 525.0, 239.5], [0, 0, 1]],
-  "distortion": [0, 0, 0, 0, 0],
-  "note": "TUM recommended ROS default intrinsics for preregistered RGB-D; depth units are 1/5000 metre. Do not apply an additional depth correction factor."
-}
