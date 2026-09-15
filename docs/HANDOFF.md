@@ -1,9 +1,10 @@
 <!-- Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead -->
 # Agent / session handoff — AI Powered Assistance
 
-**Last updated:** 2026-08-01 (Joy / Hermes + Tone)  
+**Last updated:** 2026-09-15 (V0.3 headless on `anthony_dev`)  
 **Primary author (code + Jetson):** **Anthony M. DiTano**
 **Canonical git:** https://github.com/edwardjoel05/AI_Powered_Assistance (`main`)  
+**Play branch:** `anthony_dev` (do not merge to `main` unless asked)  
 **Local Mac path:** `/Users/anthonyditano/Documents/GitHub/AI Powered Assistance`  
 **On-device path:** `aditano@<jetson>:~/AI_Powered_Assistance/` (rsync from Mac)
 
@@ -15,11 +16,13 @@ Read this first if you are **Grok Build, Codex, Claude Code, a teammate, or a ne
 
 ## What the product is
 
-Senior design assistive edge vision for people with visual impairment: camera → detect nav-relevant objects → optional depth → spoken cues (+ later haptics). Captain: **Tone (Anthony DiTano)**. Teammates: Ted Joel, An Phan. Advisor: Maggie Wang.
+Senior design assistive edge vision for people with visual impairment: camera → detect nav-relevant objects → metric depth → 3D map → spoken cues + on-demand local conversation. Captain: **Tone (Anthony DiTano)**. Teammates: Ted Joel, An Phan. Advisor: Maggie Wang.
+
+Research software, not a validated mobility aid.
 
 ---
 
-## Hardware (live)
+## Hardware (live + incoming)
 
 | Item | Detail |
 |------|--------|
@@ -29,46 +32,45 @@ Senior design assistive edge vision for people with visual impairment: camera �
 | User | `aditano` (passwordless sudo configured) |
 | Ethernet MAC | `48:b0:2d:f7:4f:16` (`enP8p1s0`) |
 | IP | **DHCP** — last seen `192.168.1.203`; **do not hardcode** |
-| Rediscover | `docs/jetson-access.md` or `V0.2/scripts/find_jetson.sh` |
-| Camera | CSI **IMX219 CAM0** via nvargus (`config` source `csi0`); FOV narrow — wider cam planned |
-| Display | DP fullscreen OpenCV UI |
-| Audio | TTS code ready (`pyttsx3`/`espeak-ng`); **speaker not always hooked up** — use `--tts-backend log` |
+| Rediscover | `docs/jetson-access.md` or `V0.3/scripts/find_jetson.sh` |
+| Camera | CSI **IMX219 CAM0** via nvargus (`config` source `csi0`); FOV narrow — wider/stereo cam later |
+| Display | **None** in V0.3 (headless; no X11 / OpenCV window) |
+| Audio | USB microphone + USB speaker (ALSA/Pulse). TTS: `system` (espeak-ng) or `log` |
+| Button | GPIO **BOARD pin 18**, active-low pull-up, **push-to-talk**. Change `gpio.board_pin` when wired. |
 | Battery | Pack voltage via **INA219 I2C bus 7 @ 0x41** (~12.x V 3S-ish); % is voltage curve estimate |
 | SSH host key ED25519 | `SHA256:EJIcbE6GL544HBcekT0aaZjffw5FSsz0hqzsKfBLGes` |
 
 ---
 
-## Software status (truth as of handoff)
+## Software status
 
-### Done / live on Jetson
+### V0.3 (current on `anthony_dev`)
 
 | Piece | Notes |
 |-------|--------|
-| **V0.1** | Camera → YOLO → overlay; TensorRT path; CSI + USB |
-| **V0.2 core** | Cue policy + TTS worker + tests (28 pytest) |
-| **Open-vocab detect** | `yolov8s-worldv2` backend (`model.backend: world`) with **door/stairs/hallway** etc. |
-| **Depth HUD** | Depth Anything V2 Metric Indoor Small; nearest + per-box m/ft |
-| **UI** | FPS, YOLO/Depth ms, Mode FULL/LOW, Batt%, Temp, Power W, nearest |
-| **Controls** | SPACE pause · L power · Q desktop · S shutdown (2-tap) · on-screen buttons |
-| **LOW power** | Infer every **0.5 s** (camera stays live — never long-sleep CSI). nvpmodel **25W (mode 1)** when switch applies without reboot |
-| **FULL power** | Uncapped detect; depth every 2 frames; **MAXN_SUPER (mode 2)** |
-| **Autostart** | GNOME `~/.config/autostart/apa-v02.desktop` + `/etc/xdg/autostart/`; system unit `apa-v02.service`; log `~/apa-autostart.log`; single-instance lock `~/.cache/apa-v02.lock` |
-| **Launch** | `V0.2/scripts/run_live.sh` |
+| Headless loop | `V0.3/src/main.py` — no HUD, no power UI, no desktop quit |
+| Power | Always **MAXN_SUPER (`nvpmodel -m 2`)**; FULL/LOW removed |
+| Detect | YOLO-World (same nav vocab as V0.2) |
+| Depth | Depth Anything V2 Metric Indoor Small (pluggable; Base is config A/B) |
+| SLAM / map | Promoted RGB-D SLAM + WorldMap; CSI RGB + metric depth Frames |
+| Cues | Corridor obstacle distances + nav object phrases; arbiter can interrupt |
+| Voice | GPIO PTT → faster-whisper STT → grounded map answer or loopback VLM → TTS |
+| Logs | `V0.3/runs/<timestamp>/` jsonl + tee `~/apa-v03.log` |
+| Launch | `V0.3/scripts/run_live.sh`, systemd `apa-v03.service` |
 
-### Important power caveats
+### Frozen
 
-- **7W = nvpmodel mode 3** requires **reboot** to enter/leave (golden image). **Do not** use for live UI toggle.
-- **15W = mode 0** broken/reboot on this Super image (EMC clk_cap errors).
-- Live toggle uses **25W (mode 1)** + software throttle. Never `nvpmodel --force` from the app.
+V0.1 and V0.2 remain in-tree as history. V0.2 GNOME autostart should be disabled if V0.3 owns the camera.
 
-### Not done / next
+### Depth reevaluate (not a blocker)
 
-1. Wider FOV / higher-res camera + always-on speaker  
-2. Tighten nav whitelist / fewer false classes  
-3. Formal **V0.3** packaging (depth is already partly in V0.2 HUD)  
-4. Wearable power/mount (V0.5)  
-5. Haptics (V0.6 path)  
-6. Autostart reliability after every reboot — verify `~/apa-autostart.log` if UI missing  
+After live combined-load logs (`depth_ms`, FPS, tracking, nearest jitter, thermals), revisit Indoor Base, UniDepth V2, Depth Pro, Metric3D v2. See `docs/depth-model-research.md`.
+
+### Power caveats (still true)
+
+- **7W = nvpmodel mode 3** requires reboot. Do not use.
+- **15W = mode 0** broken on this Super image.
+- Never `nvpmodel --force` from the app. V0.3 only applies mode 2.
 
 ---
 
@@ -76,106 +78,84 @@ Senior design assistive edge vision for people with visual impairment: camera �
 
 ```
 AI Powered Assistance/
-  README.md                 # entry
-  docs/HANDOFF.md           # THIS FILE — agent continuity
-  docs/jetson-access.md     # network rediscovery
-  docs/roadmap.md
-  docs/architecture.md
-  docs/plans/               # design notes
+  README.md
+  docs/HANDOFF.md
+  docs/depth-model-research.md
   shared/
-    detection_types.py
-    depth_estimate.py
-    battery_monitor.py
-    jetson_telemetry.py
-  V0.1/                     # capture, detector, overlay, display
-  V0.2/                     # main loop, cues, TTS, config, scripts
-  local-model-prototype-1/  # Mac browser prototype (historical)
+  V0.1/                     # capture, detector
+  V0.2/                     # frozen HUD/TTS/power UI
+  V0.3/                     # live headless spatial + voice
+  local-model-prototype-1/
 ```
 
-**Git remote:** `origin` → `https://github.com/edwardjoel05/AI_Powered_Assistance`  
-**Do not commit:** `.venv/`, `*.pt`, `*.engine`, logs (see `.gitignore`).
+**Do not commit:** `.venv/`, `*.pt`, `*.engine`, `V0.3/runs/*` (see `.gitignore`).
 
 ---
 
 ## How to run (Jetson)
 
 ```bash
-# find board from Mac
-./V0.2/scripts/find_jetson.sh
+./V0.3/scripts/find_jetson.sh
 ssh aditano@aditano-desktop.local
-
-# manual live (log TTS if no speaker)
-bash ~/AI_Powered_Assistance/V0.2/scripts/run_live.sh --tts-backend log
-
-# or
-cd ~/AI_Powered_Assistance/V0.2
-source ../V0.1/.venv/bin/activate
-export PYTHONPATH=/usr/lib/python3.10/dist-packages:$PYTHONPATH
-export DISPLAY=:0
-python -u src/main.py --source csi0 --device cuda --tts-backend log
+bash ~/AI_Powered_Assistance/V0.3/scripts/run_live.sh
+tail -f ~/apa-v03.log
 ```
 
 **Weights on device (not in git):**  
 - `~/AI_Powered_Assistance/V0.1/models/yolov8s-worldv2.pt`  
-- optional COCO `yolo11n.engine`  
-- HF cache for Depth Anything under `~/.cache/huggingface`
+- HF cache for Depth Anything under `~/.cache/huggingface`  
+- faster-whisper directory in `stt.model_dir` if STT is enabled  
+- local Ollama/llama.cpp loopback for VLM (`vlm.endpoint`)
 
-**Venv:** prefer `V0.1/.venv` on Jetson (torch/ultralytics/TRT). Mac V0.2 `.venv` for pytest only.
+**Venv:** prefer `V0.1/.venv` on Jetson.
 
 ---
 
 ## How to run (Mac smoke)
 
 ```bash
-cd V0.2 && source .venv/bin/activate
-python ../V0.1/scripts/download_test_model.py
+cd V0.3 && source .venv/bin/activate
 pytest tests/ -q
-python src/main.py --source ../V0.1/tests/fixtures/bus.jpg --no-display --tts-backend log --max-frames 10
+python src/main.py --source ../V0.1/tests/fixtures/bus.jpg \
+  --tts-backend log --depth-backend stub --no-stt --no-vlm --no-gpio --max-frames 10
 ```
 
 ---
 
-## Config knobs (`V0.2/config.yaml`)
+## Config knobs (`V0.3/config.yaml`)
 
 | Key | Meaning |
 |-----|---------|
 | `camera.source` | `csi0` on Jetson IMX219 |
-| `model.backend` | `world` (open-vocab) or `coco` / TRT engine |
-| `model.world_model` | `yolov8s-worldv2.pt` |
-| `model.classes` | nav vocabulary list |
-| `model.every_n_frames` | base detect stride (FULL uses power.full_*) |
-| `depth.*` | Depth Anything settings |
-| `power.low_frame_interval_s` | **0.5** — seconds between heavy infer in LOW |
-| `power.nvpmodel_full` | **2** MAXN_SUPER |
-| `power.nvpmodel_low` | **1** 25W |
-| `battery.i2c_bus/addr` | **7 / 0x41** INA219 |
-| `cues.priority_classes` | TTS ranking (stairs/doors high) |
+| `gpio.board_pin` | **18** BOARD; change when the button is wired |
+| `depth.backend` / `depth.model` | `depth_anything_v2` or `stub`; Indoor Small default |
+| `power.nvpmodel_mode` | **2** MAXN_SUPER only |
+| `audio.mic_device` / `speaker_device` | USB ALSA/Pulse names (`null` = default) |
+| `stt.model_dir` | local faster-whisper folder; empty disables STT |
+| `vlm.endpoint` | loopback only |
+| `logging.*` | run artifacts + `~/apa-v03.log` |
 
 ---
 
 ## Deploy from Mac after code changes
 
 ```bash
-# from repo root
-git pull origin main
-rsync -avz --exclude '.venv' --exclude '__pycache__' --exclude '.pytest_cache' \
-  V0.1/src V0.2 shared \
+git checkout anthony_dev
+rsync -avz --exclude '.venv' --exclude '__pycache__' --exclude '.pytest_cache' --exclude 'V0.3/runs' \
+  V0.1/src V0.3 shared \
   aditano@aditano-desktop.local:~/AI_Powered_Assistance/
-# restart app
-ssh aditano@aditano-desktop.local 'pkill -f "python3 -u src/main.py" || true; rmdir ~/.cache/apa-v02.lock 2>/dev/null; bash ~/AI_Powered_Assistance/V0.2/scripts/run_live.sh --tts-backend log &'
+ssh aditano@aditano-desktop.local 'pkill -f "V0.3/src/main.py" || true; rmdir ~/.cache/apa-v03.lock 2>/dev/null; bash ~/AI_Powered_Assistance/V0.3/scripts/run_live.sh &'
 ```
-
-Prefer **hostname/mDNS** over last IP.
 
 ---
 
 ## Continuity rules for agents
 
-1. **Push/pull** GitHub `edwardjoel05/AI_Powered_Assistance` `main` for all durable code.  
+1. Durable merges go to GitHub `main` only when Tone asks. V0.3 lives on `anthony_dev`.  
 2. Update **this handoff** when behavior/hardware/power facts change.  
 3. Never store Tone’s password in repo.  
-4. CSI: **always keep reading frames** in LOW; only gate YOLO/depth.  
-5. nvpmodel: never auto-reboot from app.  
+4. CSI: **always keep reading frames**; never long-sleep the capture loop.  
+5. nvpmodel: never auto-reboot; V0.3 always targets mode 2.  
 6. Tone prefers direct answers; call him **Tone**; no em dashes in drafts to him.  
 
 ---
@@ -184,7 +164,7 @@ Prefer **hostname/mDNS** over last IP.
 
 ```bash
 ping -c1 aditano-desktop.local
-ssh aditano@aditano-desktop.local 'sudo nvpmodel -q; pgrep -af "src/main"; tail -20 ~/apa-autostart.log'
+ssh aditano@aditano-desktop.local 'sudo nvpmodel -q; pgrep -af "V0.3/src/main"; tail -20 ~/apa-v03.log'
 ```
 
-Expected live UI: detections + `Batt: XX%` + `Temp:` + `Power: X.X W` + Mode FULL/LOW.
+Expected: nvpmodel MAXN_SUPER, python `V0.3/src/main.py`, log lines with fps / yolo_ms / depth_ms / track=.

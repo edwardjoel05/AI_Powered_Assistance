@@ -1,0 +1,216 @@
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead
+# Project: AI Powered Assistance
+# V0.3 — headless spatial assistant: CSI + metric depth + SLAM + local VLM/STT/TTS
+# source: csi0 = Jetson CAM0 via nvargus; 0 = USB V4L2
+camera:
+  source: csi0
+  device_index: 0
+  width: 1280
+  height: 720
+  fps: 30
+  fourcc: MJPG
+  # Approximate IMX219 at 1280x720. Replace after checkerboard calibration.
+  fx: 1024.0
+  fy: 1024.0
+  cx: 640.0
+  cy: 360.0
+
+model:
+  backend: world
+  engine_path: ../V0.1/models/yolo11n.engine
+  fallback_path: ../V0.1/models/yolov8s-worldv2.pt
+  world_model: ../V0.1/models/yolov8s-worldv2.pt
+  image_size: 640
+  conf_threshold: 0.18
+  iou_threshold: 0.45
+  device: auto
+  classes:
+    - person
+    - door
+    - open door
+    - closed door
+    - glass door
+    - stairs
+    - staircase
+    - step
+    - elevator
+    - escalator
+    - handrail
+    - railing
+    - hallway
+    - corridor
+    - chair
+    - bench
+    - couch
+    - sofa
+    - table
+    - desk
+    - bed
+    - toilet
+    - sink
+    - counter
+    - refrigerator
+    - trash can
+    - backpack
+    - suitcase
+    - bag
+    - bicycle
+    - car
+    - bus
+    - truck
+    - motorcycle
+    - crosswalk
+    - traffic light
+    - stop sign
+    - pole
+    - tree
+    - wall
+    - pillar
+    - wheelchair
+    - dog
+    - cat
+    - laptop
+    - phone
+    - bottle
+    - cup
+
+tts:
+  enabled: true
+  backend: system   # system = interruptible espeak-ng; use log on Mac
+  rate: 175
+  volume: 1.0
+  cooldown_seconds: 2.5
+  min_confidence: 0.22
+  direction_bins:
+    left_max: 0.33
+    right_min: 0.67
+  class_priority:
+    stairs: 120
+    staircase: 120
+    step: 115
+    open door: 110
+    door: 108
+    glass door: 108
+    closed door: 105
+    elevator: 100
+    escalator: 100
+    person: 95
+    wheelchair: 90
+    hallway: 85
+    corridor: 85
+    handrail: 80
+    railing: 80
+    bicycle: 78
+    car: 78
+    bus: 75
+    truck: 75
+    motorcycle: 75
+    crosswalk: 72
+    traffic light: 70
+    stop sign: 70
+    dog: 68
+    chair: 55
+    bench: 55
+    couch: 52
+    sofa: 52
+    table: 50
+    desk: 50
+    bed: 48
+    toilet: 48
+    sink: 45
+    counter: 45
+    refrigerator: 42
+    trash can: 40
+    backpack: 35
+    suitcase: 35
+    bag: 34
+    pole: 33
+    pillar: 33
+    wall: 25
+    tree: 25
+    laptop: 20
+    phone: 18
+    bottle: 15
+    cup: 15
+  allow_unknown: false
+  max_labels_per_utterance: 1
+  phrase_template: "{label} {direction}"
+  direction_words:
+    left: "on the left"
+    center: "ahead"
+    right: "on the right"
+
+depth:
+  enabled: true
+  # backend: depth_anything_v2 | stub
+  backend: depth_anything_v2
+  model: depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf
+  # First A/B after live logs (same API, heavier):
+  # model: depth-anything/Depth-Anything-V2-Metric-Indoor-Base-hf
+  device: auto
+  image_size: 384
+  every_n_frames: 2
+  box_percentile: 18
+  frame_percentile: 5
+  stub_meters: 2.5
+
+# Always MAXN_SUPER. No FULL/LOW UI toggle.
+power:
+  nvpmodel_mode: 2            # MAXN_SUPER
+  apply_nvpmodel: true
+  detect_every_n: 1
+  depth_every_n: 2
+
+gpio:
+  enabled: true
+  board_pin: 18               # Jetson.GPIO BOARD numbering; change when wired
+  active_low: true
+  debounce_ms: 50
+
+audio:
+  mic_device: null            # null = default ALSA/Pulse USB mic
+  speaker_device: null       # e.g. "hw:1,0" or Pulse sink name
+  sample_rate: 16000
+
+stt:
+  enabled: true
+  model_dir: ""             # local faster-whisper directory; empty disables STT
+  device: cpu
+  compute_type: int8
+  max_seconds: 8
+
+vlm:
+  enabled: true
+  backend: ollama            # ollama | llamacpp
+  endpoint: http://127.0.0.1:11434
+  model: smolvlm
+  timeout: 20
+  min_available_gb: 1.5
+
+slam:
+  enabled: true
+  max_keyframes: 180
+  min_inliers: 18
+  camera_height_m: 1.4
+  camera_pitch_rad: 0.0
+  body_half_width_m: 0.45
+  voxel_size: 0.10
+
+battery:
+  enabled: true
+  i2c_bus: 7
+  i2c_addr: "0x41"
+  empty_v: 9.6
+  full_v: 12.6
+  min_interval_s: 1.0
+
+logging:
+  dir: runs
+  tee_home_log: true          # also append to ~/apa-v03.log
+  metrics_every_s: 2.0
+  frame_every_n: 5
+  save_map_every_s: 30.0
+  save_debug_frames: false
+
+runtime:
+  log_every_seconds: 2.0

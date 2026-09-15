@@ -1,5 +1,5 @@
 <!-- Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead -->
-<!-- harness-round-12 -->
+<!-- 2026-09-15 V0.3 headless -->
 # Architecture Overview
 
 ## System Evolution
@@ -7,59 +7,87 @@
 ```mermaid
 flowchart TB
     subgraph v01 [V0.1 Jetson Visual]
-        cam[USBCamera_V4L2]
-        det[TensorRT_YOLO]
+        cam[CSI_or_USB_Camera]
+        det[YOLO_World_or_TRT]
         ovl[OverlayRenderer]
         disp[DisplayPort_Fullscreen]
         cam --> det --> ovl --> disp
     end
 
-    subgraph v02 [V0.2 Audio]
-        tts[TTS_Engine]
+    subgraph v02 [V0.2 HUD]
+        tts2[TTS_Engine]
+        depth2[DepthHUD]
     end
 
-    subgraph v03 [V0.3 Depth]
-        depth[DepthModel]
+    subgraph v03 [V0.3 Headless]
+        depth3[DepthBackend]
+        slam[RGBD_SLAM]
+        gpio[GPIO18_PTT]
+        stt[LocalSTT]
+        vlm[LocalVLM]
+        tts3[TTS_USB_Speaker]
+        logs[RunLogger]
     end
 
-    det --> tts
-    det --> depth
+    det --> tts2
+    det --> depth2
+    det --> depth3
+    depth3 --> slam
+    slam --> tts3
+    gpio --> stt --> vlm --> tts3
 ```
 
 ## V0.1 Pipeline
 
-1. **Capture** — OpenCV reads frames from USB webcam via V4L2 (`/dev/video0`)
-2. **Detect** — Ultralytics YOLO runs on TensorRT engine (`.engine`), falls back to `.pt`
-3. **Overlay** — Bounding boxes drawn with class + percent label positioned under each box
-4. **Display** — Fullscreen OpenCV window on DisplayPort-connected monitor
+1. **Capture** — OpenCV / nvargus CSI or USB V4L2
+2. **Detect** — Ultralytics YOLO (TensorRT `.engine` or `.pt`)
+3. **Overlay** — Bounding boxes on DisplayPort (V0.1/V0.2 only)
 
-## V0.2 Pipeline (TTS navigation cues)
+## V0.2 Pipeline (frozen)
 
-Extends V0.1 without replacing it. V0.2 reuses V0.1 camera/detector/overlay/display via import (thin re-exports), then:
+Extends V0.1 with cue policy, TTS, depth HUD, FULL/LOW power UI.
 
-1. **Cue policy** (`cue_policy.py`) — filter by navigation allowlist + min confidence; map bbox center to `left` / `center` / `right`; rank by class priority; build one phrase per utterance
-2. **Cooldown** — speak when cooldown elapsed **or** `(label, direction)` changes (avoids COCO spam)
-3. **TTS worker** (`tts_engine.py`) — background thread + queue maxsize 1 (drop stale, keep newest); never blocks the detect loop
-4. **Backends** — `log` (stdout `CUE: …` for CI/Mac) and `pyttsx3` (offline; `espeak-ng` on Jetson)
+## V0.3 Pipeline (current)
 
-Headless path: `--no-display` still runs detection + speech. Display remains optional.
+Headless. No OpenCV window. Always `nvpmodel -m 2`.
 
 ```mermaid
 flowchart LR
-    cam[USBCamera] --> det[YOLO]
-    det --> ovl[Overlay]
-    ovl --> disp[DisplayPort]
-    det --> policy[CuePolicy]
-    policy --> tts[TtsEngine]
+  csi[CSI_IMX219] --> yolo[YOLO_World]
+  csi --> depth[DepthBackend]
+  yolo --> slam[RGBD_SLAM_WorldMap]
+  depth --> slam
+  depth --> cues[Corridor_cues]
+  slam --> facts[Map_facts]
+  gpio[GPIO18_PTT] --> stt[faster_whisper]
+  mic[USB_mic] --> stt
+  stt --> ask[Grounded_or_VLM]
+  facts --> ask
+  cues --> arbiter[Speech_arbiter]
+  ask --> arbiter
+  arbiter --> tts[TTS_USB_speaker]
+  yolo --> logs[RunLogger]
+  depth --> logs
+  slam --> logs
 ```
 
-Config lives in [`V0.2/config.yaml`](../V0.2/config.yaml). Shared detections use [`shared/detection_types.py`](../shared/detection_types.py).
+1. CSI frames always read (never starve nvargus).
+2. YOLO-World + Depth Anything V2 Metric Indoor (or stub).
+3. Registered RGB-D Frame → SLAM + object memory.
+4. Corridor obstacle cues (spoken metres) win over nav labels via the arbiter.
+5. GPIO PTT records USB mic, transcribes locally, answers from the map or loopback VLM.
+6. Every run writes `V0.3/runs/<timestamp>/` jsonl for headless debugging.
+
+Config: [`V0.3/config.yaml`](../V0.3/config.yaml). Depth choices: [`docs/depth-model-research.md`](depth-model-research.md).
 
 ## Shared Components
 
-- [`shared/detection_types.py`](../shared/detection_types.py) — `Detection` dataclass and label formatting used across versions
+- [`shared/detection_types.py`](../shared/detection_types.py)
+- [`shared/depth_estimate.py`](../shared/depth_estimate.py)
+- [`shared/battery_monitor.py`](../shared/battery_monitor.py)
+- [`shared/jetson_telemetry.py`](../shared/jetson_telemetry.py)
 
 ## Platform Notes
 
-- **Development (Mac):** Test overlay and detection with V0.1 `--source tests/fixtures/bus.jpg`; V0.2 cues with `--tts-backend log --no-display`
-- **Deployment (Jetson):** Export TensorRT engine on-device; run V0.1 from desktop session for DisplayPort; V0.2 adds `espeak-ng` + `pyttsx3` for spoken cues
+- **Development (Mac):** `pytest V0.3/tests`; smoke with `--depth-backend stub --tts-backend log`
+- **Deployment (Jetson):** `V0.3/scripts/run_live.sh` + `apa-v03.service` (no X11)

@@ -1,0 +1,23 @@
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / Jetson lead
+[Unit]
+Description=AI Powered Assistance V0.3 headless spatial assistant
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aditano
+Group=aditano
+Environment=HOME=/home/aditano
+Environment=USER=aditano
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=PYTHONUNBUFFERED=1
+WorkingDirectory=/home/aditano/AI_Powered_Assistance/V0.3
+ExecStartPre=/bin/sleep 8
+ExecStart=/bin/bash /home/aditano/AI_Powered_Assistance/V0.3/scripts/run_live.sh
+Restart=on-failure
+RestartSec=10
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

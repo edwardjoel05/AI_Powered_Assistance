@@ -1,0 +1,20 @@
+# V0.3 headless spatial assistant
+#
+# Unit tests (cues, TTS log, GPIO stub, logger) need:
+PyYAML>=6.0
+pytest>=7.0.0
+numpy>=1.26
+scipy>=1.11
+psutil>=5.9
+opencv-python>=4.8
+
+# Optional speech (Mac/CI can stay on --tts-backend log):
+pyttsx3>=2.90
+
+# Full live pipeline also needs V0.1 detection stack:
+#   pip install -r ../V0.1/requirements-jetson.txt
+#
+# Optional local voice / USB mic:
+#   faster-whisper, sounddevice
+# Optional GPIO (Jetson only):
+#   Jetson.GPIO

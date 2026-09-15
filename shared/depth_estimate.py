@@ -98,6 +98,7 @@ class DepthEstimator:
             "depth_model": self.model_name,
             "distance_estimate": distance,
             "per_detection_meters": self._per_detection_meters(depth_map, detections),
+            "depth_map": depth_map,
         }
 
     def _resize(self, image):

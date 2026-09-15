@@ -1,5 +1,5 @@
 <!-- Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead -->
-<!-- 2026-08-01 handoff refresh -->
+<!-- 2026-09-15 V0.3 headless -->
 # AI Powered Assistance — Roadmap
 
 ## Vision
@@ -11,39 +11,33 @@ Affordable, real-time wearable navigation aid for people with visual impairment.
 | Version | Focus | Status |
 |---------|-------|--------|
 | `local-model-prototype-1/` | Mac webcam demo (YOLO + depth browser) | Complete |
-| **V0.1** | Jetson: camera → YOLO/TRT → DP overlay | **Complete on hardware (2026-08-01)** |
-| **V0.2** | TTS cues + live Jetson nav stack | **Live on hardware** — world model, CSI, depth HUD, power UI, autostart (see `docs/HANDOFF.md`) |
-| **V0.3** | Depth packaging / distance-aware cues | **Partial** — metric depth already in V0.2 HUD; still need cue phrasing + reliability |
-| **V0.4** | Indoor nav class discipline | **Partial** — YOLO-World nav vocab + priorities live; still tune false positives |
-| V0.5 | Wearable form (headless, battery, mount) | Planned |
-| V0.6+ | Haptics, field robustness | Planned |
+| **V0.1** | Jetson: camera → YOLO/TRT → DP overlay | **Complete on hardware** |
+| **V0.2** | TTS cues + live Jetson nav stack + HUD | **Frozen** — HUD / FULL-LOW power UI |
+| **V0.3** | Headless spatial + local VLM/STT/TTS + GPIO PTT | **On `anthony_dev`** — CSI + DA-V2 Small + SLAM |
+| **V0.4** | Indoor nav class discipline | Partial — YOLO-World vocab live; still tune FPs |
+| V0.5 | Wearable form (battery, mount) | Planned (headless already in V0.3) |
+| V0.6+ | Haptics, field robustness, stereo camera | Planned |
 | V1.0 | Capstone demo product | Planned |
 
-## V0.2 live success criteria (met / partial)
+## V0.3 success criteria
 
 | Criterion | State |
-|-----------|--------|
-| Spoken cue priority + L/C/R | Met (log or pyttsx3) |
-| Nav-relevant classes incl. doors | Met (YOLO-World) |
-| Non-blocking TTS | Met |
-| Unit tests cue/tts | Met (28 tests) |
-| CSI camera path | Met (IMX219 nvargus) |
-| Distance on HUD | Met (Depth Anything metric) |
-| Power FULL/LOW UI | Met (LOW: 0.5s infer + 25W when nvpmodel allows) |
-| Autostart on boot | Implemented — verify after each reboot via `~/apa-autostart.log` |
-| Speaker hardware | **Open** |
-| Wide FOV camera | **Open** |
+|----------|--------|
+| Headless (no desktop render) | Implemented |
+| Always MAXN_SUPER | Met in software (mode 2 only) |
+| CSI IMX219 capture | Same path as V0.2 |
+| RGB-D SLAM + object memory | Promoted into `V0.3/src/spatial/` |
+| Spoken corridor distances | Spatial CuePolicy + arbiter |
+| GPIO PTT (BOARD 18) | Implemented; pin overridable |
+| Local STT / TTS / VLM | faster-whisper + espeak/pyttsx3 + loopback VLM |
+| Structured run logs | `V0.3/runs/<timestamp>/` + `~/apa-v03.log` |
+| Depth model reevaluate | After live logs — see `docs/depth-model-research.md` |
 
-## Near-term priorities
+## Post-bring-up checkpoint
 
-1. Hardware: **wider camera + speaker**  
-2. Confirm **autostart** every cold boot  
-3. Tune world classes / conf to cut junk labels  
-4. Speak distance in TTS phrases (not only HUD)  
-5. Wearable power/mount  
-6. Haptics spike  
+Once Jetson logs show combined YOLO + depth + SLAM + VLM load, reevaluate Indoor Base, UniDepth V2, Depth Pro, Metric3D v2. Do not swap the default in the dark.
 
 ## Agent continuity
 
 **Always read `docs/HANDOFF.md` first.**  
-Git: `https://github.com/edwardjoel05/AI_Powered_Assistance` · push/pull `main`.
+Git: `https://github.com/edwardjoel05/AI_Powered_Assistance` · V0.3 on `anthony_dev`.
