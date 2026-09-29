@@ -13,11 +13,12 @@ camera:
 model:
   # world = open-vocab (doors/stairs/etc). coco = classic YOLO/TensorRT.
   backend: world
-  engine_path: ../V0.1/models/yolo11n.engine
+  engine_path: models/yolo11n.engine
   # YOLO-World weights (downloaded on device)
-  fallback_path: ../V0.1/models/yolov8s-worldv2.pt
-  world_model: ../V0.1/models/yolov8s-worldv2.pt
-  image_size: 640
+  fallback_path: models/yolov8s-worldv2.pt
+  world_model: models/yolov8s-worldv2.pt
+  # 384 keeps YOLO-World and metric depth resident together on the 8 GB Nano.
+  image_size: 384
   conf_threshold: 0.18
   iou_threshold: 0.45
   device: auto
@@ -150,6 +151,7 @@ tts:
 depth:
   enabled: true
   model: depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf
+  local_files_only: true
   device: auto
   image_size: 384
   every_n_frames: 4

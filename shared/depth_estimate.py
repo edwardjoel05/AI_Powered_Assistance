@@ -46,6 +46,7 @@ class DepthEstimator:
         image_size: int = 384,
         box_percentile: float = 18.0,
         frame_percentile: float = 5.0,
+        local_files_only: bool = False,
     ) -> None:
         import torch
         from transformers import AutoImageProcessor, AutoModelForDepthEstimation
@@ -55,9 +56,14 @@ class DepthEstimator:
         self.image_size = image_size
         self.box_percentile = box_percentile
         self.frame_percentile = frame_percentile
+        self.local_files_only = local_files_only
         self._torch = torch
-        self.processor = AutoImageProcessor.from_pretrained(model_name)
-        self.model = AutoModelForDepthEstimation.from_pretrained(model_name)
+        self.processor = AutoImageProcessor.from_pretrained(
+            model_name, local_files_only=local_files_only
+        )
+        self.model = AutoModelForDepthEstimation.from_pretrained(
+            model_name, local_files_only=local_files_only
+        )
         self.model.to(device)
         self.model.eval()
         self._lock = Lock()
