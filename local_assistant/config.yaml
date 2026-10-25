@@ -44,6 +44,7 @@ memory:
   profile_path: data/profile.json
   max_notes: 20
   history_turns: 3
+  history_answers: false        # true = also give the model its earlier answers (it repeats them)
 
 debug:
   save_frames: true             # data/frames/<time>.jpg = exactly what the model saw

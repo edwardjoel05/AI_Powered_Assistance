@@ -135,3 +135,14 @@ def test_client_applies_cap():
         assert got == ["First.", "Second."] and r.text == "First. Second."
     finally:
         s.close()
+
+
+def test_cap_counts_sentences_ending_in_quotes():
+    # Mac, Oct 25: three sentences got through a 2-sentence cap because one ended in Beer."
+    got = []
+    stream_sentences(['The room has a bed. There are posters, one says "Ted\'s Hoot Beer." ',
+                      "There's also a lamp."], got.append, max_sentences=2)
+    assert got == ["The room has a bed.", 'There are posters, one says "Ted\'s Hoot Beer."']
+    got = []
+    stream_sentences(["It says (exit only.) Go right."], got.append)
+    assert got == ["It says (exit only.)", "Go right."]

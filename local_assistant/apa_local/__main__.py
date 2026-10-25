@@ -61,6 +61,7 @@ def make_assistant(cfg: Config, speaker: Speaker | None, fake_hw: bool) -> Assis
         volume_step=cfg.hardware.volume_step,
         max_notes=cfg.memory.max_notes,
         history_turns=cfg.memory.history_turns,
+        history_answers=cfg.memory.history_answers,
     )
 
 

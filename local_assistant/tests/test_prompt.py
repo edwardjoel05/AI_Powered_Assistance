@@ -37,7 +37,7 @@ def test_profile_in_system_prompt():
 def test_history_trimmed_to_budget_oldest_first():
     history = [Turn(f"question {i} " + "q" * 400, f"answer {i} " + "a" * 400) for i in range(20)]
     budget = PromptBudget(context_tokens=2048, reply_tokens=120, image_tokens=300)
-    msgs, est = build_messages("now?", "IMG", None, history, budget, NOW)
+    msgs, est = build_messages("now?", "IMG", None, history, budget, NOW, include_answers=True)
     assert est <= budget.available
     texts = [m["content"] for m in msgs if isinstance(m["content"], str)]
     assert any("question 19" in t for t in texts)  # newest kept
@@ -58,3 +58,18 @@ def test_prompt_asks_model_to_recheck_not_repeat():
     sys_text = msgs[0]["content"]
     assert "look at the image again" in sys_text
     assert "not from your earlier answers" in sys_text
+
+
+def test_questions_only_history_trimmed_and_in_system_prompt():
+    history = [Turn(f"question {i} " + "q" * 400, f"answer {i}") for i in range(20)]
+    budget = PromptBudget(context_tokens=2048, reply_tokens=120, image_tokens=300)
+    msgs, est = build_messages("now?", "IMG", None, history, budget, NOW)
+    assert est <= budget.available
+    assert [m["role"] for m in msgs] == ["system", "user"]
+    assert "question 19" in msgs[0]["content"] and "question 0 " not in msgs[0]["content"]
+    assert "answer" not in msgs[0]["content"].split("earlier questions")[1].split(":")[1]
+
+
+def test_speaks_to_user_as_you():
+    msgs, _ = build_messages("hi", "IMG", UserProfile(name="Ted"), [], PromptBudget(), NOW)
+    assert 'Speak to the user as "you"' in msgs[0]["content"]

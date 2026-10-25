@@ -28,8 +28,8 @@ SYSTEM_PROMPT = (
     "Each question comes with a new camera frame and the user may have moved, so answer "
     "from the current image, not from your earlier answers. If the user asks whether you're "
     "sure, look at the image again and correct yourself or say you're not sure; never just "
-    "repeat an earlier claim. Don't start answers with the user's name or use it in every "
-    "reply. No lists, no markdown."
+    "repeat an earlier claim. Speak to the user as \"you\", never by name in the third "
+    "person. Don't start answers with the user's name. No lists, no markdown."
 )
 
 # Without an image the model must not describe a scene: in testing it invented
@@ -83,8 +83,15 @@ def system_text(profile: UserProfile | None, now: datetime | None = None,
 
 def build_messages(question: str, image_b64: str | None, profile: UserProfile | None,
                    history: list[Turn], budget: PromptBudget,
-                   now: datetime | None = None) -> tuple[list[dict], int]:
-    """Returns (messages, estimated prompt tokens)."""
+                   now: datetime | None = None,
+                   include_answers: bool = False) -> tuple[list[dict], int]:
+    """Returns (messages, estimated prompt tokens).
+
+    By default only the user's earlier *questions* are included, as context in the system
+    prompt. Given its own earlier answers, the model repeated them instead of looking at the
+    new frame: standing right at a door it said "The door is now approximately 10 feet away"
+    because it had said 10 feet a minute earlier (Mac, Oct 25). include_answers=True restores
+    full question/answer turns."""
     system = system_text(profile, now, has_image=image_b64 is not None)
     user_text = question
     used = estimate_tokens(system) + estimate_tokens(user_text) + (budget.image_tokens if image_b64 else 0)
@@ -92,14 +99,21 @@ def build_messages(question: str, image_b64: str | None, profile: UserProfile | 
     # Keep the newest turns that fit.
     kept: list[Turn] = []
     for turn in reversed(history):
-        cost = estimate_tokens(turn.question) + estimate_tokens(turn.answer) + 8
+        cost = estimate_tokens(turn.question) + 8
+        if include_answers:
+            cost += estimate_tokens(turn.answer)
         if used + cost > budget.available:
             break
         kept.insert(0, turn)
         used += cost
 
+    if kept and not include_answers:
+        earlier = " / ".join(t.question for t in kept)
+        system += ("\nThe user's earlier questions, oldest first, only to understand follow-ups "
+                   f"like \"which side?\" or \"are you sure?\": {earlier}. Answer from the current "
+                   "image; the user may have moved.")
     messages: list[dict] = [{"role": "system", "content": system}]
-    for turn in kept:
+    for turn in kept if include_answers else []:
         # Earlier images aren't resent; the text history is enough for follow-ups.
         messages.append({"role": "user", "content": turn.question})
         messages.append({"role": "assistant", "content": turn.answer})

@@ -15,7 +15,10 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Callable, Iterable, Iterator
 
-SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+# A sentence ends at . ! or ? (optionally followed by a closing quote or bracket) and then
+# whitespace. Without the quote case, 'says "Ted's Hoot Beer." There's also...' counted as
+# one sentence and slipped past the 2-sentence cap.
+SENTENCE_END = re.compile(r"(?:(?<=[.!?])|(?<=[.!?][\"'\u201d\u2019)\]]))\s+")
 _MARKDOWN = re.compile(r"[*_#`>]+")
 
 

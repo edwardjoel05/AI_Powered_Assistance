@@ -52,6 +52,7 @@ class Assistant:
     volume_step: int = 10
     max_notes: int = 20
     history_turns: int = 3
+    history_answers: bool = False
     now: Callable[[], datetime] = datetime.now
 
     def __post_init__(self) -> None:
@@ -225,7 +226,7 @@ class Assistant:
         now = self.now()
         self._prewarmed = (image_b64, now)  # reuse the same clock text so the prefix matches
         messages, _ = build_messages("", image_b64, self.profile, self._recent_history(),
-                                     self.budget, now)
+                                     self.budget, now, self.history_answers)
         try:
             self.llm.chat(messages, max_tokens=1)
             return True
@@ -243,7 +244,7 @@ class Assistant:
         now = warmed[1] if warmed and image_b64 is not None and warmed[0] == image_b64 else self.now()
         self._prewarmed = None
         messages, est = build_messages(question, image_b64, self.profile, self._recent_history(),
-                                       self.budget, now)
+                                       self.budget, now, self.history_answers)
         try:
             result = self.llm.chat(messages, on_sentence=self.speak)
         except LlmUnavailable as e:

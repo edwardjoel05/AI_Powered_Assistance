@@ -171,12 +171,37 @@ def test_onboarding_through_assistant(setup, tmp_path):
     assert "academic buildings" in llm.calls[-1][0]["content"]
 
 
-def test_follow_up_uses_history(setup):
+def test_follow_up_gets_earlier_questions_not_answers(setup):
     a, llm, _, _, _ = setup
     a.handle("Is there a chair?", "IMG1")
     a.handle("Which side?", "IMG2")
     roles = [m["role"] for m in llm.calls[-1]]
-    assert roles == ["system", "user", "assistant", "user"]
+    assert roles == ["system", "user"]
+    system = llm.calls[-1][0]["content"]
+    assert "Is there a chair?" in system
+    assert "There is a door ahead on your left." not in system
+
+
+def test_door_distance_regression():
+    # Mac, Oct 25: "approximately how far is that door?" -> "about 10 feet"; then, standing
+    # at the door, "How far is the door now?" -> "now approximately 10 feet". The second
+    # request must not contain the first answer for the model to copy.
+    llm = FakeLlm(answer="The door is approximately 10 feet away from the bed.")
+    a = Assistant(llm=llm, hardware=FakeHardware(), profile=UserProfile(),
+                  now=lambda: datetime(2026, 10, 25, 19, 51))
+    a.handle("approximately how far is that door?", "FRAME_FROM_BED")
+    a.handle("How far is the door now?", "FRAME_AT_DOOR")
+    second = json.dumps(llm.calls[-1])
+    assert "10 feet" not in second
+    assert "FRAME_AT_DOOR" in second and "approximately how far is that door?" in second
+
+
+def test_full_history_still_available():
+    llm = FakeLlm()
+    a = Assistant(llm=llm, hardware=FakeHardware(), profile=UserProfile(), history_answers=True)
+    a.handle("Is there a chair?", "IMG1")
+    a.handle("Which side?", "IMG2")
+    assert [m["role"] for m in llm.calls[-1]] == ["system", "user", "assistant", "user"]
 
 
 def test_empty_input(setup):
@@ -225,7 +250,7 @@ def test_prewarm_prefix_includes_history():
     a.prewarm("IMG2")
     a.handle("Which side?", "IMG2")
     assert _prefix(llm.calls[1]) == _prefix(llm.calls[2])
-    assert [m["role"] for m in llm.calls[2]] == ["system", "user", "assistant", "user"]
+    assert "Is there a chair?" in llm.calls[2][0]["content"]  # earlier question in the prefix
 
 
 def test_new_image_after_prewarm_uses_current_clock():

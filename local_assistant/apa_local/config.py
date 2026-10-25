@@ -77,7 +77,10 @@ class HardwareConfig:
 class MemoryConfig:
     profile_path: str = "data/profile.json"
     max_notes: int = 20  # oldest notes are dropped past this
-    history_turns: int = 3  # previous Q/A pairs kept in the prompt
+    history_turns: int = 3  # previous questions kept in the prompt
+    # false: only earlier questions are given to the model, so it re-reads each new frame
+    # instead of repeating earlier answers (it said a door was 10 ft away while at the door)
+    history_answers: bool = False
 
 
 @dataclass

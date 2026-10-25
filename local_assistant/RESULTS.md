@@ -44,6 +44,30 @@ race bibs 1537 and 10329, photos and posters on the wall, no door in view).
 only model that didn't invent a door. Still to do: forward-facing test photos (hallway, door,
 stairs) and Jetson numbers.
 
+## Reading the image while the user talks (Mac, Qwen2.5-VL-3B, Oct 25 2026)
+
+The picture is taken when the button is pressed and sent to the model right away; at
+release only the question is new (12-13 prompt tokens instead of ~500).
+
+| | Button release -> first word |
+|---|---|
+| Before (image read after release) | 3.1-5.1 s |
+| After, 5 spoken questions | 0.51, 0.75, 0.79, 1.02, 1.96 s (median 0.79 s) |
+
+Smaller image (`--width 448`): image reading 1.8 s instead of ~2.4 s, but it could no longer
+read signs and called a couch a bed. With the image read during speech this saving no
+longer matters, so 640 px stays.
+
+Answers checked against the saved frames (`data/frames/`):
+
+| Question | Answer | Check |
+|---|---|---|
+| What do you see? (camera on Ted) | "Ted is sitting on a bed... a jersey with the number 23" | Mostly right; third person (fixed: prompt says speak as "you") |
+| Describe the room | bed with white comforter, dresser, closet with clothes, "Clear eyes, full hearts, can't lose", "Ted's Hoot Beer", lamp on the right | Right; poster text exact, "Hoot" for "Root"; 3 sentences got past the cap (fixed) |
+| How do I get out? | door on the right side | Right |
+| How far is that door? | about 10 feet | Plausible |
+| How far is the door now? (camera ~3 ft from the door) | "now approximately 10 feet" | Wrong: repeated its earlier answer. Fixed by giving the model earlier questions only, not its earlier answers |
+
 ## LLM on the Jetson Orin Nano Super (8 GB), V0.2 running at the same time
 
 | Model (4-bit) | Vision | Context | First sentence (median / worst) | Tokens/s | Free RAM during run | Answer quality (1-5) | Notes |
