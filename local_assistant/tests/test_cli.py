@@ -1,4 +1,5 @@
 import csv
+from pathlib import Path
 
 from apa_local.__main__ import append_csv, timing_line
 from apa_local.llm import LlmResult
@@ -39,3 +40,64 @@ def test_bench_images_differ_so_server_cache_cannot_hit():
     decoded = [cv2.imdecode(np.frombuffer(base64.b64decode(c), np.uint8), cv2.IMREAD_COLOR).tobytes()
                for c in copies]
     assert len(set(decoded)) == 10  # still different after JPEG, which is what the server hashes
+
+
+
+def test_save_frame_writes_and_prunes(tmp_path):
+    import base64
+
+    from apa_local.__main__ import save_frame
+    from apa_local.config import Config
+
+    cfg = Config()
+    cfg.resolve = lambda p: tmp_path / p  # keep test files out of the repo
+    cfg.debug.max_saved_frames = 3
+    jpg = base64.b64encode(b"\xff\xd8fakejpeg\xff\xd9").decode()
+    names = [save_frame(cfg, jpg) for _ in range(5)]
+    files = sorted(p.name for p in (tmp_path / "data/frames").glob("*.jpg"))
+    assert len(files) == 3 and files == sorted(names)[-3:]
+    assert (tmp_path / "data/frames" / names[-1]).read_bytes() == base64.b64decode(jpg)
+    assert save_frame(cfg, None) == ""
+    cfg.debug.save_frames = False
+    assert save_frame(cfg, jpg) == ""
+
+
+def test_bench_prewarm_and_width_against_fake_server(tmp_path, capsys):
+    import sys
+
+    import cv2
+    import numpy as np
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_llm import FakeServer
+
+    from apa_local.__main__ import main
+
+    server = FakeServer(["Clear path ahead. ", "Door on the right."],
+                        timings={"prompt_n": 20, "predicted_per_second": 40.0, "prompt_ms": 100})
+    try:
+        img = tmp_path / "hall.jpg"
+        cv2.imwrite(str(img), np.full((720, 1280, 3), 90, np.uint8))
+        conf = tmp_path / "c.yaml"
+        conf.write_text(f"llm:\n  base_url: {server.url}\nmemory:\n  profile_path: {tmp_path}/p.json\n")
+        import apa_local.config as config_mod
+        old = config_mod.PROJECT_DIR
+        config_mod.PROJECT_DIR = tmp_path  # bench.csv goes to tmp
+        try:
+            main(["--config", str(conf), "bench", "--image", str(img), "--runs", "2",
+                  "--prewarm", "--speak-s", "0", "--width", "448"])
+        finally:
+            config_mod.PROJECT_DIR = old
+        out = capsys.readouterr().out
+        assert "image+prewarm" in out and "(images 448 px wide)" in out
+        rows = list(csv.DictReader((tmp_path / "data/bench.csv").open()))
+        assert {r["mode"] for r in rows} == {"image", "image+prewarm"}
+        assert {r["width"] for r in rows} == {"448"}
+        warm_reqs = [r for r in server.requests if r["max_tokens"] == 1]
+        assert len(warm_reqs) == 2  # one prewarm per image+prewarm run
+        assert all(r["cache_prompt"] is True for r in warm_reqs)
+        # the questions that follow a prewarm reuse its cache; plain image runs don't
+        assert [r["cache_prompt"] for r in server.requests if r["max_tokens"] != 1 and r["max_tokens"] != 5] \
+            .count(True) == 2
+    finally:
+        server.close()

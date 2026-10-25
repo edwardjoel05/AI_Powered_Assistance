@@ -26,8 +26,22 @@ Implementation assisted by Claude (Anthropic); reviewed and owned by the team.
 | Fail-safe | If the LLM is down: "I can't answer questions right now, but obstacle warnings are still on." | yes |
 | Interrupt | Pressing the button again, or saying "stop", cuts off speech | yes |
 | Camera | Native aspect ratio, area-averaged downscale (fixes the stretched demo image) | n/a |
+| Fast answers | The picture is taken when the button is **pressed** and the model starts reading it while the user is still talking; at release only the question is left | n/a |
+| Answer checking | Every image the model saw is saved in `data/frames/` and named in `data/latency_log.csv` next to the answer | n/a |
 
-The profile is a JSON file in `data/` on the device. Nothing is uploaded.
+The profile, logs and saved frames live in `data/` on the device (git-ignored). Nothing is
+uploaded. Turn frame saving off with `debug.save_frames: false`.
+
+### Measuring speed
+
+```bash
+python -m apa_local bench --image hall.jpg --runs 5 --label qwen25vl            # new frame each run
+python -m apa_local bench --image hall.jpg --runs 5 --prewarm --speak-s 2      # as `run` behaves
+python -m apa_local bench --image hall.jpg --runs 5 --width 448                # smaller image
+```
+
+In `data/latency_log.csv`, `release_to_first_word_s` is the wait the user feels: letting go
+of the button until the first word.
 
 ## Quick start on a Mac (about 15 minutes)
 

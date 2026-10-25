@@ -9,6 +9,7 @@ llm:
   context_tokens: 4096                 # keep equal to llama-server -c
   send_image: true                     # false if the model has no vision (no --mmproj)
   image_tokens: 300
+  prewarm: true                        # start reading the image when the button is pressed
 
 stt:
   backend: sherpa_whisper
@@ -18,7 +19,7 @@ stt:
 camera:
   enabled: true
   source: "0"            # Jetson with V0.2 running: "file:/dev/shm/apa_latest.jpg"
-  max_width: 640         # downscaled with the native aspect ratio (no stretching)
+  max_width: 640         # native aspect ratio kept; smaller = faster (try 448), check accuracy
   jpeg_quality: 75
 
 audio:
@@ -43,3 +44,7 @@ memory:
   profile_path: data/profile.json
   max_notes: 20
   history_turns: 3
+
+debug:
+  save_frames: true             # data/frames/<time>.jpg = exactly what the model saw
+  max_saved_frames: 300

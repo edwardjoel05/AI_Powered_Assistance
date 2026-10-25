@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
 import logging
 import platform
@@ -99,6 +100,54 @@ def log_row(cfg: Config, row: dict) -> None:
     append_csv(cfg.resolve("data/latency_log.csv"), row)
 
 
+def save_frame(cfg: Config, image_b64: str | None) -> str:
+    """Save the exact JPEG the model gets, so answers can be checked against it.
+    Returns the file name for the log ("" if nothing was saved)."""
+    if not image_b64 or not cfg.debug.save_frames:
+        return ""
+    folder = cfg.resolve("data/frames")
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        stem = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
+        name, n = f"{stem}.jpg", 1
+        while (folder / name).exists():  # never overwrite an earlier frame
+            n += 1
+            name = f"{stem}-{n}.jpg"
+        (folder / name).write_bytes(base64.b64decode(image_b64))
+        old = sorted(folder.glob("*.jpg"))
+        for f in old[:max(0, len(old) - cfg.debug.max_saved_frames)]:
+            f.unlink(missing_ok=True)
+        return name
+    except OSError as e:
+        log.warning("couldn't save frame: %s", e)
+        return ""
+
+
+def result_row(question: str, reply, frame_file: str, image_sent: bool, *, audio_s="",
+               stt_s=None, release_to_first_word=None, release_to_end=None,
+               prewarmed: bool = False) -> dict:
+    r = reply.llm
+    return {
+        "time": datetime.now().isoformat(timespec="seconds"),
+        "question": question, "source": reply.source,
+        "command": reply.command.value if reply.command else "",
+        "audio_s": audio_s,
+        "stt_s": round(stt_s, 2) if stt_s is not None else "",
+        "llm_first_sentence_s": round(r.first_sentence_s, 2) if r and r.first_sentence_s else "",
+        "llm_total_s": round(r.total_s, 2) if r else "",
+        "tokens_per_s": round(r.tokens_per_s, 1) if r and r.tokens_per_s else "",
+        "prompt_tokens": r.prompt_tokens if r and r.prompt_tokens else "",
+        "prompt_s": round(r.prompt_ms / 1000, 2) if r and r.prompt_ms is not None else "",
+        "prewarmed": prewarmed if r else "",
+        # What the user feels: letting go of the button -> first word spoken.
+        "release_to_first_word_s": round(release_to_first_word, 2) if release_to_first_word is not None else "",
+        "release_to_reply_end_s": round(release_to_end, 2) if release_to_end is not None else "",
+        "image": image_sent if r else "",
+        "frame_file": frame_file if r else "",
+        "answer": reply.text,
+    }
+
+
 def timing_line(r) -> str:
     """Where the time went: reading the prompt (mostly the image) vs writing the answer."""
     parts = [f"first sentence {r.first_sentence_s or 0:.2f}s", f"total {r.total_s:.2f}s"]
@@ -159,22 +208,37 @@ def cmd_text(cfg: Config, args: argparse.Namespace) -> None:
     camera = open_camera(cfg.camera.enabled and not args.no_camera and not args.image,
                          cfg.camera.source, cfg.camera.max_width, cfg.camera.jpeg_quality)
     fixed_image = load_image(args.image, cfg) if args.image else None
+    pool = ThreadPoolExecutor(max_workers=1)
     greet(assistant)
     speaker.wait()
     try:
         while True:
+            # Take the picture before typing starts and let the model read it meanwhile.
+            image = None
+            if cfg.llm.send_image:
+                image = fixed_image or (camera.jpeg_b64() if camera else None)
+            warm = pool.submit(assistant.prewarm, image) if (image and cfg.llm.prewarm) else None
             try:
                 text = input("\nYou: ").strip()
             except EOFError:
                 break
             if text.lower() in ("q", "quit", "exit"):
                 break
-            image = fixed_image or (camera.jpeg_b64() if camera and cfg.llm.send_image else None)
-            reply = assistant.handle(text, image if cfg.llm.send_image else None)
+            t0 = time.perf_counter()
+            frame_file = save_frame(cfg, image) if not fixed_image else ""
+            reply = assistant.handle(text, image)
+            t_end = time.perf_counter()
             speaker.wait()
-            if reply.llm:
-                print(f"  [{reply.source}] {timing_line(reply.llm)}")
+            r = reply.llm
+            if r:
+                print(f"  [{reply.source}] {timing_line(r)}"
+                      + (f"; image saved as data/frames/{frame_file}" if frame_file else ""))
+            log_row(cfg, result_row(
+                text, reply, frame_file, image is not None,
+                release_to_first_word=(r.first_sentence_s if r and r.first_sentence_s else None),
+                release_to_end=t_end - t0, prewarmed=bool(warm and warm.done() and warm.result())))
     finally:
+        pool.shutdown(wait=False)
         if camera:
             camera.close()
         speaker.close()
@@ -197,6 +261,9 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> None:
     try:
         while trigger.wait_press():
             speaker.stop()  # pressing the button interrupts whatever it was saying
+            # Picture at press time; the model starts reading it while the user talks.
+            image = camera.jpeg_b64() if camera and cfg.llm.send_image else None
+            warm = pool.submit(assistant.prewarm, image) if (image and cfg.llm.prewarm) else None
             recorder.start()
             trigger.wait_release(cfg.audio.max_record_s, recorder.full)
             audio = recorder.stop()
@@ -204,33 +271,24 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> None:
             if len(audio) < MIN_RECORDING_S * cfg.audio.sample_rate:
                 print("  (too short, ignored; hold to talk, or press Enter, speak, then Enter)")
                 continue
-            # Grab the frame at release time, in parallel with speech-to-text.
-            frame = pool.submit(lambda: camera.jpeg_b64() if camera and cfg.llm.send_image else None)
             text = stt.transcribe(audio, cfg.audio.sample_rate)
-            image = frame.result()
-            image_sent = image is not None
             t_stt = time.perf_counter()
             print(f"You: {text or '(nothing heard)'}")
+            frame_file = save_frame(cfg, image)
+            prewarm_done = bool(warm and warm.done())
             reply = assistant.handle(text, image)
             t_done = time.perf_counter()
             r = reply.llm
+            first_word = (t_stt - t_release + r.first_sentence_s) if r and r.first_sentence_s else None
             if r:
-                print(f"  [{timing_line(r)}; speech-to-text {t_stt - t_release:.2f}s]")
-            log_row(cfg, {
-                "time": datetime.now().isoformat(timespec="seconds"),
-                "question": text, "source": reply.source,
-                "command": reply.command.value if reply.command else "",
-                "audio_s": round(len(audio) / cfg.audio.sample_rate, 2),
-                "stt_s": round(t_stt - t_release, 2),
-                "llm_first_sentence_s": round(r.first_sentence_s, 2) if r and r.first_sentence_s else "",
-                "llm_total_s": round(r.total_s, 2) if r else "",
-                "tokens_per_s": round(r.tokens_per_s, 1) if r and r.tokens_per_s else "",
-                "prompt_tokens": r.prompt_tokens if r and r.prompt_tokens else "",
-                "prompt_s": round(r.prompt_ms / 1000, 2) if r and r.prompt_ms is not None else "",
-                "release_to_reply_s": round(t_done - t_release, 2),
-                "image": image_sent if r else "",
-                "answer": reply.text,
-            })
+                print(f"  [{timing_line(r)}; speech-to-text {t_stt - t_release:.2f}s"
+                      + (f"; release -> first word {first_word:.2f}s" if first_word else "")
+                      + (f"; image saved as data/frames/{frame_file}" if frame_file else "") + "]")
+            log_row(cfg, result_row(
+                text, reply, frame_file, image is not None,
+                audio_s=round(len(audio) / cfg.audio.sample_rate, 2), stt_s=t_stt - t_release,
+                release_to_first_word=first_word, release_to_end=t_done - t_release,
+                prewarmed=prewarm_done and bool(warm.result())))
     except KeyboardInterrupt:
         pass
     finally:
@@ -276,6 +334,11 @@ DEFAULT_BENCH_QUESTIONS = [
 
 
 def cmd_bench(cfg: Config, args: argparse.Namespace) -> None:
+    import dataclasses
+    import threading
+
+    if args.width:
+        cfg = dataclasses.replace(cfg, camera=dataclasses.replace(cfg.camera, max_width=args.width))
     llm = make_llm(cfg)
     if not llm.health():
         sys.exit(f"LLM server not reachable at {cfg.llm.base_url}. Start llama-server first.")
@@ -283,22 +346,40 @@ def cmd_bench(cfg: Config, args: argparse.Namespace) -> None:
     budget = PromptBudget(cfg.llm.context_tokens, cfg.llm.max_tokens, cfg.llm.image_tokens)
     profile = UserProfile.load(cfg.resolve(cfg.memory.profile_path))
     llm.chat([{"role": "user", "content": "Reply with OK."}], max_tokens=5)  # warm-up
-    # --compare-image runs every question with and without the image, to show how much
-    # of the wait is the model reading the picture.
     has_image = frame is not None
-    modes = ["image", "text only"] if (has_image and args.compare_image) else \
-        ["image" if has_image else "text only"]
+    # image          : new image each run, nothing cached (cost of a fresh camera frame)
+    # text only      : --compare-image; how much of the wait is the picture
+    # image+prewarm  : --prewarm; image sent at "button press", question --speak-s later,
+    #                  like `run` does. Its first-sentence time is what the user waits
+    #                  after letting go of the button (plus speech-to-text).
+    modes = ["image" if has_image else "text only"]
+    if has_image and args.compare_image:
+        modes.append("text only")
+    if has_image and args.prewarm:
+        modes.append("image+prewarm")
     out = cfg.resolve("data/bench.csv")
     rows = []
+    run_no = 0
     for i in range(args.runs):
         q = DEFAULT_BENCH_QUESTIONS[i % len(DEFAULT_BENCH_QUESTIONS)]
         for mode in modes:
-            img = fresh_copy(frame, i + 1, cfg) if mode == "image" else None
-            messages, est = build_messages(q, img, profile, [], budget)
-            r = llm.chat(messages, cache_prompt=False)
+            run_no += 1
+            img = fresh_copy(frame, run_no, cfg) if mode != "text only" else None
+            now = datetime.now()  # same clock text in both requests so the prefix matches
+            messages, est = build_messages(q, img, profile, [], budget, now)
+            if mode == "image+prewarm":
+                warm_msgs, _ = build_messages("", img, profile, [], budget, now)
+                t = threading.Thread(target=lambda m=warm_msgs: _quiet_chat(llm, m), daemon=True)
+                t.start()
+                time.sleep(args.speak_s)  # the user talking
+                r = llm.chat(messages, cache_prompt=True)
+                t.join(timeout=30)
+            else:
+                r = llm.chat(messages, cache_prompt=False)
             row = {
                 "time": datetime.now().isoformat(timespec="seconds"),
-                "host": platform.node(), "label": args.label, "mode": mode, "question": q,
+                "host": platform.node(), "label": args.label, "mode": mode,
+                "width": cfg.camera.max_width if img else "", "question": q,
                 "first_sentence_s": round(r.first_sentence_s or 0, 2), "total_s": round(r.total_s, 2),
                 "prompt_s": round(r.prompt_ms / 1000, 2) if r.prompt_ms is not None else "",
                 "prompt_tokens": r.prompt_tokens or est, "completion_tokens": r.completion_tokens or "",
@@ -307,15 +388,24 @@ def cmd_bench(cfg: Config, args: argparse.Namespace) -> None:
             }
             rows.append(row)
             append_csv(out, row)
-            print(f"{i + 1}/{args.runs} [{mode:9}] {timing_line(r)} | {r.text}")
+            print(f"{i + 1}/{args.runs} [{mode:13}] {timing_line(r)} | {r.text}")
     print()
     for mode in modes:
         firsts = [r["first_sentence_s"] for r in rows if r["mode"] == mode]
         prompts = [r["prompt_s"] for r in rows if r["mode"] == mode and r["prompt_s"] != ""]
         extra = f", reading prompt median {statistics.median(prompts):.2f}s" if prompts else ""
-        print(f"{mode:9}: first sentence median {statistics.median(firsts):.2f}s, "
+        print(f"{mode:13}: first sentence median {statistics.median(firsts):.2f}s, "
               f"worst {max(firsts):.2f}s{extra}")
+    if args.width:
+        print(f"(images {args.width} px wide)")
     print(f"Rows appended to {out}")
+
+
+def _quiet_chat(llm: LocalLlm, messages: list[dict]) -> None:
+    try:
+        llm.chat(messages, max_tokens=1)
+    except Exception as e:  # a failed prewarm only makes that run slower
+        log.debug("prewarm failed: %s", e)
 
 
 def cmd_check(cfg: Config, args: argparse.Namespace) -> None:
@@ -382,6 +472,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--label", default="", help="e.g. model name, for the results table")
     p.add_argument("--compare-image", action="store_true",
                    help="run each question with and without the image")
+    p.add_argument("--prewarm", action="store_true",
+                   help="also time sending the image early, as `run` does on button press")
+    p.add_argument("--speak-s", type=float, default=2.0,
+                   help="with --prewarm: seconds the user spends asking (default 2)")
+    p.add_argument("--width", type=int, help="image width in pixels (default camera.max_width)")
 
     sub.add_parser("check", help="check what works on this machine")
 

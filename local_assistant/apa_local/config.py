@@ -23,6 +23,9 @@ class LlmConfig:
     request_timeout_s: float = 30.0
     send_image: bool = True  # needs a vision model + --mmproj on the server
     image_tokens: int = 300  # budget estimate per image (Gemma 3: 256)
+    # Send the image as soon as the button is pressed so the model reads it while the user
+    # is still talking; only the question is left to process at release.
+    prewarm: bool = True
 
 
 @dataclass
@@ -78,6 +81,14 @@ class MemoryConfig:
 
 
 @dataclass
+class DebugConfig:
+    # Keep the exact image the model saw for each question (data/frames/), named in
+    # latency_log.csv, so answers can be checked afterwards. Stays on the device.
+    save_frames: bool = True
+    max_saved_frames: int = 300  # oldest deleted beyond this
+
+
+@dataclass
 class Config:
     llm: LlmConfig = field(default_factory=LlmConfig)
     stt: SttConfig = field(default_factory=SttConfig)
@@ -87,6 +98,7 @@ class Config:
     trigger: TriggerConfig = field(default_factory=TriggerConfig)
     hardware: HardwareConfig = field(default_factory=HardwareConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
+    debug: DebugConfig = field(default_factory=DebugConfig)
 
     def resolve(self, path: str) -> Path:
         """Relative paths in the config are relative to local_assistant/."""

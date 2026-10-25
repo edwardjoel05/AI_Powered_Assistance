@@ -59,6 +59,7 @@ class Assistant:
         self.last_reply: str = ""
         self.onboarding: Onboarding | None = None
         self._pending: Kind | None = None  # command waiting for "yes"
+        self._prewarmed: tuple[str, datetime] | None = None  # (image, clock) sent by prewarm()
 
     # ------------------------------------------------------------------ public
     def handle(self, text: str, image_b64: str | None = None) -> Reply:
@@ -211,12 +212,38 @@ class Assistant:
         return r("Sorry, I can't do that yet.")
 
     # --------------------------------------------------------------------- LLM
+    def prewarm(self, image_b64: str | None) -> bool:
+        """Start the model reading the image while the user is still talking.
+
+        Reading the image is most of the wait (~2.5 s of ~3 s with Qwen on a Mac). This
+        sends the same system prompt, history and image with an empty question and asks for
+        one token; llama-server keeps that prefix cached, so when the real question arrives
+        only the question's few tokens are new (cached runs answered in 0.07-0.25 s).
+        Call from a background thread when the button is pressed. Never raises."""
+        if self.llm is None or image_b64 is None or self.onboarding is not None or self._pending:
+            return False
+        now = self.now()
+        self._prewarmed = (image_b64, now)  # reuse the same clock text so the prefix matches
+        messages, _ = build_messages("", image_b64, self.profile, self._recent_history(),
+                                     self.budget, now)
+        try:
+            self.llm.chat(messages, max_tokens=1)
+            return True
+        except LlmUnavailable as e:
+            log.debug("prewarm failed: %s", e)
+            return False
+
+    def _recent_history(self) -> list[Turn]:
+        return self.history[-self.history_turns:] if self.history_turns else []
+
     def _ask_llm(self, question: str, image_b64: str | None) -> Reply:
         if self.llm is None:
             return self._say(Reply(LLM_DOWN, "fallback"))
-        messages, est = build_messages(question, image_b64, self.profile,
-                                       self.history[-self.history_turns:] if self.history_turns else [],
-                                       self.budget, self.now())
+        warmed = self._prewarmed
+        now = warmed[1] if warmed and image_b64 is not None and warmed[0] == image_b64 else self.now()
+        self._prewarmed = None
+        messages, est = build_messages(question, image_b64, self.profile, self._recent_history(),
+                                       self.budget, now)
         try:
             result = self.llm.chat(messages, on_sentence=self.speak)
         except LlmUnavailable as e:

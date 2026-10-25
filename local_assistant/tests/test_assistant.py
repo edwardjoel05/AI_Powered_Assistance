@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 
 import pytest
@@ -14,12 +15,14 @@ class FakeLlm:
         self.answer = answer
         self.fail = fail
         self.calls = []
+        self.max_tokens_seen = []
 
     def health(self):
         return not self.fail
 
-    def chat(self, messages, on_sentence=None, max_tokens=None):
+    def chat(self, messages, on_sentence=None, max_tokens=None, cache_prompt=True):
         self.calls.append(messages)
+        self.max_tokens_seen.append(max_tokens)
         if self.fail:
             raise LlmUnavailable("down")
         if on_sentence and self.answer:
@@ -187,3 +190,63 @@ def test_status(setup):
     assert "ready" in a.handle("status").text
     llm.fail = True
     assert "can't answer" in a.handle("status").text
+
+
+
+# ---- prewarm: read the image while the user is still talking ----------------------
+
+def _prefix(messages):
+    """Everything up to and including the image: what llama-server can reuse."""
+    head = json.dumps(messages[:-1])
+    image_part = messages[-1]["content"][0]
+    return head + json.dumps(image_part)
+
+
+def test_prewarm_sends_same_prefix_as_the_real_question():
+    clock = iter([datetime(2026, 10, 27, 9, 59, 59), datetime(2026, 10, 27, 10, 0, 1)])
+    llm = FakeLlm()
+    a = Assistant(llm=llm, hardware=FakeHardware(), profile=UserProfile(name="Ted"),
+                  now=lambda: next(clock))
+    assert a.prewarm("IMG") is True
+    a.handle("Where is the door?", "IMG")
+    warm, real = llm.calls
+    assert llm.max_tokens_seen[0] == 1  # prewarm asks for a single token
+    # The minute changed between press and release, but the prompt must not.
+    assert _prefix(warm) == _prefix(real)
+    assert real[-1]["content"][1]["text"] == "Where is the door?"
+    assert warm[-1]["content"][1]["text"] == ""
+
+
+def test_prewarm_prefix_includes_history():
+    llm = FakeLlm()
+    a = Assistant(llm=llm, hardware=FakeHardware(), profile=UserProfile(),
+                  now=lambda: datetime(2026, 10, 27, 10, 0))
+    a.handle("Is there a chair?", "IMG1")
+    a.prewarm("IMG2")
+    a.handle("Which side?", "IMG2")
+    assert _prefix(llm.calls[1]) == _prefix(llm.calls[2])
+    assert [m["role"] for m in llm.calls[2]] == ["system", "user", "assistant", "user"]
+
+
+def test_new_image_after_prewarm_uses_current_clock():
+    llm = FakeLlm()
+    a = Assistant(llm=llm, hardware=FakeHardware(), profile=UserProfile(),
+                  now=lambda: datetime(2026, 10, 27, 10, 0))
+    a.prewarm("IMG1")
+    a.handle("What's ahead?", "IMG2")  # different frame: no stale state reused
+    assert a._prewarmed is None
+
+
+@pytest.mark.parametrize("state", ["no_image", "no_llm", "onboarding", "pending", "llm_down"])
+def test_prewarm_skipped_or_harmless(state):
+    llm = FakeLlm(fail=(state == "llm_down"))
+    a = Assistant(llm=None if state == "no_llm" else llm, hardware=FakeHardware(),
+                  profile=UserProfile())
+    if state == "onboarding":
+        a.start_onboarding()
+    if state == "pending":
+        a.handle("shut down")
+    image = None if state == "no_image" else "IMG"
+    assert a.prewarm(image) is False  # never raises
+    if state in ("no_image", "onboarding", "pending"):
+        assert llm.calls == []
