@@ -25,6 +25,21 @@ Quality notes from this run: with no image, the old prompt let the model invent 
 separate prompt that forbids describing surroundings. With the image it misread a poster
 ("DELUREI 23"); the prompt now says to read only clear text.
 
+## Model comparison on the Mac (Oct 25 2026, 4-bit, vision, 4K context)
+
+Only runs where the image was actually processed are counted; some runs reused a cached
+image (10-17 prompt tokens), which bench now prevents. The test photo was taken by the
+laptop webcam facing Ted, so "in front of me" and left/right don't match the vest's view.
+
+| Model | First sentence | Image/prompt reading | Writing | Answer quality |
+|---|---|---|---|---|
+| gemma-3-4b-it | ~6.6 s | ~6.0 s | ~31 tok/s | Full sentences, follows instructions; invented text ("DELUREI 23") and possibly a door |
+| SmolVLM2-2.2B | ~2.6 s | ~2.4 s | ~65 tok/s | Mostly one-word answers ("no", "yes"); ignores the system prompt; did see the #23 jersey |
+| Qwen2.5-VL-3B | ~2.6 s | ~2.3 s | ~40 tok/s | Best: "a person wearing a plaid shirt, sitting on a couch... a jersey with the number 23, a flag, and some posters" |
+
+Leading candidate: Qwen2.5-VL-3B (as fast as SmolVLM2, about 2.5x faster than Gemma, best
+description). Still to do: forward-facing test photos (hallway, door, stairs) and Jetson numbers.
+
 ## LLM on the Jetson Orin Nano Super (8 GB), V0.2 running at the same time
 
 | Model (4-bit) | Vision | Context | First sentence (median / worst) | Tokens/s | Free RAM during run | Answer quality (1-5) | Notes |

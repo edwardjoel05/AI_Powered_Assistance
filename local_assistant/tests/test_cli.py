@@ -29,6 +29,13 @@ def test_bench_images_differ_so_server_cache_cannot_hit():
     from apa_local.__main__ import fresh_copy
     from apa_local.config import Config
 
-    frame = np.full((480, 640, 3), 120, np.uint8)
-    copies = {fresh_copy(frame, n, Config()) for n in range(1, 6)}
-    assert len(copies) == 5
+    import base64
+
+    import cv2
+
+    rng = np.random.default_rng(1)
+    frame = rng.integers(0, 256, (720, 1280, 3), dtype=np.uint8)  # busy, like a real photo
+    copies = [fresh_copy(frame, n, Config()) for n in range(1, 11)]
+    decoded = [cv2.imdecode(np.frombuffer(base64.b64decode(c), np.uint8), cv2.IMREAD_COLOR).tobytes()
+               for c in copies]
+    assert len(set(decoded)) == 10  # still different after JPEG, which is what the server hashes

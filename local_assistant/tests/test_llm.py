@@ -67,6 +67,9 @@ def test_streams_sentences_and_parses_timings(server):
     assert r.prompt_tokens == 512 and r.tokens_per_s == 21.5 and r.prompt_ms == 800
     assert r.first_sentence_s is not None and r.first_sentence_s <= r.total_s
     assert server.requests[0]["stream"] is True and server.requests[0]["max_tokens"] == 50
+    assert server.requests[0]["cache_prompt"] is True
+    llm.chat([{"role": "user", "content": "hi"}], cache_prompt=False)
+    assert server.requests[1]["cache_prompt"] is False
 
 
 def test_health(server):

@@ -127,11 +127,11 @@ def load_image(path: str, cfg: Config) -> str:
 
 
 def fresh_copy(frame, n: int, cfg: Config) -> str:
-    """The same photo with one pixel changed, so llama-server can't reuse the image it
-    already processed. On the vest every frame is new, so cached runs would look
-    unrealistically fast (seen on the Mac: 0.07 s instead of 3.2 s)."""
+    """The same photo with a small corner patch changed, so it is a different image each
+    run. A single changed pixel was erased by JPEG compression and the server reused the
+    cached image (0.07 s instead of ~2.5 s on the Mac). bench also sends cache_prompt=false."""
     f = frame.copy()
-    f[0, 0] = [(n * 37) % 256, (n * 91) % 256, (n * 53) % 256]
+    f[:16, :16] = [(n * 37) % 256, (n * 91) % 256, (n * 53) % 256]
     return encode_frame(f, cfg.camera.max_width, cfg.camera.jpeg_quality)
 
 
@@ -294,7 +294,7 @@ def cmd_bench(cfg: Config, args: argparse.Namespace) -> None:
         for mode in modes:
             img = fresh_copy(frame, i + 1, cfg) if mode == "image" else None
             messages, est = build_messages(q, img, profile, [], budget)
-            r = llm.chat(messages)
+            r = llm.chat(messages, cache_prompt=False)
             row = {
                 "time": datetime.now().isoformat(timespec="seconds"),
                 "host": platform.node(), "label": args.label, "mode": mode, "question": q,

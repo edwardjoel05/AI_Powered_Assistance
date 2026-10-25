@@ -95,13 +95,17 @@ class LocalLlm:
             return False
 
     def chat(self, messages: list[dict], on_sentence: Callable[[str], None] | None = None,
-             max_tokens: int | None = None) -> LlmResult:
+             max_tokens: int | None = None, cache_prompt: bool = True) -> LlmResult:
+        """cache_prompt=False makes llama-server process the whole prompt again instead of
+        reusing a matching prefix (including an identical image); bench uses it so every
+        run costs what a new camera frame would."""
         body = json.dumps({
             "model": self.model,
             "messages": messages,
             "max_tokens": max_tokens or self.max_tokens,
             "temperature": self.temperature,
             "stream": True,
+            "cache_prompt": cache_prompt,
         }).encode()
         try:
             req = urllib.request.Request(self.base_url + "/chat/completions", data=body,
