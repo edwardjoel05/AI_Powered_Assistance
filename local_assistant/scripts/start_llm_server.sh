@@ -14,14 +14,14 @@
 #           cmake --build build --config Release -j 6 --target llama-server
 #           (then put build/bin on PATH or set LLAMA_SERVER=/path/to/llama-server)
 #
-# Candidates to compare with `python -m apa_local bench` (all 4-bit, with vision):
-#   ggml-org/SmolVLM2-2.2B-Instruct-GGUF   smallest/fastest, weakest answers
-#   ggml-org/Qwen2.5-VL-3B-Instruct-GGUF    middle
-#   ggml-org/gemma-3-4b-it-GGUF              best quality of these, ~3.5 GB with vision
+# Models compared on the Mac with `python -m apa_local bench` (Oct 25 2026, see RESULTS.md):
+#   ggml-org/Qwen2.5-VL-3B-Instruct-GGUF    default: ~2.6 s, most accurate, nothing invented
+#   ggml-org/SmolVLM2-2.2B-Instruct-GGUF   ~2.6 s, one-word answers, invented a door
+#   ggml-org/gemma-3-4b-it-GGUF             ~6.6 s, invented a door and a blue wall
 # Gemma 3n E2B (mentioned in the meeting) may run text-only in llama.cpp; check
 # before relying on it for images.
 set -euo pipefail
-MODEL="${MODEL:-ggml-org/gemma-3-4b-it-GGUF}"
+MODEL="${MODEL:-ggml-org/Qwen2.5-VL-3B-Instruct-GGUF}"
 CTX="${CTX:-4096}"          # keep equal to llm.context_tokens in config.yaml
 PORT="${PORT:-8080}"
 BIN="${LLAMA_SERVER:-llama-server}"

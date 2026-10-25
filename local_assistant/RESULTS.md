@@ -22,8 +22,8 @@ encoders (SmolVLM2, Qwen2.5-VL at 640 px).
 
 Quality notes from this run: with no image, the old prompt let the model invent a scene
 ("a sidewalk ahead, a parked car about ten steps to your right"). Text-only now uses a
-separate prompt that forbids describing surroundings. With the image it misread a poster
-("DELUREI 23"); the prompt now says to read only clear text.
+separate prompt that forbids describing surroundings. With the image it garbled the jersey
+text ("DELUREI 23" for DELOREY 23); the prompt now says to read only clear text.
 
 ## Model comparison on the Mac (Oct 25 2026, 4-bit, vision, 4K context)
 
@@ -33,12 +33,16 @@ laptop webcam facing Ted, so "in front of me" and left/right don't match the ves
 
 | Model | First sentence | Image/prompt reading | Writing | Answer quality |
 |---|---|---|---|---|
-| gemma-3-4b-it | ~6.6 s | ~6.0 s | ~31 tok/s | Full sentences, follows instructions; invented text ("DELUREI 23") and possibly a door |
-| SmolVLM2-2.2B | ~2.6 s | ~2.4 s | ~65 tok/s | Mostly one-word answers ("no", "yes"); ignores the system prompt; did see the #23 jersey |
-| Qwen2.5-VL-3B | ~2.6 s | ~2.3 s | ~40 tok/s | Best: "a person wearing a plaid shirt, sitting on a couch... a jersey with the number 23, a flag, and some posters" |
+| gemma-3-4b-it | ~6.6 s | ~6.0 s | ~31 tok/s | Read the jersey as "DELUREI 23" (actual: DELOREY 23); **invented a door** 5 ft to the left and called the cream wall blue |
+| SmolVLM2-2.2B | ~2.6 s | ~2.4 s | ~65 tok/s | One-word answers; ignores the system prompt; saw the #23 jersey; **invented a door** on the left |
+| **Qwen2.5-VL-3B** | **~2.6 s** | **~2.3 s** | ~40 tok/s | Plaid shirt, couch, #23 jersey, posters all correct; read race bib **"10329" exactly**; "no door visible" correct; only doubtful detail: "a flag" |
 
-Leading candidate: Qwen2.5-VL-3B (as fast as SmolVLM2, about 2.5x faster than Gemma, best
-description). Still to do: forward-facing test photos (hallway, door, stairs) and Jetson numbers.
+Checked against the actual test photo (webcam facing Ted on a couch; jersey "DELOREY 23",
+race bibs 1537 and 10329, photos and posters on the wall, no door in view).
+
+**Chosen default: Qwen2.5-VL-3B**: as fast as SmolVLM2, about 2.5x faster than Gemma, and the
+only model that didn't invent a door. Still to do: forward-facing test photos (hallway, door,
+stairs) and Jetson numbers.
 
 ## LLM on the Jetson Orin Nano Super (8 GB), V0.2 running at the same time
 

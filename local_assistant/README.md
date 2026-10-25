@@ -37,7 +37,7 @@ python3 -m venv .venv && source .venv/bin/activate
 brew install portaudio llama.cpp
 pip install -r requirements.txt
 ./scripts/download_models.sh          # speech-to-text model, ~150 MB
-./scripts/start_llm_server.sh         # terminal 2; first run downloads the LLM (~3.5 GB)
+./scripts/start_llm_server.sh         # terminal 2; first run downloads the LLM (~3 GB)
 
 python -m apa_local check             # shows what works
 python -m apa_local text              # type questions, uses the webcam
@@ -64,7 +64,7 @@ volume and battery, `--image some.jpg` uses a fixed image, and `--speak` reads r
 5. **Speaker**: `sudo apt install espeak-ng`. If volume commands fail, run
    `amixer scontrols` and set `hardware.alsa_control` to the name it lists.
 6. **Measure**: with V0.2 running at the same time,
-   `python -m apa_local bench --image frame.jpg --label gemma3-4b`, then record the
+   `python -m apa_local bench --image frame.jpg --label qwen25vl`, then record the
    numbers in [RESULTS.md](RESULTS.md).
 
 ## Memory budget (8 GB shared CPU + GPU)
@@ -122,9 +122,9 @@ Not yet verified:
 
 ## Next steps
 
-1. On a Mac: `bench --image frame.jpg --compare-image` to confirm the image is the slow
-   part, then compare `SmolVLM2` (smaller image encoder) against `gemma-3-4b-it`. Tune
-   `SYSTEM_PROMPT` in `prompt.py` on real questions.
+1. On a Mac: benchmark Qwen2.5-VL-3B (the default since Oct 25; see RESULTS.md) on
+   forward-facing photos of hallways, doors and stairs, and tune `SYSTEM_PROMPT` in
+   `prompt.py` on real questions.
 2. On the Jetson: build llama.cpp, run `bench` with V0.2 running, and fill in RESULTS.md.
 3. Wire the button and mic; add the 3 frame-sharing lines to V0.2.
 4. Ideas for originality (Dr. Wang's main ask): remember where things are ("the door was on
