@@ -21,3 +21,14 @@ def test_timing_line_splits_reading_and_writing():
     line = timing_line(r)
     assert "reading prompt 6.10s (316 tokens)" in line and "writing 29.1 tok/s" in line
     assert "reading" not in timing_line(LlmResult(text="x", total_s=1.0))
+
+
+def test_bench_images_differ_so_server_cache_cannot_hit():
+    import numpy as np
+
+    from apa_local.__main__ import fresh_copy
+    from apa_local.config import Config
+
+    frame = np.full((480, 640, 3), 120, np.uint8)
+    copies = {fresh_copy(frame, n, Config()) for n in range(1, 6)}
+    assert len(copies) == 5

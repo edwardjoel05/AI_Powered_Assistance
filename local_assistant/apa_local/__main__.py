@@ -112,14 +112,27 @@ def timing_line(r) -> str:
 MIN_RECORDING_S = 0.4
 
 
-def load_image(path: str, cfg: Config) -> str:
-    """Image file -> base64 JPEG, downscaled exactly like live camera frames."""
+def load_frame(path: str):
     import cv2
 
     frame = cv2.imread(path)
     if frame is None:
         sys.exit(f"Can't read image {path}")
-    return encode_frame(frame, cfg.camera.max_width, cfg.camera.jpeg_quality)
+    return frame
+
+
+def load_image(path: str, cfg: Config) -> str:
+    """Image file -> base64 JPEG, downscaled exactly like live camera frames."""
+    return encode_frame(load_frame(path), cfg.camera.max_width, cfg.camera.jpeg_quality)
+
+
+def fresh_copy(frame, n: int, cfg: Config) -> str:
+    """The same photo with one pixel changed, so llama-server can't reuse the image it
+    already processed. On the vest every frame is new, so cached runs would look
+    unrealistically fast (seen on the Mac: 0.07 s instead of 3.2 s)."""
+    f = frame.copy()
+    f[0, 0] = [(n * 37) % 256, (n * 91) % 256, (n * 53) % 256]
+    return encode_frame(f, cfg.camera.max_width, cfg.camera.jpeg_quality)
 
 
 def read_audio(path: Path) -> tuple[np.ndarray, int]:
@@ -265,19 +278,21 @@ def cmd_bench(cfg: Config, args: argparse.Namespace) -> None:
     llm = make_llm(cfg)
     if not llm.health():
         sys.exit(f"LLM server not reachable at {cfg.llm.base_url}. Start llama-server first.")
-    image = load_image(args.image, cfg) if args.image else None
+    frame = load_frame(args.image) if args.image else None
     budget = PromptBudget(cfg.llm.context_tokens, cfg.llm.max_tokens, cfg.llm.image_tokens)
     profile = UserProfile.load(cfg.resolve(cfg.memory.profile_path))
     llm.chat([{"role": "user", "content": "Reply with OK."}], max_tokens=5)  # warm-up
     # --compare-image runs every question with and without the image, to show how much
     # of the wait is the model reading the picture.
-    modes = [("image", image), ("text only", None)] if (image and args.compare_image) else \
-        [("image" if image else "text only", image)]
+    has_image = frame is not None
+    modes = ["image", "text only"] if (has_image and args.compare_image) else \
+        ["image" if has_image else "text only"]
     out = cfg.resolve("data/bench.csv")
     rows = []
     for i in range(args.runs):
         q = DEFAULT_BENCH_QUESTIONS[i % len(DEFAULT_BENCH_QUESTIONS)]
-        for mode, img in modes:
+        for mode in modes:
+            img = fresh_copy(frame, i + 1, cfg) if mode == "image" else None
             messages, est = build_messages(q, img, profile, [], budget)
             r = llm.chat(messages)
             row = {
@@ -293,7 +308,7 @@ def cmd_bench(cfg: Config, args: argparse.Namespace) -> None:
             append_csv(out, row)
             print(f"{i + 1}/{args.runs} [{mode:9}] {timing_line(r)} | {r.text}")
     print()
-    for mode, _ in modes:
+    for mode in modes:
         firsts = [r["first_sentence_s"] for r in rows if r["mode"] == mode]
         prompts = [r["prompt_s"] for r in rows if r["mode"] == mode and r["prompt_s"] != ""]
         extra = f", reading prompt median {statistics.median(prompts):.2f}s" if prompts else ""
