@@ -104,3 +104,34 @@ def test_clean_for_speech():
 def test_bad_url_is_unavailable_not_a_crash():
     with pytest.raises(LlmUnavailable):
         LocalLlm("None").chat([{"role": "user", "content": "x"}])
+
+
+def test_sentence_cap_stops_long_answers():
+    # Qwen answered "describe this room" with five sentences despite "keep it short".
+    got = []
+    text = stream_sentences(["This is a bedroom. There's a bed. ", "Behind it a dresser. ",
+                             "There are posters. And a closet."], got.append, max_sentences=2)
+    assert got == ["This is a bedroom.", "There's a bed."]
+    assert text == "This is a bedroom. There's a bed."
+
+
+def test_sentence_cap_closes_stream_early():
+    pulled = []
+
+    def deltas():
+        for d in ["One. ", "Two. ", "Three. ", "Four. "]:
+            pulled.append(d)
+            yield d
+
+    stream_sentences(deltas(), lambda s: None, max_sentences=2)
+    assert pulled == ["One. ", "Two. "]  # stops reading as soon as the cap is hit
+
+
+def test_client_applies_cap():
+    s = FakeServer(["First. ", "Second. ", "Third."])
+    try:
+        got = []
+        r = LocalLlm(s.url, max_sentences=2).chat([{"role": "user", "content": "x"}], on_sentence=got.append)
+        assert got == ["First.", "Second."] and r.text == "First. Second."
+    finally:
+        s.close()

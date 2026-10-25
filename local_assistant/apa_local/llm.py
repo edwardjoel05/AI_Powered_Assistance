@@ -56,34 +56,46 @@ def iter_sse_lines(lines: Iterable[bytes]) -> Iterator[dict]:
             continue
 
 
-def stream_sentences(deltas: Iterable[str], on_sentence: Callable[[str], None]) -> str:
-    """Call on_sentence for every complete sentence as text streams in. Returns full text."""
-    pending, full = "", ""
+def stream_sentences(deltas: Iterable[str], on_sentence: Callable[[str], None],
+                     max_sentences: int | None = None) -> str:
+    """Call on_sentence for every complete sentence as text streams in.
+
+    Stops after max_sentences: small models ignore "one or two sentences" (Qwen gave five
+    for "describe this room" with the user's "keep it short" preference set). Returning
+    early also closes the stream, so the server stops generating. Returns what was spoken."""
+    pending = ""
+    spoken: list[str] = []
+
+    def emit(raw: str) -> bool:
+        s = clean_for_speech(raw)
+        if s:
+            on_sentence(s)
+            spoken.append(s)
+        return max_sentences is not None and len(spoken) >= max_sentences
+
     for delta in deltas:
         if not delta:
             continue
         pending += delta
-        full += delta
         parts = SENTENCE_END.split(pending)
         for sentence in parts[:-1]:
-            s = clean_for_speech(sentence)
-            if s:
-                on_sentence(s)
+            if emit(sentence):
+                return " ".join(spoken)
         pending = parts[-1]
-    tail = clean_for_speech(pending)
-    if tail:
-        on_sentence(tail)
-    return clean_for_speech(full)
+    emit(pending)
+    return " ".join(spoken)
 
 
 class LocalLlm:
     def __init__(self, base_url: str, model: str = "local", max_tokens: int = 120,
-                 temperature: float = 0.3, timeout_s: float = 30.0) -> None:
+                 temperature: float = 0.3, timeout_s: float = 30.0,
+                 max_sentences: int | None = None) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.max_tokens = max_tokens
         self.temperature = temperature
         self.timeout_s = timeout_s
+        self.max_sentences = max_sentences
 
     def health(self, timeout_s: float = 2.0) -> bool:
         """True if llama-server is up and has finished loading the model."""
@@ -133,7 +145,7 @@ class LocalLlm:
                             usage.update(event["usage"])
                         for choice in event.get("choices") or []:
                             yield (choice.get("delta") or {}).get("content") or ""
-                text = stream_sentences(deltas(), sentence_cb)
+                text = stream_sentences(deltas(), sentence_cb, self.max_sentences)
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", errors="replace")[:300]
             raise LlmUnavailable(f"LLM server error {e.code}: {detail}") from e

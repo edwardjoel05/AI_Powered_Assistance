@@ -17,6 +17,7 @@ class LlmConfig:
     base_url: str = "http://127.0.0.1:8080/v1"
     model: str = "local"  # llama-server ignores the name; kept for logs
     max_tokens: int = 120  # spoken answers are 1-2 sentences
+    max_sentences: int = 2  # speech is cut off after this many; models ignore the prompt
     temperature: float = 0.3
     context_tokens: int = 4096  # must match llama-server -c
     request_timeout_s: float = 30.0

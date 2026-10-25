@@ -50,3 +50,11 @@ def test_history_trimmed_to_budget_oldest_first():
 
 def test_estimate_tokens_overestimates():
     assert estimate_tokens("a" * 400) >= 100
+
+
+def test_prompt_asks_model_to_recheck_not_repeat():
+    # "Are you sure?" -> "Yes, that's correct." and a repeated 10-foot door (Mac, Oct 25).
+    msgs, _ = build_messages("Are you sure?", "IMG", None, [], PromptBudget(), NOW)
+    sys_text = msgs[0]["content"]
+    assert "look at the image again" in sys_text
+    assert "not from your earlier answers" in sys_text

@@ -165,7 +165,8 @@ _LEADING = {
         r"i work as|i work in|i do|i study|currently an?|an?)\s+", re.I),
     "environment": re.compile(
         r"^(?:mostly|usually|probably|i'll be|i will be|i'm in|i am in|i'm at|i am at|"
-        r"i'm usually in|i'm mostly in|in|at|on)\s+", re.I),
+        r"i'm usually in|i'm mostly in|i(?:'ll| will)? use (?:you|it|this) (?:in|at|on|around)|"
+        r"in|at|on)\s+", re.I),
     "preferences": re.compile(r"^(?:please|just|can you|could you)\s+", re.I),
 }
 _TRAILING = re.compile(r"[\s,]+(?:right now|at the moment|for now|i guess|i think|thanks|thank you)$", re.I)

@@ -88,6 +88,8 @@ def test_extract_name(said, name):
 @pytest.mark.parametrize("field,said,value", [
     ("environment", "well, i'm in my room right now", "their room"),
     ("environment", "Um, mostly in academic buildings", "academic buildings"),
+    ("environment", "I will use you in my room.", "their room"),   # Mac session, Oct 25
+    ("environment", "I'll use it around campus", "campus"),
     ("occupation", "Yeah, I'm a computer engineering student", "computer engineering student"),
     ("occupation", "Um, I study computer engineering", "computer engineering"),
     ("preferences", "Okay, please keep it short", "keep it short"),

@@ -40,7 +40,8 @@ log = logging.getLogger("apa_local")
 # --------------------------------------------------------------------------- setup
 def make_llm(cfg: Config) -> LocalLlm:
     c = cfg.llm
-    return LocalLlm(c.base_url, c.model, c.max_tokens, c.temperature, c.request_timeout_s)
+    return LocalLlm(c.base_url, c.model, c.max_tokens, c.temperature, c.request_timeout_s,
+                    c.max_sentences)
 
 
 def make_assistant(cfg: Config, speaker: Speaker | None, fake_hw: bool) -> Assistant:

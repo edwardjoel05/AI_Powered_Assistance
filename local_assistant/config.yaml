@@ -4,6 +4,7 @@
 llm:
   base_url: http://127.0.0.1:8080/v1   # llama-server (scripts/start_llm_server.sh)
   max_tokens: 120                      # spoken answers are 1-2 sentences
+  max_sentences: 2                     # hard cap; Qwen gave 5 sentences when asked for 1-2
   temperature: 0.3
   context_tokens: 4096                 # keep equal to llama-server -c
   send_image: true                     # false if the model has no vision (no --mmproj)
