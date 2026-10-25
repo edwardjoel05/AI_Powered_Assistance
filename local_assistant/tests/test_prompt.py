@@ -15,9 +15,16 @@ def test_image_and_question_in_last_message():
     assert est > 300  # includes the image estimate
 
 
-def test_no_image_tells_model():
-    msgs, _ = build_messages("hi", None, None, [], PromptBudget(), NOW)
-    assert "No camera image" in msgs[-1]["content"]
+def test_no_image_forbids_describing_surroundings():
+    # With the camera prompt and no image, gemma-3-4b invented "a sidewalk ahead and a
+    # parked car about ten steps to your right" (Mac bench, Oct 25).
+    msgs, _ = build_messages("What's in front of me?", None, None, [], PromptBudget(), NOW)
+    assert "cannot see anything" in msgs[0]["content"]
+    assert "Never describe" in msgs[0]["content"]
+    assert msgs[-1]["content"] == "What's in front of me?"
+    with_image, _ = build_messages("What's in front of me?", "IMG", None, [], PromptBudget(), NOW)
+    assert "cannot see anything" not in with_image[0]["content"]
+    assert "Only read text you can see clearly" in with_image[0]["content"]
 
 
 def test_profile_in_system_prompt():

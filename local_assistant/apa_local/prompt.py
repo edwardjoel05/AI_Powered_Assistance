@@ -21,11 +21,24 @@ SYSTEM_PROMPT = (
     "you answer the user's questions. You see one camera frame from their chest and hear "
     "their question. Answer in one or two short sentences that sound natural spoken aloud. "
     "Put the most important information first. Describe positions as left, ahead, or right "
-    "and distances in steps or feet. If you can't tell from the image, say so plainly; "
-    "never guess about hazards like stairs, traffic or edges. No lists, no markdown."
+    "and distances in steps or feet. Only describe what is actually visible in the image. "
+    "If you can't tell, say so plainly; never guess about hazards like stairs, traffic or "
+    "edges. Only read text you can see clearly; otherwise say the text is too small or "
+    "blurry to read. Don't start answers with the user's name or use it in every reply. "
+    "No lists, no markdown."
 )
 
-TEXT_ONLY_NOTE = "No camera image is available for this question."
+# Without an image the model must not describe a scene: in testing it invented
+# "a sidewalk ahead and a parked car to your right" when it had no picture.
+TEXT_ONLY_PROMPT = (
+    "You are the voice of a wearable device for a blind or visually impaired user. "
+    "The camera is not available right now, so you cannot see anything. Never describe the "
+    "user's surroundings, objects, people, signs or distances. If they ask about what is "
+    "around them, say the camera isn't available and that obstacle warnings are still on. "
+    "You can still answer general questions and use what you know about the user. "
+    "Answer in one or two short spoken sentences. Don't start answers with the user's name. "
+    "No lists, no markdown."
+)
 
 
 def estimate_tokens(text: str) -> int:
@@ -51,8 +64,9 @@ class PromptBudget:
         return self.context_tokens - self.reply_tokens - self.safety_margin
 
 
-def system_text(profile: UserProfile | None, now: datetime | None = None) -> str:
-    lines = [SYSTEM_PROMPT]
+def system_text(profile: UserProfile | None, now: datetime | None = None,
+                has_image: bool = True) -> str:
+    lines = [SYSTEM_PROMPT if has_image else TEXT_ONLY_PROMPT]
     now = now or datetime.now()
     lines.append(f"Current time: {now.strftime('%A %I:%M %p').replace(' 0', ' ')}.")
     if profile is not None:
@@ -67,8 +81,8 @@ def build_messages(question: str, image_b64: str | None, profile: UserProfile | 
                    history: list[Turn], budget: PromptBudget,
                    now: datetime | None = None) -> tuple[list[dict], int]:
     """Returns (messages, estimated prompt tokens)."""
-    system = system_text(profile, now)
-    user_text = question if image_b64 else f"{question}\n({TEXT_ONLY_NOTE})"
+    system = system_text(profile, now, has_image=image_b64 is not None)
+    user_text = question
     used = estimate_tokens(system) + estimate_tokens(user_text) + (budget.image_tokens if image_b64 else 0)
 
     # Keep the newest turns that fit.

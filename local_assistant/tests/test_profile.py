@@ -2,7 +2,8 @@ import json
 
 import pytest
 
-from apa_local.profile import Onboarding, UserProfile, clean_answer, extract_name, normalize_note
+from apa_local.profile import (Onboarding, UserProfile, clean_answer, extract_name, normalize_note,
+                               profile_needs_redo)
 
 
 def test_save_and_load_roundtrip(tmp_path):
@@ -155,3 +156,26 @@ def test_name_can_be_skipped():
     ob = Onboarding(p)
     assert "What do you do" in ob.answer("skip")
     assert p.name == ""
+
+
+def test_noise_answer_is_reasked_not_saved():
+    p = UserProfile()
+    ob = Onboarding(p)
+    ob.answer("Ted")
+    ob.answer("yes")
+    assert ob.answer("[MUSIC PLAYING]").startswith("Sorry, I didn't catch that. What do you do")
+    assert p.occupation == ""
+    assert "Where will you usually" in ob.answer("I'm a student")
+    assert p.occupation == "student"
+    ob.answer("[M")  # first bad answer: asked again
+    assert "Anything about how" in ob.answer("")  # second bad answer: move on, store nothing
+    assert p.environment == ""
+
+
+def test_profiles_from_the_mac_sessions_need_redo():
+    assert profile_needs_redo(UserProfile(name="Turn", occupation="[MUSIC PLAYING]",
+                                          environment="[M", onboarded=True))
+    assert profile_needs_redo(UserProfile(name="Hello, Can", occupation="student", onboarded=True))
+    assert not profile_needs_redo(UserProfile(name="Ted", occupation="student",
+                                              environment="their room", onboarded=True))
+    assert not profile_needs_redo(UserProfile())  # never set up: normal onboarding instead

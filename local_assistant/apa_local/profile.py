@@ -187,9 +187,23 @@ def _strip_filler(t: str) -> str:
     return t
 
 
+def looks_valid(value: str) -> bool:
+    """False for empty answers and leftovers of non-speech tags like "[MUSIC PLAYING]"."""
+    return bool(value) and not re.search(r"[\[\]()*]", value) and bool(re.search(r"[A-Za-z]{2}", value))
+
+
+def profile_needs_redo(p: "UserProfile") -> bool:
+    """Profiles saved by older versions could hold greetings or noise tags."""
+    if not p.onboarded:
+        return False
+    if p.name and not extract_name(p.name):
+        return True
+    return any(v and not looks_valid(v) for v in (p.name, p.occupation, p.environment, p.preferences))
+
+
 def extract_name(text: str) -> str:
     """Best guess at a first (and maybe last) name, or "" if it doesn't look like one."""
-    t = " ".join(text.strip().split()).rstrip(".!?")
+    t = " ".join(re.sub(r"\[[^\]]*\]?|\([^)]*\)", " ", text).split()).rstrip(".!?")
     m = _NAME_INTRO.search(t)
     t = m.group(1) if m else _strip_filler(t)
     words = [w for w in re.findall(r"[A-Za-z][A-Za-z'-]*", t)][:2]
@@ -227,6 +241,7 @@ class Onboarding:
         self.profile = profile
         self.step = 0
         self._pending_name: str | None = None
+        self._retried = -1
 
     @property
     def done(self) -> bool:
@@ -253,10 +268,16 @@ class Onboarding:
         if field_name == "name":
             return self._answer_name(text)
 
-        if not _SKIP.match(text):
-            value = clean_answer(field_name, text)
-            if value:
-                setattr(self.profile, field_name, value)
+        if _SKIP.match(text):
+            return self._next()
+        value = clean_answer(field_name, text)
+        if not looks_valid(value):
+            # Nothing usable was heard (noise, "[MUSIC PLAYING]"); ask once more, then move on.
+            if self._retried != self.step:
+                self._retried = self.step
+                return "Sorry, I didn't catch that. " + ONBOARDING_STEPS[self.step][1]
+            return self._next()
+        setattr(self.profile, field_name, value)
         return self._next()
 
     def _answer_name(self, text: str) -> str:

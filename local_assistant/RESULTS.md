@@ -10,6 +10,21 @@ Use a frame from the vest camera as `--image`.
 6.5-7.2 s, total 6.9-7.6 s, about 29 tokens/s. Generation is about 0.5 s of that; the rest is
 prompt and image processing.
 
+`bench --compare-image`, 5 questions, webcam photo of Ted's room:
+
+| Mode | First sentence | Reading prompt | Prompt tokens | Writing |
+|---|---|---|---|---|
+| With image | 6.4-7.4 s (median 6.6) | ~6.0 s | ~445 | ~31 tok/s |
+| Text only | 1.0-1.4 s (median 1.1) | ~0.7 s | ~200 | ~31 tok/s |
+
+Image encoding costs about 5.4 s per question. Next: compare models with lighter vision
+encoders (SmolVLM2, Qwen2.5-VL at 640 px).
+
+Quality notes from this run: with no image, the old prompt let the model invent a scene
+("a sidewalk ahead, a parked car about ten steps to your right"). Text-only now uses a
+separate prompt that forbids describing surroundings. With the image it misread a poster
+("DELUREI 23"); the prompt now says to read only clear text.
+
 ## LLM on the Jetson Orin Nano Super (8 GB), V0.2 running at the same time
 
 | Model (4-bit) | Vision | Context | First sentence (median / worst) | Tokens/s | Free RAM during run | Answer quality (1-5) | Notes |

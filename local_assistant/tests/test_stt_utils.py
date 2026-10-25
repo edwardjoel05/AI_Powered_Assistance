@@ -36,3 +36,12 @@ def test_silence_and_hallucinations():
     assert not is_silent(np.full(16000, 0.1, np.float32))
     assert clean_transcript(" Thank you. ") == ""
     assert clean_transcript("  where   is the door ") == "where is the door"
+
+
+def test_non_speech_tags_removed():
+    # Real outputs from the Oct 25 Mac session that ended up in the profile.
+    assert clean_transcript("[MUSIC PLAYING]") == ""
+    assert clean_transcript("[M") == ""
+    assert clean_transcript("(laughs) where is the door?") == "where is the door?"
+    assert clean_transcript("*coughs*") == ""
+    assert clean_transcript("Turn.") == "Turn."

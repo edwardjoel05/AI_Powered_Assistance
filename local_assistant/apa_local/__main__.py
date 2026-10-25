@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import csv
 import logging
 import platform
@@ -26,11 +25,11 @@ from pathlib import Path
 import numpy as np
 
 from .assistant import Assistant
-from .camera import open_camera
+from .camera import encode_frame, open_camera
 from .config import Config, load_config
 from .hardware import FakeHardware, SystemHardware
 from .llm import LocalLlm
-from .profile import UserProfile, extract_name
+from .profile import UserProfile, profile_needs_redo
 from .prompt import PromptBudget, build_messages
 from .stt import create_stt
 from .tts import Speaker
@@ -67,9 +66,10 @@ def greet(assistant: Assistant) -> None:
     if not assistant.llm or not assistant.llm.health():
         print("! LLM server not reachable; voice commands still work. See README to start llama-server.")
     profile = assistant.profile
-    if profile.onboarded and profile.name and not extract_name(profile.name):
-        # Saved by an older version that kept greetings as names (e.g. "Hello, Can").
-        profile.name, profile.onboarded = "", False
+    if profile_needs_redo(profile):
+        # Saved by an older version that kept greetings or noise ("Hello, Can", "[MUSIC PLAYING]").
+        print("! Saved profile looks wrong; running setup again.")
+        profile.clear()
     if not profile.onboarded:
         assistant.start_onboarding()
     else:
@@ -112,6 +112,16 @@ def timing_line(r) -> str:
 MIN_RECORDING_S = 0.4
 
 
+def load_image(path: str, cfg: Config) -> str:
+    """Image file -> base64 JPEG, downscaled exactly like live camera frames."""
+    import cv2
+
+    frame = cv2.imread(path)
+    if frame is None:
+        sys.exit(f"Can't read image {path}")
+    return encode_frame(frame, cfg.camera.max_width, cfg.camera.jpeg_quality)
+
+
 def read_audio(path: Path) -> tuple[np.ndarray, int]:
     """WAV directly; anything else through ffmpeg if installed."""
     if path.suffix.lower() == ".wav":
@@ -134,7 +144,7 @@ def cmd_text(cfg: Config, args: argparse.Namespace) -> None:
     assistant = make_assistant(cfg, speaker, args.fake_hw)
     camera = open_camera(cfg.camera.enabled and not args.no_camera and not args.image,
                          cfg.camera.source, cfg.camera.max_width, cfg.camera.jpeg_quality)
-    fixed_image = base64.b64encode(Path(args.image).read_bytes()).decode() if args.image else None
+    fixed_image = load_image(args.image, cfg) if args.image else None
     greet(assistant)
     speaker.wait()
     try:
@@ -255,7 +265,7 @@ def cmd_bench(cfg: Config, args: argparse.Namespace) -> None:
     llm = make_llm(cfg)
     if not llm.health():
         sys.exit(f"LLM server not reachable at {cfg.llm.base_url}. Start llama-server first.")
-    image = base64.b64encode(Path(args.image).read_bytes()).decode() if args.image else None
+    image = load_image(args.image, cfg) if args.image else None
     budget = PromptBudget(cfg.llm.context_tokens, cfg.llm.max_tokens, cfg.llm.image_tokens)
     profile = UserProfile.load(cfg.resolve(cfg.memory.profile_path))
     llm.chat([{"role": "user", "content": "Reply with OK."}], max_tokens=5)  # warm-up

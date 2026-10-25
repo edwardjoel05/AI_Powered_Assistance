@@ -7,6 +7,7 @@ Models come from the sherpa-onnx GitHub releases (see scripts/download_models.sh
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Protocol
 
@@ -101,8 +102,15 @@ class SherpaWhisperStt:
 _HALLUCINATIONS = {"you", "thank you.", "thanks for watching!", "[blank_audio]", "(silence)", "."}
 
 
+# Tags Whisper emits for non-speech: "[MUSIC PLAYING]", "(laughs)", "*coughs*", and
+# truncated ones like "[M" at the end of a short clip.
+_TAGS = re.compile(r"\[[^\]]*\]?|\([^)]*\)|\*[^*]*\*|\u266a+")
+
+
 def clean_transcript(text: str) -> str:
-    t = " ".join(text.split())
+    t = " ".join(_TAGS.sub(" ", text).split()).strip(" -")
+    if not re.search(r"[A-Za-z0-9]", t):
+        return ""
     return "" if t.lower() in _HALLUCINATIONS else t
 
 
