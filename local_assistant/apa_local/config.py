@@ -1,0 +1,120 @@
+"""Settings for the offline assistant, loaded from config.yaml with safe defaults."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, fields, is_dataclass
+from pathlib import Path
+from typing import Any
+
+PACKAGE_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = PACKAGE_DIR.parent  # local_assistant/
+REPO_DIR = PROJECT_DIR.parent
+
+
+@dataclass
+class LlmConfig:
+    # llama.cpp `llama-server` speaks the OpenAI chat API on this address.
+    base_url: str = "http://127.0.0.1:8080/v1"
+    model: str = "local"  # llama-server ignores the name; kept for logs
+    max_tokens: int = 120  # spoken answers are 1-2 sentences
+    temperature: float = 0.3
+    context_tokens: int = 4096  # must match llama-server -c
+    request_timeout_s: float = 30.0
+    send_image: bool = True  # needs a vision model + --mmproj on the server
+    image_tokens: int = 300  # budget estimate per image (Gemma 3: 256)
+
+
+@dataclass
+class SttConfig:
+    backend: str = "sherpa_whisper"  # sherpa_whisper | none
+    model_dir: str = "models/sherpa-onnx-whisper-tiny.en"
+    num_threads: int = 2
+
+
+@dataclass
+class CameraConfig:
+    enabled: bool = True
+    # "0" = webcam index; "file:/dev/shm/apa_latest.jpg" = frame shared by the detection
+    # loop (needed on the Jetson, where only one process can open the CSI camera).
+    source: str = "0"
+    # Downscale keeping the native aspect ratio (fixes the stretched demo image).
+    max_width: int = 640
+    jpeg_quality: int = 75
+
+
+@dataclass
+class AudioConfig:
+    sample_rate: int = 16000
+    max_record_s: float = 15.0
+
+
+@dataclass
+class TtsConfig:
+    backend: str = "auto"  # auto | say | espeak | log
+    rate_wpm: int = 200
+
+
+@dataclass
+class TriggerConfig:
+    kind: str = "keyboard"  # keyboard | gpio
+    gpio_pin: int = 15  # BOARD numbering on the Jetson 40-pin header
+    active_low: bool = True
+
+
+@dataclass
+class HardwareConfig:
+    # Off by default: "shut down" only logs what it would do.
+    allow_power_commands: bool = False
+    volume_step: int = 10
+    alsa_control: str = "Master"
+
+
+@dataclass
+class MemoryConfig:
+    profile_path: str = "data/profile.json"
+    max_notes: int = 20  # oldest notes are dropped past this
+    history_turns: int = 3  # previous Q/A pairs kept in the prompt
+
+
+@dataclass
+class Config:
+    llm: LlmConfig = field(default_factory=LlmConfig)
+    stt: SttConfig = field(default_factory=SttConfig)
+    camera: CameraConfig = field(default_factory=CameraConfig)
+    audio: AudioConfig = field(default_factory=AudioConfig)
+    tts: TtsConfig = field(default_factory=TtsConfig)
+    trigger: TriggerConfig = field(default_factory=TriggerConfig)
+    hardware: HardwareConfig = field(default_factory=HardwareConfig)
+    memory: MemoryConfig = field(default_factory=MemoryConfig)
+
+    def resolve(self, path: str) -> Path:
+        """Relative paths in the config are relative to local_assistant/."""
+        p = Path(path).expanduser()
+        return p if p.is_absolute() else PROJECT_DIR / p
+
+
+def _merge(obj: Any, data: dict[str, Any], where: str) -> None:
+    known = {f.name: f for f in fields(obj)}
+    for key, value in data.items():
+        if key not in known:
+            raise ValueError(f"Unknown config key {where}{key}")
+        current = getattr(obj, key)
+        if value is None:  # "key:" left blank in YAML -> keep the default
+            continue
+        if is_dataclass(current):
+            if not isinstance(value, dict):
+                raise ValueError(f"{where}{key} must be a section")
+            _merge(current, value, f"{where}{key}.")
+        else:
+            setattr(obj, key, type(current)(value) if current is not None else value)
+
+
+def load_config(path: str | Path | None = None) -> Config:
+    cfg = Config()
+    p = Path(path) if path else PROJECT_DIR / "config.yaml"
+    if p.is_file():
+        import yaml
+
+        data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        _merge(cfg, data, "")
+    return cfg

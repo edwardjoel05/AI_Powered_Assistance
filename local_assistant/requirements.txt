@@ -1,0 +1,12 @@
+# Core (Mac and Jetson). Python 3.10+.
+numpy>=1.24
+PyYAML>=6.0
+sherpa-onnx>=1.10        # offline speech-to-text; has macOS and aarch64 Linux wheels
+sounddevice>=0.4         # microphone; needs PortAudio (brew install portaudio / sudo apt install libportaudio2)
+opencv-python>=4.8       # camera; on the Jetson use the system OpenCV from JetPack instead (see README)
+
+# Jetson only: push-to-talk button on the 40-pin header (preinstalled with JetPack)
+# Jetson.GPIO
+
+# Tests
+pytest>=7.0

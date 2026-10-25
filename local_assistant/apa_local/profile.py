@@ -1,0 +1,206 @@
+"""Personalization: who the user is, where they usually are, and things they asked
+the device to remember. Stored as a small JSON file on the device only.
+
+The profile is turned into a few lines of text in the system prompt, capped so it
+can't crowd out the image and question in a small context window.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import tempfile
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+
+@dataclass
+class Note:
+    text: str
+    created: str  # ISO timestamp
+
+
+@dataclass
+class UserProfile:
+    name: str = ""
+    occupation: str = ""
+    environment: str = ""  # e.g. "academic buildings at Villanova, mostly indoors"
+    preferences: str = ""  # e.g. "keep answers very short", "use feet not meters"
+    notes: list[Note] = field(default_factory=list)
+    onboarded: bool = False
+
+    # ---- persistence ----
+    @classmethod
+    def load(cls, path: Path) -> "UserProfile":
+        if not path.is_file():
+            return cls()
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            # A corrupt file must never stop the device from working.
+            return cls()
+        notes = [Note(**n) for n in data.pop("notes", []) if isinstance(n, dict) and "text" in n]
+        known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
+        return cls(notes=notes, **known)
+
+    def save(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Write to a temp file then rename, so a power cut can't leave half a file.
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".profile-", suffix=".json")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(asdict(self), f, indent=2)
+        os.replace(tmp, path)
+
+    # ---- memory notes ----
+    def add_note(self, text: str, max_notes: int) -> str:
+        text = normalize_note(text)
+        if not text:
+            return ""
+        lowered = text.lower()
+        self.notes = [n for n in self.notes if n.text.lower() != lowered]
+        self.notes.append(Note(text=text, created=datetime.now().isoformat(timespec="seconds")))
+        if len(self.notes) > max_notes:
+            self.notes = self.notes[-max_notes:]
+        return text
+
+    def forget(self, query: str) -> list[str]:
+        """Remove notes containing every word of the query. Returns removed notes."""
+        words = [w for w in re.findall(r"[a-z0-9']+", query.lower()) if w not in _STOPWORDS]
+        if not words:
+            return []
+        removed = [n.text for n in self.notes if all(w in n.text.lower() for w in words)]
+        self.notes = [n for n in self.notes if n.text not in removed]
+        return removed
+
+    def clear(self) -> None:
+        self.name = self.occupation = self.environment = self.preferences = ""
+        self.notes = []
+        self.onboarded = False
+
+    # ---- prompt text ----
+    def prompt_lines(self, max_chars: int = 900) -> list[str]:
+        """Profile as short lines for the system prompt, newest notes first, capped."""
+        lines = []
+        if self.name:
+            lines.append(f"The user's name is {self.name}.")
+        if self.occupation:
+            lines.append(f"Occupation: {self.occupation}.")
+        if self.environment:
+            lines.append(f"Usually in: {self.environment}.")
+        if self.preferences:
+            lines.append(f"Preferences: {self.preferences}.")
+        budget = max_chars - sum(len(line) + 1 for line in lines)
+        kept = []
+        for note in reversed(self.notes):
+            entry = f"- {note.text}"
+            if len(entry) + 1 > budget:
+                break
+            kept.append(entry)
+            budget -= len(entry) + 1
+        if kept:
+            lines.append("Things the user asked you to remember:")
+            lines.extend(kept)
+        return lines
+
+    def summary(self) -> str:
+        """Spoken answer to 'what do you know about me'."""
+        parts = []
+        if self.name:
+            parts.append(f"Your name is {self.name}.")
+        if self.occupation:
+            parts.append(f"Your occupation is {self.occupation}.")
+        if self.environment:
+            parts.append(f"You're usually in {self.environment}.")
+        if self.preferences:
+            parts.append(f"You asked me to {self.preferences}.")
+        if self.notes:
+            n = len(self.notes)
+            parts.append(f"I'm remembering {n} thing{'s' if n != 1 else ''} for you, "
+                         f"most recently: {to_second_person(self.notes[-1].text)}.")
+        return " ".join(parts) or "I don't know anything about you yet. Say set up my profile to start."
+
+
+_STOPWORDS = {"the", "a", "an", "about", "that", "my", "is", "of", "to", "what", "i", "you"}
+
+
+def to_second_person(note: str) -> str:
+    """Stored notes say "the user"; read them back to the user as "you"."""
+    t = re.sub(r"\bthe user's\b", "your", note, flags=re.I)
+    t = re.sub(r"\bthe user is\b", "you are", t, flags=re.I)
+    return re.sub(r"\bthe user\b", "you", t, flags=re.I)
+
+
+def normalize_note(text: str) -> str:
+    t = " ".join(text.strip().split()).rstrip(".!?")
+    t = re.sub(r"^(that|this)\s+", "", t, flags=re.I)
+    # "my keys are on the desk" -> "the user's keys are on the desk" keeps the LLM's
+    # perspective clear when the note is read back in the prompt.
+    t = re.sub(r"\bmy\b", "the user's", t, flags=re.I)
+    t = re.sub(r"\bI am\b|\bI'm\b", "the user is", t, flags=re.I)
+    t = re.sub(r"\bI\b", "the user", t)
+    return t[:200]
+
+
+# ---------------------------------------------------------------------------
+# Onboarding: a short spoken interview that fills in the profile.
+# ---------------------------------------------------------------------------
+
+ONBOARDING_STEPS = [
+    ("name", "Let's set up your profile. What's your name?"),
+    ("occupation", "What do you do? For example, student, teacher, or retired."),
+    ("environment", "Where will you usually use me? For example, campus buildings, home, or outdoors in the city."),
+    ("preferences", "Anything about how I should talk to you? For example, keep it short, or use feet. Say skip for none."),
+]
+
+_SKIP = re.compile(r"^\s*(skip|none|no|nothing|nope|pass|no thanks)\W*$", re.I)
+_LEADING = {
+    "name": re.compile(r"^(my name is|my name's|i'm|i am|it's|it is|call me|this is)\s+", re.I),
+    "occupation": re.compile(r"^(i'm an?|i am an?|i'm|i am|i work as an?|i work as|i'm a|i do)\s+", re.I),
+    "environment": re.compile(r"^(mostly|usually|probably|i'll be|i will be|in)\s+", re.I),
+    "preferences": re.compile(r"^(please|just)\s+", re.I),
+}
+
+
+def clean_answer(field_name: str, text: str) -> str:
+    t = " ".join(text.strip().split()).rstrip(".!?")
+    pattern = _LEADING.get(field_name)
+    if pattern:
+        t = pattern.sub("", t)
+    if field_name == "name":
+        # Keep at most the first two words of a name ("Ted", "Ted Joel").
+        t = " ".join(w.capitalize() for w in t.split()[:2])
+    return t[:120]
+
+
+class Onboarding:
+    """Step through ONBOARDING_STEPS one answer at a time."""
+
+    def __init__(self, profile: UserProfile) -> None:
+        self.profile = profile
+        self.step = 0
+
+    @property
+    def done(self) -> bool:
+        return self.step >= len(ONBOARDING_STEPS)
+
+    def first_question(self) -> str:
+        return ONBOARDING_STEPS[0][1]
+
+    def answer(self, text: str) -> str:
+        """Record an answer; return the next thing to say."""
+        if re.search(r"\b(cancel|stop|quit) (setup|set up|onboarding)\b|^\s*cancel\W*$", text, re.I):
+            self.step = len(ONBOARDING_STEPS)
+            return "Okay, I stopped the setup. Your answers so far are saved."
+        field_name, _ = ONBOARDING_STEPS[self.step]
+        if not _SKIP.match(text):
+            value = clean_answer(field_name, text)
+            if value:
+                setattr(self.profile, field_name, value)
+        self.step += 1
+        if self.done:
+            self.profile.onboarded = True
+            who = f", {self.profile.name}" if self.profile.name else ""
+            return f"Thanks{who}. You're all set. Hold the button and ask me anything."
+        return ONBOARDING_STEPS[self.step][1]

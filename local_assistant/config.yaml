@@ -1,0 +1,44 @@
+# Offline assistant settings. Paths are relative to local_assistant/.
+# Every key is optional; defaults live in apa_local/config.py.
+
+llm:
+  base_url: http://127.0.0.1:8080/v1   # llama-server (scripts/start_llm_server.sh)
+  max_tokens: 120                      # spoken answers are 1-2 sentences
+  temperature: 0.3
+  context_tokens: 4096                 # keep equal to llama-server -c
+  send_image: true                     # false if the model has no vision (no --mmproj)
+  image_tokens: 300
+
+stt:
+  backend: sherpa_whisper
+  model_dir: models/sherpa-onnx-whisper-tiny.en   # base.en is more accurate, ~2x slower
+  num_threads: 2
+
+camera:
+  enabled: true
+  source: "0"            # Jetson with V0.2 running: "file:/dev/shm/apa_latest.jpg"
+  max_width: 640         # downscaled with the native aspect ratio (no stretching)
+  jpeg_quality: 75
+
+audio:
+  sample_rate: 16000
+  max_record_s: 15
+
+tts:
+  backend: auto          # auto | say (Mac) | espeak (Jetson) | log
+  rate_wpm: 200
+
+trigger:
+  kind: keyboard         # Jetson with a button: gpio
+  gpio_pin: 15           # BOARD numbering
+  active_low: true       # button to GND
+
+hardware:
+  allow_power_commands: false   # true lets "shut down" actually power off (after "yes")
+  volume_step: 10
+  alsa_control: Master          # USB speakers may use "PCM" or "Speaker"; check `amixer scontrols`
+
+memory:
+  profile_path: data/profile.json
+  max_notes: 20
+  history_turns: 3

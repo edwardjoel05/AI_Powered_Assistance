@@ -1,0 +1,230 @@
+"""The assistant's decision logic, independent of microphones, cameras and speakers.
+
+    utterance -> pending confirmation? -> onboarding in progress? -> voice command?
+              -> otherwise ask the local LLM (with image, profile and recent turns)
+
+Everything here is testable with fakes, so it is covered by pytest without hardware.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Callable
+
+from .commands import HELP_TEXT, Command, Kind, parse
+from .hardware import Hardware
+from .llm import LlmResult, LlmUnavailable, LocalLlm
+from .profile import Onboarding, UserProfile
+from .prompt import PromptBudget, Turn, build_messages
+
+log = logging.getLogger(__name__)
+
+LLM_DOWN = ("I can't answer questions right now, but obstacle warnings are still on. "
+            "Voice commands like volume and battery still work.")
+DIDNT_CATCH = "Sorry, I didn't catch that."
+_YES = re.compile(r"^\W*(yes|yeah|yep|yup|sure|confirm|do it|correct|affirmative)\b", re.I)
+
+
+@dataclass
+class Reply:
+    text: str
+    source: str  # command | llm | onboarding | confirm | fallback | empty
+    command: Kind | None = None
+    llm: LlmResult | None = None
+    prompt_tokens_est: int | None = None
+    spoken: bool = False  # already spoken by the handler
+
+
+@dataclass
+class Assistant:
+    llm: LocalLlm | None
+    hardware: Hardware
+    profile: UserProfile
+    profile_path: Path | None = None
+    speak: Callable[[str], None] = lambda s: None
+    stop_speaking: Callable[[], None] = lambda: None
+    wait_speech: Callable[[], None] = lambda: None
+    budget: PromptBudget = field(default_factory=PromptBudget)
+    volume_step: int = 10
+    max_notes: int = 20
+    history_turns: int = 3
+    now: Callable[[], datetime] = datetime.now
+
+    def __post_init__(self) -> None:
+        self.history: list[Turn] = []
+        self.last_reply: str = ""
+        self.onboarding: Onboarding | None = None
+        self._pending: Kind | None = None  # command waiting for "yes"
+
+    # ------------------------------------------------------------------ public
+    def handle(self, text: str, image_b64: str | None = None) -> Reply:
+        text = (text or "").strip()
+        if not text:
+            return self._say(Reply(DIDNT_CATCH, "empty"))
+
+        if self._pending is not None:
+            return self._resolve_pending(text)
+
+        if self.onboarding is not None:
+            reply = self.onboarding.answer(text)
+            if self.onboarding.done:
+                self.onboarding = None
+            self._save_profile()
+            return self._say(Reply(reply, "onboarding"))
+
+        cmd = parse(text)
+        if cmd is not None:
+            return self._say(self._run_command(cmd))
+
+        return self._ask_llm(text, image_b64)
+
+    def start_onboarding(self) -> Reply:
+        self.onboarding = Onboarding(self.profile)
+        return self._say(Reply(self.onboarding.first_question(), "onboarding", Kind.ONBOARD))
+
+    # ----------------------------------------------------------------- helpers
+    def _say(self, reply: Reply) -> Reply:
+        if reply.text and not reply.spoken and reply.source != "llm":  # LLM streams its own speech
+            self.speak(reply.text)
+        if reply.text and reply.command is not Kind.REPEAT:
+            self.last_reply = reply.text
+        return reply
+
+    def _save_profile(self) -> None:
+        if self.profile_path is not None:
+            try:
+                self.profile.save(self.profile_path)
+            except OSError as e:
+                log.error("couldn't save profile: %s", e)
+
+    def _resolve_pending(self, text: str) -> Reply:
+        kind, self._pending = self._pending, None
+        if not _YES.match(text):
+            return self._say(Reply("Okay, cancelled.", "confirm", kind))
+        if kind is Kind.FORGET_ALL:
+            self.profile.clear()
+            self.history.clear()
+            self._save_profile()
+            return self._say(Reply("Done. I've erased your profile and everything you asked me to remember.",
+                                   "confirm", kind))
+        action = "shutdown" if kind is Kind.SHUTDOWN else "reboot"
+        result = self.hardware.power(action)
+        if result == "ok":
+            word = "Shutting down" if action == "shutdown" else "Restarting"
+            return self._say(Reply(f"{word} now. Goodbye.", "confirm", kind))
+        if result == "disabled":
+            return self._say(Reply("Power commands are turned off in the settings, so I'll stay on.",
+                                   "confirm", kind))
+        return self._say(Reply("Sorry, that didn't work.", "confirm", kind))
+
+    # ---------------------------------------------------------------- commands
+    def _run_command(self, cmd: Command) -> Reply:
+        k = cmd.kind
+        hw = self.hardware
+
+        def r(text: str) -> Reply:
+            return Reply(text, "command", k)
+
+        if k in (Kind.VOLUME_UP, Kind.VOLUME_DOWN):
+            current = hw.get_volume()
+            if current is None:
+                return r("Sorry, I can't change the volume on this device.")
+            step = self.volume_step if k is Kind.VOLUME_UP else -self.volume_step
+            new = hw.set_volume(current + step)
+            if new is None:
+                return r("Sorry, that didn't work.")
+            if k is Kind.VOLUME_UP and current >= 100:
+                return r("Volume is already at maximum.")
+            if k is Kind.VOLUME_DOWN and new <= 0:
+                return r("Volume is at zero. Say volume up to bring it back.")
+            return r(f"Volume {new} percent.")
+        if k is Kind.VOLUME_SET:
+            target = int(cmd.arg or 0)
+            if target == 0:
+                # Volume zero would make every later reply silent; mute keeps the old level.
+                return self._run_command(Command(Kind.MUTE))
+            new = hw.set_volume(target)
+            return r(f"Volume {new} percent." if new is not None else "Sorry, I can't change the volume.")
+        if k is Kind.VOLUME_GET:
+            v = hw.get_volume()
+            return r(f"Volume is at {v} percent." if v is not None else "I can't read the volume on this device.")
+        if k is Kind.MUTE:
+            # Say it before muting, or the user never hears the confirmation.
+            text = "Muting. Say unmute or volume up to hear me again."
+            self.speak(text)
+            self.wait_speech()
+            hw.set_muted(True)
+            return Reply(text, "command", k, spoken=True)
+        if k is Kind.UNMUTE:
+            hw.set_muted(False)
+            return r("I'm back.")
+        if k is Kind.BATTERY:
+            pct = hw.battery_percent()
+            if pct is None:
+                return r("I can't read the battery right now.")
+            warning = " You should charge me soon." if pct < 20 else ""
+            return r(f"Battery is at {round(pct)} percent.{warning}")
+        if k is Kind.TIME:
+            now = self.now()
+            return r(f"It's {now.strftime('%I:%M %p').lstrip('0')}.")
+        if k in (Kind.SHUTDOWN, Kind.REBOOT):
+            self._pending = k
+            verb = "shut down" if k is Kind.SHUTDOWN else "restart"
+            return r(f"Do you want me to {verb}? Obstacle warnings will stop. Say yes to confirm.")
+        if k is Kind.REPEAT:
+            return r(self.last_reply or "I haven't said anything yet.")
+        if k is Kind.STOP:
+            self.stop_speaking()
+            return Reply("", "command", k)
+        if k is Kind.REMEMBER:
+            note = self.profile.add_note(str(cmd.arg or ""), self.max_notes)
+            if not note:
+                return r("What should I remember?")
+            self._save_profile()
+            return r("Got it, I'll remember that.")
+        if k is Kind.FORGET:
+            removed = self.profile.forget(str(cmd.arg or ""))
+            if not removed:
+                return r("I didn't find anything like that to forget.")
+            self._save_profile()
+            n = len(removed)
+            return r(f"Okay, I forgot {'that' if n == 1 else f'{n} things'}.")
+        if k is Kind.FORGET_ALL:
+            self._pending = k
+            return r("This erases your profile and everything I'm remembering. Say yes to confirm.")
+        if k is Kind.WHAT_DO_YOU_KNOW:
+            return r(self.profile.summary())
+        if k is Kind.ONBOARD:
+            self.onboarding = Onboarding(self.profile)
+            return Reply(self.onboarding.first_question(), "onboarding", k)
+        if k is Kind.HELP:
+            return r(HELP_TEXT)
+        if k is Kind.STATUS:
+            ok = self.llm is not None and self.llm.health()
+            pct = hw.battery_percent()
+            batt = f" Battery {round(pct)} percent." if pct is not None else ""
+            return r(("I'm working and ready for questions." if ok else LLM_DOWN) + batt)
+        return r("Sorry, I can't do that yet.")
+
+    # --------------------------------------------------------------------- LLM
+    def _ask_llm(self, question: str, image_b64: str | None) -> Reply:
+        if self.llm is None:
+            return self._say(Reply(LLM_DOWN, "fallback"))
+        messages, est = build_messages(question, image_b64, self.profile,
+                                       self.history[-self.history_turns:] if self.history_turns else [],
+                                       self.budget, self.now())
+        try:
+            result = self.llm.chat(messages, on_sentence=self.speak)
+        except LlmUnavailable as e:
+            log.warning("%s", e)
+            return self._say(Reply(LLM_DOWN, "fallback", prompt_tokens_est=est))
+        if not result.text:
+            return self._say(Reply("Sorry, I couldn't come up with an answer.", "empty", llm=result))
+        self.history.append(Turn(question, result.text))
+        self.history = self.history[-max(self.history_turns, 1):]
+        self.last_reply = result.text
+        return Reply(result.text, "llm", llm=result, prompt_tokens_est=est)

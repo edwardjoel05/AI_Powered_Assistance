@@ -1,0 +1,148 @@
+"""Client for a local LLM served by llama.cpp's `llama-server`.
+
+llama-server exposes an OpenAI-compatible /v1/chat/completions endpoint, including
+images for vision models started with --mmproj. Only the standard library is used,
+so nothing extra has to be built on the Jetson.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from typing import Callable, Iterable, Iterator
+
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+_MARKDOWN = re.compile(r"[*_#`>]+")
+
+
+class LlmUnavailable(RuntimeError):
+    """The server can't be reached or returned an error."""
+
+
+@dataclass
+class LlmResult:
+    text: str
+    first_sentence_s: float | None = None
+    total_s: float = 0.0
+    # Filled from llama-server's `timings` block when it sends one.
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    tokens_per_s: float | None = None
+    prompt_ms: float | None = None
+    raw_timings: dict = field(default_factory=dict)
+
+
+def clean_for_speech(text: str) -> str:
+    """Strip markdown symbols and collapse whitespace so TTS doesn't read them out."""
+    return " ".join(_MARKDOWN.sub("", text).split())
+
+
+def iter_sse_lines(lines: Iterable[bytes]) -> Iterator[dict]:
+    """Parse `data: {...}` server-sent-event lines into JSON objects."""
+    for raw in lines:
+        line = raw.decode("utf-8", errors="replace").strip()
+        if not line.startswith("data:"):
+            continue
+        payload = line[5:].strip()
+        if payload == "[DONE]":
+            return
+        try:
+            yield json.loads(payload)
+        except json.JSONDecodeError:
+            continue
+
+
+def stream_sentences(deltas: Iterable[str], on_sentence: Callable[[str], None]) -> str:
+    """Call on_sentence for every complete sentence as text streams in. Returns full text."""
+    pending, full = "", ""
+    for delta in deltas:
+        if not delta:
+            continue
+        pending += delta
+        full += delta
+        parts = SENTENCE_END.split(pending)
+        for sentence in parts[:-1]:
+            s = clean_for_speech(sentence)
+            if s:
+                on_sentence(s)
+        pending = parts[-1]
+    tail = clean_for_speech(pending)
+    if tail:
+        on_sentence(tail)
+    return clean_for_speech(full)
+
+
+class LocalLlm:
+    def __init__(self, base_url: str, model: str = "local", max_tokens: int = 120,
+                 temperature: float = 0.3, timeout_s: float = 30.0) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.max_tokens = max_tokens
+        self.temperature = temperature
+        self.timeout_s = timeout_s
+
+    def health(self, timeout_s: float = 2.0) -> bool:
+        """True if llama-server is up and has finished loading the model."""
+        root = self.base_url[:-3] if self.base_url.endswith("/v1") else self.base_url
+        try:
+            with urllib.request.urlopen(root + "/health", timeout=timeout_s) as r:
+                return r.status == 200
+        except (urllib.error.URLError, OSError, ValueError):
+            return False
+
+    def chat(self, messages: list[dict], on_sentence: Callable[[str], None] | None = None,
+             max_tokens: int | None = None) -> LlmResult:
+        body = json.dumps({
+            "model": self.model,
+            "messages": messages,
+            "max_tokens": max_tokens or self.max_tokens,
+            "temperature": self.temperature,
+            "stream": True,
+        }).encode()
+        try:
+            req = urllib.request.Request(self.base_url + "/chat/completions", data=body,
+                                         headers={"Content-Type": "application/json"})
+        except ValueError as e:  # malformed base_url in the config
+            raise LlmUnavailable(f"bad LLM url {self.base_url!r}: {e}") from e
+        t0 = time.perf_counter()
+        first: list[float] = []
+        timings: dict = {}
+        usage: dict = {}
+
+        def sentence_cb(s: str) -> None:
+            if not first:
+                first.append(time.perf_counter() - t0)
+            if on_sentence:
+                on_sentence(s)
+
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                def deltas() -> Iterator[str]:
+                    for event in iter_sse_lines(resp):
+                        if event.get("timings"):
+                            timings.update(event["timings"])
+                        if event.get("usage"):
+                            usage.update(event["usage"])
+                        for choice in event.get("choices") or []:
+                            yield (choice.get("delta") or {}).get("content") or ""
+                text = stream_sentences(deltas(), sentence_cb)
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", errors="replace")[:300]
+            raise LlmUnavailable(f"LLM server error {e.code}: {detail}") from e
+        except (urllib.error.URLError, OSError, TimeoutError) as e:
+            raise LlmUnavailable(f"LLM server not reachable at {self.base_url}: {e}") from e
+
+        return LlmResult(
+            text=text,
+            first_sentence_s=first[0] if first else None,
+            total_s=time.perf_counter() - t0,
+            prompt_tokens=timings.get("prompt_n") or usage.get("prompt_tokens"),
+            completion_tokens=timings.get("predicted_n") or usage.get("completion_tokens"),
+            tokens_per_s=timings.get("predicted_per_second"),
+            prompt_ms=timings.get("prompt_ms"),
+            raw_timings=timings,
+        )
