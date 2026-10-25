@@ -30,7 +30,7 @@ from .camera import open_camera
 from .config import Config, load_config
 from .hardware import FakeHardware, SystemHardware
 from .llm import LocalLlm
-from .profile import UserProfile
+from .profile import UserProfile, extract_name
 from .prompt import PromptBudget, build_messages
 from .stt import create_stt
 from .tts import Speaker
@@ -66,22 +66,50 @@ def make_assistant(cfg: Config, speaker: Speaker | None, fake_hw: bool) -> Assis
 def greet(assistant: Assistant) -> None:
     if not assistant.llm or not assistant.llm.health():
         print("! LLM server not reachable; voice commands still work. See README to start llama-server.")
-    if not assistant.profile.onboarded:
+    profile = assistant.profile
+    if profile.onboarded and profile.name and not extract_name(profile.name):
+        # Saved by an older version that kept greetings as names (e.g. "Hello, Can").
+        profile.name, profile.onboarded = "", False
+    if not profile.onboarded:
         assistant.start_onboarding()
     else:
         name = assistant.profile.name
         assistant.speak(f"Ready{', ' + name if name else ''}.")
 
 
-def log_row(cfg: Config, row: dict) -> None:
-    path = cfg.resolve("data/latency_log.csv")
+def append_csv(path: Path, row: dict) -> None:
+    """Append a row; if the file has older columns, move it aside instead of mixing formats."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        with path.open(newline="") as f:
+            header = next(csv.reader(f), [])
+        if header != list(row):
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            path.rename(path.with_name(f"{path.stem}.old-{stamp}{path.suffix}"))
     new = not path.exists()
     with path.open("a", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(row))
         if new:
             w.writeheader()
         w.writerow(row)
+
+
+def log_row(cfg: Config, row: dict) -> None:
+    append_csv(cfg.resolve("data/latency_log.csv"), row)
+
+
+def timing_line(r) -> str:
+    """Where the time went: reading the prompt (mostly the image) vs writing the answer."""
+    parts = [f"first sentence {r.first_sentence_s or 0:.2f}s", f"total {r.total_s:.2f}s"]
+    if r.prompt_ms is not None:
+        parts.append(f"reading prompt {r.prompt_ms / 1000:.2f}s ({r.prompt_tokens or '?'} tokens)")
+    if r.tokens_per_s:
+        parts.append(f"writing {r.tokens_per_s:.1f} tok/s")
+    return ", ".join(parts)
+
+
+# Shorter than this is a key bounce or an accidental double press, not speech.
+MIN_RECORDING_S = 0.4
 
 
 def read_audio(path: Path) -> tuple[np.ndarray, int]:
@@ -121,10 +149,7 @@ def cmd_text(cfg: Config, args: argparse.Namespace) -> None:
             reply = assistant.handle(text, image if cfg.llm.send_image else None)
             speaker.wait()
             if reply.llm:
-                r = reply.llm
-                print(f"  [{reply.source}] first sentence {r.first_sentence_s or 0:.2f}s, "
-                      f"total {r.total_s:.2f}s, ~{reply.prompt_tokens_est} prompt tokens"
-                      + (f", {r.tokens_per_s:.1f} tok/s" if r.tokens_per_s else ""))
+                print(f"  [{reply.source}] {timing_line(reply.llm)}")
     finally:
         if camera:
             camera.close()
@@ -152,14 +177,21 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> None:
             trigger.wait_release(cfg.audio.max_record_s, recorder.full)
             audio = recorder.stop()
             t_release = time.perf_counter()
+            if len(audio) < MIN_RECORDING_S * cfg.audio.sample_rate:
+                print("  (too short, ignored; hold to talk, or press Enter, speak, then Enter)")
+                continue
             # Grab the frame at release time, in parallel with speech-to-text.
             frame = pool.submit(lambda: camera.jpeg_b64() if camera and cfg.llm.send_image else None)
             text = stt.transcribe(audio, cfg.audio.sample_rate)
+            image = frame.result()
+            image_sent = image is not None
             t_stt = time.perf_counter()
             print(f"You: {text or '(nothing heard)'}")
-            reply = assistant.handle(text, frame.result())
+            reply = assistant.handle(text, image)
             t_done = time.perf_counter()
             r = reply.llm
+            if r:
+                print(f"  [{timing_line(r)}; speech-to-text {t_stt - t_release:.2f}s]")
             log_row(cfg, {
                 "time": datetime.now().isoformat(timespec="seconds"),
                 "question": text, "source": reply.source,
@@ -170,7 +202,10 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> None:
                 "llm_total_s": round(r.total_s, 2) if r else "",
                 "tokens_per_s": round(r.tokens_per_s, 1) if r and r.tokens_per_s else "",
                 "prompt_tokens": r.prompt_tokens if r and r.prompt_tokens else "",
+                "prompt_s": round(r.prompt_ms / 1000, 2) if r and r.prompt_ms is not None else "",
                 "release_to_reply_s": round(t_done - t_release, 2),
+                "image": image_sent if r else "",
+                "answer": reply.text,
             })
     except KeyboardInterrupt:
         pass
@@ -224,34 +259,37 @@ def cmd_bench(cfg: Config, args: argparse.Namespace) -> None:
     budget = PromptBudget(cfg.llm.context_tokens, cfg.llm.max_tokens, cfg.llm.image_tokens)
     profile = UserProfile.load(cfg.resolve(cfg.memory.profile_path))
     llm.chat([{"role": "user", "content": "Reply with OK."}], max_tokens=5)  # warm-up
+    # --compare-image runs every question with and without the image, to show how much
+    # of the wait is the model reading the picture.
+    modes = [("image", image), ("text only", None)] if (image and args.compare_image) else \
+        [("image" if image else "text only", image)]
+    out = cfg.resolve("data/bench.csv")
     rows = []
     for i in range(args.runs):
         q = DEFAULT_BENCH_QUESTIONS[i % len(DEFAULT_BENCH_QUESTIONS)]
-        messages, est = build_messages(q, image, profile, [], budget)
-        r = llm.chat(messages)
-        row = {
-            "time": datetime.now().isoformat(timespec="seconds"),
-            "host": platform.node(), "label": args.label, "image": bool(image), "question": q,
-            "first_sentence_s": round(r.first_sentence_s or 0, 2), "total_s": round(r.total_s, 2),
-            "prompt_tokens": r.prompt_tokens or est, "completion_tokens": r.completion_tokens or "",
-            "tokens_per_s": round(r.tokens_per_s, 1) if r.tokens_per_s else "",
-            "prompt_ms": round(r.prompt_ms) if r.prompt_ms else "",
-            **memory_snapshot(), "answer": r.text,
-        }
-        rows.append(row)
-        print(f"{i + 1}/{args.runs}  first {row['first_sentence_s']}s  total {row['total_s']}s  "
-              f"{row['tokens_per_s']} tok/s  avail {row['mem_available_mb']} MB  | {r.text}")
-    out = cfg.resolve("data/bench.csv")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    new = not out.exists()
-    with out.open("a", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]))
-        if new:
-            w.writeheader()
-        w.writerows(rows)
-    firsts = [r["first_sentence_s"] for r in rows]
-    print(f"\nmedian first sentence {statistics.median(firsts):.2f}s, "
-          f"worst {max(firsts):.2f}s. Rows appended to {out}")
+        for mode, img in modes:
+            messages, est = build_messages(q, img, profile, [], budget)
+            r = llm.chat(messages)
+            row = {
+                "time": datetime.now().isoformat(timespec="seconds"),
+                "host": platform.node(), "label": args.label, "mode": mode, "question": q,
+                "first_sentence_s": round(r.first_sentence_s or 0, 2), "total_s": round(r.total_s, 2),
+                "prompt_s": round(r.prompt_ms / 1000, 2) if r.prompt_ms is not None else "",
+                "prompt_tokens": r.prompt_tokens or est, "completion_tokens": r.completion_tokens or "",
+                "tokens_per_s": round(r.tokens_per_s, 1) if r.tokens_per_s else "",
+                **memory_snapshot(), "answer": r.text,
+            }
+            rows.append(row)
+            append_csv(out, row)
+            print(f"{i + 1}/{args.runs} [{mode:9}] {timing_line(r)} | {r.text}")
+    print()
+    for mode, _ in modes:
+        firsts = [r["first_sentence_s"] for r in rows if r["mode"] == mode]
+        prompts = [r["prompt_s"] for r in rows if r["mode"] == mode and r["prompt_s"] != ""]
+        extra = f", reading prompt median {statistics.median(prompts):.2f}s" if prompts else ""
+        print(f"{mode:9}: first sentence median {statistics.median(firsts):.2f}s, "
+              f"worst {max(firsts):.2f}s{extra}")
+    print(f"Rows appended to {out}")
 
 
 def cmd_check(cfg: Config, args: argparse.Namespace) -> None:
@@ -316,6 +354,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--image", help="test image (recommended: a frame from the vest camera)")
     p.add_argument("--runs", type=int, default=10)
     p.add_argument("--label", default="", help="e.g. model name, for the results table")
+    p.add_argument("--compare-image", action="store_true",
+                   help="run each question with and without the image")
 
     sub.add_parser("check", help="check what works on this machine")
 

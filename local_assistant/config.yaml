@@ -11,8 +11,8 @@ llm:
 
 stt:
   backend: sherpa_whisper
-  model_dir: models/sherpa-onnx-whisper-tiny.en   # base.en is more accurate, ~2x slower
-  num_threads: 2
+  model_dir: models/sherpa-onnx-whisper-base.en   # tiny.en is ~2x faster but mishears more
+  num_threads: 4
 
 camera:
   enabled: true

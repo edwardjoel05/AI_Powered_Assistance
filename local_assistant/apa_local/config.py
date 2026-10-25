@@ -27,8 +27,8 @@ class LlmConfig:
 @dataclass
 class SttConfig:
     backend: str = "sherpa_whisper"  # sherpa_whisper | none
-    model_dir: str = "models/sherpa-onnx-whisper-tiny.en"
-    num_threads: int = 2
+    model_dir: str = "models/sherpa-onnx-whisper-base.en"
+    num_threads: int = 4
 
 
 @dataclass

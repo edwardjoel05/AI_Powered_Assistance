@@ -36,7 +36,7 @@ cd local_assistant
 python3 -m venv .venv && source .venv/bin/activate
 brew install portaudio llama.cpp
 pip install -r requirements.txt
-./scripts/download_models.sh          # speech-to-text model, ~100 MB
+./scripts/download_models.sh          # speech-to-text model, ~150 MB
 ./scripts/start_llm_server.sh         # terminal 2; first run downloads the LLM (~3.5 GB)
 
 python -m apa_local check             # shows what works
@@ -75,7 +75,7 @@ Rough estimates to check with `bench` and `tegrastats`; these are not measuremen
 |---|---|
 | JetPack desktop + system | 1.5-2 GB |
 | V0.2 detection (YOLO-World) + Depth Anything small | 1-1.5 GB |
-| Whisper tiny.en (CPU, int8) | ~0.2 GB |
+| Whisper base.en (CPU, int8) | ~0.3 GB |
 | LLM, 4-bit, with vision and a 4K context | 2-3.5 GB, depending on the model |
 
 If they don't fit together: try the smaller LLM (`SmolVLM2-2.2B`), drop the desktop
@@ -106,20 +106,25 @@ Verified (in a Linux cloud machine, Oct 25 2026):
 - `pytest`: 97 tests pass (commands, onboarding, memory, prompt budget, fail-safe,
   confirmations, streaming client against a simulated llama-server, camera aspect ratio,
   frame sharing).
-- Offline speech-to-text on real speech: Whisper tiny.en transcribed a 40 s clip of a
-  team meeting accurately at about 8x real time on 2 CPU cores.
+- Offline speech-to-text on real meeting audio, 2 CPU cores: tiny.en runs about 7-8x real
+  time but mishears ("915-945 because she's taught chapter"); base.en runs about 4x real time
+  and gets it right ("9:15 to 9:45"). base.en is the default.
+- First real run on Ted's Mac with gemma-3-4b (Oct 25): speech-to-text 0.2 s, first sentence
+  6.5-7.2 s, about 29 tokens/s. Writing the reply takes about 0.5 s, so the time goes into
+  reading the prompt and image. Measure with `bench --compare-image`.
 - End-to-end `text` mode against a simulated llama-server: onboarding, question, remember,
   "what do you know about me", battery, volume, shutdown confirmation.
 
-Not yet verified (needs a Mac or the Jetson):
-- A real model in llama-server (answer quality, speed, memory).
-- Microphone, speaker, webcam, GPIO button, `amixer` on the Jetson's audio device.
+Not yet verified:
+- Answer quality (the log saves answers now).
+- On the Jetson: llama.cpp, mic, speaker, GPIO button, `amixer`.
 - Running alongside V0.2 within 8 GB.
 
 ## Next steps
 
-1. On a Mac: run `text` with `gemma-3-4b-it` and `SmolVLM2`, and tune `SYSTEM_PROMPT`
-   in `prompt.py` on real questions.
+1. On a Mac: `bench --image frame.jpg --compare-image` to confirm the image is the slow
+   part, then compare `SmolVLM2` (smaller image encoder) against `gemma-3-4b-it`. Tune
+   `SYSTEM_PROMPT` in `prompt.py` on real questions.
 2. On the Jetson: build llama.cpp, run `bench` with V0.2 running, and fill in RESULTS.md.
 3. Wire the button and mic; add the 3 frame-sharing lines to V0.2.
 4. Ideas for originality (Dr. Wang's main ask): remember where things are ("the door was on

@@ -155,6 +155,7 @@ def test_onboarding_through_assistant(setup, tmp_path):
     a.start_onboarding()
     assert "name" in spoken[-1].lower()
     a.handle("I'm Ted")
+    a.handle("yes")
     a.handle("I'm a student")
     a.handle("academic buildings")
     # "volume up" during onboarding is treated as an answer, not a command

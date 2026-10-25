@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Downloads the offline speech-to-text model (Whisper, ONNX) from the sherpa-onnx
 # GitHub releases into local_assistant/models/.
-#   ./scripts/download_models.sh            # tiny.en (default, ~100 MB)
-#   ./scripts/download_models.sh base.en    # more accurate, ~2x slower
+#   ./scripts/download_models.sh            # base.en (default, ~150 MB)
+#   ./scripts/download_models.sh tiny.en    # ~2x faster, mishears more
 # The LLM is downloaded by llama-server itself; see start_llm_server.sh.
 set -euo pipefail
-SIZE="${1:-tiny.en}"
+SIZE="${1:-base.en}"
 cd "$(dirname "$0")/.."
 mkdir -p models
 NAME="sherpa-onnx-whisper-${SIZE}"

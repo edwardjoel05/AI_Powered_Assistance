@@ -1,6 +1,8 @@
 import json
 
-from apa_local.profile import Onboarding, UserProfile, clean_answer, normalize_note
+import pytest
+
+from apa_local.profile import Onboarding, UserProfile, clean_answer, extract_name, normalize_note
 
 
 def test_save_and_load_roundtrip(tmp_path):
@@ -68,11 +70,37 @@ def test_clean_answer():
     assert clean_answer("environment", "mostly academic buildings on campus") == "academic buildings on campus"
 
 
+@pytest.mark.parametrize("said,name", [
+    ("Hello, Can", ""),                      # what actually got saved in the first Mac session
+    ("Hello, can you hear me?", ""),
+    ("Hello, my name is Ted", "Ted"),
+    ("Um, it's An Phan.", "An Phan"),
+    ("ted.", "Ted"),
+    ("Anthony", "Anthony"),
+    ("My name's Anthony, thanks", "Anthony"),
+    ("Testing testing", ""),
+])
+def test_extract_name(said, name):
+    assert extract_name(said) == name
+
+
+@pytest.mark.parametrize("field,said,value", [
+    ("environment", "well, i'm in my room right now", "their room"),
+    ("environment", "Um, mostly in academic buildings", "academic buildings"),
+    ("occupation", "Yeah, I'm a computer engineering student", "computer engineering student"),
+    ("occupation", "Um, I study computer engineering", "computer engineering"),
+    ("preferences", "Okay, please keep it short", "keep it short"),
+])
+def test_filler_stripped(field, said, value):
+    assert clean_answer(field, said) == value
+
+
 def test_onboarding_flow():
     p = UserProfile()
     ob = Onboarding(p)
     assert "name" in ob.first_question().lower()
-    ob.answer("My name is Ted")
+    assert ob.answer("My name is Ted") == "I heard Ted. Is that right?"
+    ob.answer("yes")
     ob.answer("I'm a student")
     ob.answer("campus buildings")
     final = ob.answer("skip")
@@ -86,6 +114,7 @@ def test_onboarding_cancel_keeps_answers():
     p = UserProfile()
     ob = Onboarding(p)
     ob.answer("Ted")
+    ob.answer("yes")
     reply = ob.answer("cancel")
     assert ob.done and p.name == "Ted" and "stopped" in reply
 
@@ -106,3 +135,23 @@ def test_notes_read_back_in_second_person():
     p.add_note("my locker is 12", 20)
     s = p.summary()
     assert "your locker is 12" in s and "Your occupation is student." in s
+
+
+def test_name_confirmation_retries():
+    p = UserProfile()
+    ob = Onboarding(p)
+    assert "didn't get your name" in ob.answer("Hello, can you hear me?")
+    assert ob.answer("I'm Ted") == "I heard Ted. Is that right?"
+    assert "What should I call you" in ob.answer("no")
+    assert p.name == ""
+    assert ob.answer("Tedd") == "I heard Tedd. Is that right?"
+    assert ob.answer("No, it's Ted") == "I heard Ted. Is that right?"
+    assert "What do you do" in ob.answer("yeah")
+    assert p.name == "Ted"
+
+
+def test_name_can_be_skipped():
+    p = UserProfile()
+    ob = Onboarding(p)
+    assert "What do you do" in ob.answer("skip")
+    assert p.name == ""

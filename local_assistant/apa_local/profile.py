@@ -155,31 +155,78 @@ ONBOARDING_STEPS = [
 ]
 
 _SKIP = re.compile(r"^\s*(skip|none|no|nothing|nope|pass|no thanks)\W*$", re.I)
+# Spoken answers start with filler ("Hello, well, I'm Ted"); strip it before saving.
+_FILLER = re.compile(
+    r"^(?:(?:hello|hi|hey|well|um+|uh+|so|okay|ok|yeah|yes|sure|oh|alright|hmm+|like|"
+    r"good morning|good afternoon|good evening)\b[\s,.!]*)+", re.I)
 _LEADING = {
-    "name": re.compile(r"^(my name is|my name's|i'm|i am|it's|it is|call me|this is)\s+", re.I),
-    "occupation": re.compile(r"^(i'm an?|i am an?|i'm|i am|i work as an?|i work as|i'm a|i do)\s+", re.I),
-    "environment": re.compile(r"^(mostly|usually|probably|i'll be|i will be|in)\s+", re.I),
-    "preferences": re.compile(r"^(please|just)\s+", re.I),
+    "occupation": re.compile(
+        r"^(?:i'm currently an?|i am currently an?|i'm an?|i am an?|i'm|i am|i work as an?|"
+        r"i work as|i work in|i do|i study|currently an?|an?)\s+", re.I),
+    "environment": re.compile(
+        r"^(?:mostly|usually|probably|i'll be|i will be|i'm in|i am in|i'm at|i am at|"
+        r"i'm usually in|i'm mostly in|in|at|on)\s+", re.I),
+    "preferences": re.compile(r"^(?:please|just|can you|could you)\s+", re.I),
+}
+_TRAILING = re.compile(r"[\s,]+(?:right now|at the moment|for now|i guess|i think|thanks|thank you)$", re.I)
+_NAME_INTRO = re.compile(r"\b(?:my name is|my name's|name is|i'm|i am|call me|it's|it is|this is)\s+(.+)$", re.I)
+# Words that are never a first name; seeing one means we misheard.
+_NOT_NAMES = {
+    "can", "you", "hear", "me", "what", "the", "is", "are", "i", "a", "it", "this", "that",
+    "my", "name", "do", "does", "how", "who", "where", "why", "test", "testing", "hello", "hi",
+    "hey", "yes", "no", "okay", "ok", "um", "uh", "well", "so", "sorry", "wait", "one", "two",
+    "thanks", "thank", "please", "here", "now", "and", "but", "right",
 }
 
 
-def clean_answer(field_name: str, text: str) -> str:
+def _strip_filler(t: str) -> str:
+    prev = None
+    while prev != t:
+        prev = t
+        t = _FILLER.sub("", t).strip()
+    return t
+
+
+def extract_name(text: str) -> str:
+    """Best guess at a first (and maybe last) name, or "" if it doesn't look like one."""
     t = " ".join(text.strip().split()).rstrip(".!?")
-    pattern = _LEADING.get(field_name)
-    if pattern:
-        t = pattern.sub("", t)
+    m = _NAME_INTRO.search(t)
+    t = m.group(1) if m else _strip_filler(t)
+    words = [w for w in re.findall(r"[A-Za-z][A-Za-z'-]*", t)][:2]
+    if not words or words[0].lower() in _NOT_NAMES:
+        return ""
+    if len(words) == 2 and words[1].lower() in _NOT_NAMES:
+        words = words[:1]
+    return " ".join(w[0].upper() + w[1:].lower() for w in words)
+
+
+def clean_answer(field_name: str, text: str) -> str:
     if field_name == "name":
-        # Keep at most the first two words of a name ("Ted", "Ted Joel").
-        t = " ".join(w.capitalize() for w in t.split()[:2])
+        return extract_name(text)
+    t = " ".join(text.strip().split()).rstrip(".!?")
+    prev = None
+    while prev != t:  # filler and lead-ins can alternate: "well, I'm in, um, ..."
+        prev = t
+        t = _strip_filler(t)
+        pattern = _LEADING.get(field_name)
+        if pattern:
+            t = pattern.sub("", t).strip()
+        t = _TRAILING.sub("", t).strip(" ,")
+    # Stored for the model to read, so first person becomes third person.
+    t = re.sub(r"\bmy\b", "their", t, flags=re.I)
     return t[:120]
 
 
 class Onboarding:
-    """Step through ONBOARDING_STEPS one answer at a time."""
+    """Step through ONBOARDING_STEPS one answer at a time.
+
+    The name is repeated back for a yes/no check, because a misheard name would
+    otherwise be used in every answer from then on."""
 
     def __init__(self, profile: UserProfile) -> None:
         self.profile = profile
         self.step = 0
+        self._pending_name: str | None = None
 
     @property
     def done(self) -> bool:
@@ -188,19 +235,50 @@ class Onboarding:
     def first_question(self) -> str:
         return ONBOARDING_STEPS[0][1]
 
-    def answer(self, text: str) -> str:
-        """Record an answer; return the next thing to say."""
-        if re.search(r"\b(cancel|stop|quit) (setup|set up|onboarding)\b|^\s*cancel\W*$", text, re.I):
-            self.step = len(ONBOARDING_STEPS)
-            return "Okay, I stopped the setup. Your answers so far are saved."
-        field_name, _ = ONBOARDING_STEPS[self.step]
-        if not _SKIP.match(text):
-            value = clean_answer(field_name, text)
-            if value:
-                setattr(self.profile, field_name, value)
+    def _next(self) -> str:
         self.step += 1
         if self.done:
             self.profile.onboarded = True
             who = f", {self.profile.name}" if self.profile.name else ""
             return f"Thanks{who}. You're all set. Hold the button and ask me anything."
         return ONBOARDING_STEPS[self.step][1]
+
+    def answer(self, text: str) -> str:
+        """Record an answer; return the next thing to say."""
+        if re.search(r"\b(cancel|stop|quit) (setup|set up|onboarding)\b|^\s*cancel\W*$", text, re.I):
+            self.step = len(ONBOARDING_STEPS)
+            return "Okay, I stopped the setup. Your answers so far are saved."
+        field_name, _ = ONBOARDING_STEPS[self.step]
+
+        if field_name == "name":
+            return self._answer_name(text)
+
+        if not _SKIP.match(text):
+            value = clean_answer(field_name, text)
+            if value:
+                setattr(self.profile, field_name, value)
+        return self._next()
+
+    def _answer_name(self, text: str) -> str:
+        if self._pending_name is not None:
+            if _YES_WORD.match(text):
+                self.profile.name = self._pending_name
+                self._pending_name = None
+                return self._next()
+            # "No, it's Ted" carries the correction; a bare "no" means ask again.
+            correction = extract_name(_NO_WORD.sub("", text))
+            self._pending_name = None
+            if not correction:
+                return "Sorry about that. What should I call you?"
+            text = correction
+        if _SKIP.match(text):
+            return self._next()
+        name = extract_name(text)
+        if not name:
+            return "Sorry, I didn't get your name. What should I call you? Or say skip."
+        self._pending_name = name
+        return f"I heard {name}. Is that right?"
+
+
+_YES_WORD = re.compile(r"^\W*(yes|yeah|yep|yup|correct|right|that's right|sure)\b", re.I)
+_NO_WORD = re.compile(r"^\W*(no|nope|nah|wrong|not quite)\b[\s,.!]*(?:it's|its|it is|my name is)?\s*", re.I)
