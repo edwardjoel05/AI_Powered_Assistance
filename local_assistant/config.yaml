@@ -22,6 +22,7 @@ camera:
   source: "0"            # Jetson with V0.2 running: "file:/dev/shm/apa_latest.jpg"
   max_width: 640         # native aspect ratio kept; smaller = faster (try 448), check accuracy
   jpeg_quality: 75
+  read_width: 1280       # sharper photo for "read the sign"-type questions; 0 = off
 
 audio:
   sample_rate: 16000

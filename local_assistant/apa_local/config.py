@@ -48,6 +48,9 @@ class CameraConfig:
     # Downscale keeping the native aspect ratio (fixes the stretched demo image).
     max_width: int = 640
     jpeg_quality: int = 75
+    # Questions about text ("read the sign", "what's the total") get a fresh, sharper photo
+    # this wide (at most 1 megapixel). Costs ~1 s more and skips the early read. 0 = off.
+    read_width: int = 1280
 
 
 @dataclass

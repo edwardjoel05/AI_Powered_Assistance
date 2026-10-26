@@ -28,12 +28,12 @@ from pathlib import Path
 import numpy as np
 
 from .assistant import Assistant, clean_answer, safety_note
-from .camera import encode_frame, open_camera
+from .camera import READ_MAX_PIXELS, encode_frame, open_camera
 from .config import PROJECT_DIR, Config, load_config
 from .hardware import FakeHardware, SystemHardware
 from .llm import LocalLlm
 from .profile import UserProfile, profile_needs_redo
-from .prompt import PromptBudget, build_messages
+from .prompt import PromptBudget, build_messages, is_reading_question
 from .report import BENCH_COLUMNS, LATENCY_COLUMNS, REPLAY_COLUMNS, normalize, summarize
 from .stt import create_stt
 from .tts import Speaker
@@ -193,6 +193,22 @@ def load_image(path: str, cfg: Config) -> str:
     return encode_frame(load_frame(path), cfg.camera.max_width, cfg.camera.jpeg_quality)
 
 
+def reading_photo(cfg: Config, question: str, camera=None, frame=None) -> str | None:
+    """A sharper photo for questions about text, or None to keep the normal one.
+
+    At 640 px the model read the "Hop Inn" pub sign as "Pep Inn" and called small signs
+    unreadable. The photo is retaken after the question, so the early read is lost and the
+    answer comes ~1 s later; only text questions pay that."""
+    width = cfg.camera.read_width
+    if not width or width <= cfg.camera.max_width or not is_reading_question(question):
+        return None
+    if frame is not None:
+        return encode_frame(frame, width, cfg.camera.jpeg_quality, READ_MAX_PIXELS)
+    if camera is not None:
+        return camera.jpeg_b64(width, READ_MAX_PIXELS)
+    return None
+
+
 def fresh_copy(frame, n: int, cfg: Config) -> str:
     """The same photo with a small corner patch changed, so it is a different image each
     run. A single changed pixel was erased by JPEG compression and the server reused the
@@ -224,6 +240,7 @@ def cmd_text(cfg: Config, args: argparse.Namespace) -> None:
     assistant = make_assistant(cfg, speaker, args.fake_hw)
     camera = open_camera(cfg.camera.enabled and not args.no_camera and not args.image,
                          cfg.camera.source, cfg.camera.max_width, cfg.camera.jpeg_quality)
+    fixed_frame = load_frame(args.image) if args.image else None
     fixed_image = load_image(args.image, cfg) if args.image else None
     pool = ThreadPoolExecutor(max_workers=1)
     greet(assistant)
@@ -242,6 +259,8 @@ def cmd_text(cfg: Config, args: argparse.Namespace) -> None:
             if text.lower() in ("q", "quit", "exit"):
                 break
             t0 = time.perf_counter()
+            if image and cfg.llm.send_image:
+                image = reading_photo(cfg, text, camera, fixed_frame) or image
             frame_file = save_frame(cfg, image) if not fixed_image else ""
             reply = assistant.handle(text, image)
             t_end = time.perf_counter()
@@ -291,6 +310,8 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> None:
             text = stt.transcribe(audio, cfg.audio.sample_rate)
             t_stt = time.perf_counter()
             print(f"You: {text or '(nothing heard)'}")
+            if image:
+                image = reading_photo(cfg, text, camera) or image
             frame_file = save_frame(cfg, image)
             prewarm_done = bool(warm and warm.done())
             reply = assistant.handle(text, image)
@@ -432,6 +453,9 @@ def _quiet_chat(llm: LocalLlm, messages: list[dict]) -> None:
 def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
     """Ask the same questions about the same saved frames again, e.g. on the Jetson with
     frames recorded on a Mac, and put the old and new answers side by side."""
+    if args.read_width is not None:
+        import dataclasses
+        cfg = dataclasses.replace(cfg, camera=dataclasses.replace(cfg.camera, read_width=args.read_width))
     log_path = Path(args.log).expanduser()
     frames = Path(args.frames).expanduser() if args.frames else log_path.parent / "frames"
     if not log_path.is_file():
@@ -459,7 +483,10 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
     out = cfg.resolve("data/replay.csv")
     firsts = []
     for i, r in enumerate(todo, 1):
-        image = base64.b64encode((frames / r["photo_file"]).read_bytes()).decode()
+        # Same sizing as the device: normal photo, or a sharper one for text questions.
+        frame = load_frame(str(frames / r["photo_file"]))
+        sharp = reading_photo(cfg, r["question"], frame=frame)
+        image = sharp or encode_frame(frame, cfg.camera.max_width, cfg.camera.jpeg_quality)
         # Each question stands alone (no earlier questions), so follow-ups like
         # "how far is it now?" lose their context; the frame is what's being compared.
         messages, _ = build_messages(r["question"], image, profile, [], budget)
@@ -478,7 +505,8 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         }
         assert list(row) == [c for c, _ in REPLAY_COLUMNS]
         append_csv(out, row)
-        print(f"\n{i}/{len(todo)} {r['photo_file']}  Q: {r['question']}")
+        print(f"\n{i}/{len(todo)} {r['photo_file']}  Q: {r['question']}"
+              + ("  (sharper photo for reading)" if sharp else ""))
         print(f"  {'should say' if graded else 'before'}: {r.get('answer', '')}")
         print(f"  now:    {res.text}")
         print(f"  [{timing_line(res)}]")
@@ -574,6 +602,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--frames", help="folder with the saved frames (default: next to the log)")
     p.add_argument("--label", default="", help="e.g. jetson-25w")
     p.add_argument("--with-profile", action="store_true", help="include this machine's profile")
+    p.add_argument("--read-width", type=int,
+                   help="sharper-photo width for text questions (default from config; 0 = off)")
 
     p = sub.add_parser("report", help="plain summary of everything in data/")
     p.add_argument("--data", help="data folder (default: this machine's data/)")

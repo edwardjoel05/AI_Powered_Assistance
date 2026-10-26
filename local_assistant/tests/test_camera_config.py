@@ -91,3 +91,21 @@ def test_frame_sharer_never_raises(tmp_path):
 
     sharer = FrameSharer(str(tmp_path / "missing_dir" / "x.jpg"))
     assert sharer.offer(np.zeros((10, 10, 3), np.uint8)) is False
+
+
+def test_scaled_size_with_pixel_cap_keeps_shape():
+    from apa_local.camera import READ_MAX_PIXELS, scaled_size
+    assert scaled_size(1280, 720, 1280, READ_MAX_PIXELS) == (1280, 720)   # 0.92 MP fits
+    w, h = scaled_size(1280, 1888, 1280, READ_MAX_PIXELS)                 # tall receipt
+    assert w * h <= READ_MAX_PIXELS and abs(w / h - 1280 / 1888) < 0.01
+    assert scaled_size(640, 360, 1280, READ_MAX_PIXELS) == (640, 360)     # never upscaled
+    assert scaled_size(1280, 720, 640) == (640, 360)                      # old behaviour
+
+
+def test_reading_questions_detected():
+    from apa_local.prompt import is_reading_question
+    for q in ["Can you read the sign?", "What's the total on this receipt?",
+              "What does it say?", "What's the name of this place?"]:
+        assert is_reading_question(q), q
+    for q in ["Where's the door?", "Is anyone in my way?", "Is the path ahead clear?"]:
+        assert not is_reading_question(q), q

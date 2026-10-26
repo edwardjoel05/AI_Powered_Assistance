@@ -222,3 +222,44 @@ def test_replay_reads_test_photo_list_with_expected_answers(tmp_path, capsys):
     rows = list(csv.DictReader((tmp_path / "data/replay.csv").open()))
     assert rows[0]["answer_before"] == "Yes, stairs going up ahead."
     assert rows[0]["answer_now"] == "Yes, stairs ahead."
+
+
+def test_replay_sends_sharper_photo_for_text_questions(tmp_path, capsys):
+    import base64
+    import sys
+
+    import cv2
+    import numpy as np
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_llm import FakeServer
+
+    import apa_local.config as config_mod
+    from apa_local.__main__ import main
+
+    photos = tmp_path / "test_photos"
+    photos.mkdir()
+    cv2.imwrite(str(photos / "p.jpg"), np.random.randint(0, 255, (720, 1280, 3), np.uint8))
+    (photos / "questions.csv").write_text(
+        "photo_file,question,expected\np.jpg,Can you read the sign?,x\np.jpg,Where's the door?,y\n")
+    server = FakeServer(["Ok."])
+    conf = tmp_path / "c.yaml"
+    conf.write_text(f"llm:\n  base_url: {server.url}\n")
+    old = config_mod.PROJECT_DIR
+    config_mod.PROJECT_DIR = tmp_path
+    try:
+        main(["--config", str(conf), "replay", "--log", str(photos / "questions.csv"),
+              "--frames", str(photos)])
+    finally:
+        config_mod.PROJECT_DIR = old
+        server.close()
+    widths = []
+    for req in server.requests:
+        for m in req["messages"]:
+            for part in m["content"] if isinstance(m["content"], list) else []:
+                if part.get("type") == "image_url":
+                    b64 = part["image_url"]["url"].split(",", 1)[1]
+                    img = cv2.imdecode(np.frombuffer(base64.b64decode(b64), np.uint8), cv2.IMREAD_COLOR)
+                    widths.append(img.shape[1])
+    assert widths == [1280, 640]
+    assert "(sharper photo for reading)" in capsys.readouterr().out

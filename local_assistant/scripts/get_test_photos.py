@@ -1,7 +1,7 @@
-"""Download the 15 test photos listed in test_photos/questions.csv and shrink them to the
-camera's 640 px width.
+"""Download the 15 test photos listed in test_photos/questions.csv, at most 1280 px wide
+(like the camera's full frame; `replay` shrinks them to 640 px except for text questions).
 
-    python scripts/get_test_photos.py
+    python scripts/get_test_photos.py           # add --force to download again
 
 All are example images that public GitHub projects ship with their code (sources below), so
 this works on the Jetson too. The photos themselves aren't committed to our repo.
@@ -37,7 +37,7 @@ PHOTOS = {
     "14_receipt.jpg": QWEN + "ocr/ocr_example2.jpg",
     "15_bridge_walkway.jpg": DA2 + "demo06.jpg",
 }
-WIDTH = 640
+WIDTH = 1280
 
 
 def main() -> None:
@@ -45,7 +45,7 @@ def main() -> None:
     out.mkdir(exist_ok=True)
     for name, url in PHOTOS.items():
         dest = out / name
-        if dest.exists():
+        if dest.exists() and "--force" not in sys.argv:
             print(f"have  {name}")
             continue
         try:
@@ -54,7 +54,7 @@ def main() -> None:
             sys.exit(f"couldn't download {url}: {e}")
         img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         h, w = img.shape[:2]
-        if w > WIDTH:  # same shrink as the camera: keep the shape, average pixels
+        if w > WIDTH:  # keep the shape, average pixels
             img = cv2.resize(img, (WIDTH, round(h * WIDTH / w)), interpolation=cv2.INTER_AREA)
         cv2.imwrite(str(dest), img, [cv2.IMWRITE_JPEG_QUALITY, 90])
         print(f"saved {name}")

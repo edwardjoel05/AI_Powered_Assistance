@@ -14,21 +14,32 @@ import threading
 log = logging.getLogger(__name__)
 
 
-def scaled_size(width: int, height: int, max_width: int) -> tuple[int, int]:
-    """Same aspect ratio, at most max_width wide, never upscaled. Even dimensions."""
+# Sharper photos for reading questions are capped by pixel count too, so a tall photo (a
+# receipt held up) doesn't turn into ~2,000 image tokens and a 5 s wait.
+READ_MAX_PIXELS = 1_000_000
+
+
+def scaled_size(width: int, height: int, max_width: int,
+                max_pixels: int | None = None) -> tuple[int, int]:
+    """Same aspect ratio, at most max_width wide (and max_pixels in total), never
+    upscaled. Even dimensions."""
     if width <= 0 or height <= 0:
         raise ValueError("bad frame size")
-    if width <= max_width:
-        return width, height
     scale = max_width / width
-    return max_width - (max_width % 2), max(2, int(round(height * scale / 2)) * 2)
+    if max_pixels:
+        scale = min(scale, (max_pixels / (width * height)) ** 0.5)
+    if scale >= 1:
+        return width, height
+    if not max_pixels:  # keep the exact width the tests and logs expect
+        return max_width - (max_width % 2), max(2, int(round(height * scale / 2)) * 2)
+    return max(2, int(width * scale / 2) * 2), max(2, int(height * scale / 2) * 2)
 
 
-def encode_frame(frame, max_width: int, jpeg_quality: int) -> str:
+def encode_frame(frame, max_width: int, jpeg_quality: int, max_pixels: int | None = None) -> str:
     import cv2
 
     h, w = frame.shape[:2]
-    new_w, new_h = scaled_size(w, h, max_width)
+    new_w, new_h = scaled_size(w, h, max_width, max_pixels)
     if (new_w, new_h) != (w, h):
         frame = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_AREA)
     ok, jpg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, int(jpeg_quality)])
@@ -66,12 +77,13 @@ class Camera:
                 with self._lock:
                     self._frame = frame
 
-    def jpeg_b64(self) -> str | None:
+    def jpeg_b64(self, max_width: int | None = None, max_pixels: int | None = None) -> str | None:
+        """The newest frame; max_width/max_pixels override the size (sharper photo for reading)."""
         with self._lock:
             frame = None if self._frame is None else self._frame.copy()
         if frame is None:
             return None
-        return encode_frame(frame, self.max_width, self.jpeg_quality)
+        return encode_frame(frame, max_width or self.max_width, self.jpeg_quality, max_pixels)
 
     def close(self) -> None:
         self._stop.set()
@@ -98,7 +110,7 @@ class SharedFrameCamera:
         self.jpeg_quality = jpeg_quality
         self.max_age_s = max_age_s
 
-    def jpeg_b64(self) -> str | None:
+    def jpeg_b64(self, max_width: int | None = None, max_pixels: int | None = None) -> str | None:
         import time
 
         try:
@@ -115,7 +127,7 @@ class SharedFrameCamera:
         frame = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         if frame is None:
             return None
-        return encode_frame(frame, self.max_width, self.jpeg_quality)
+        return encode_frame(frame, max_width or self.max_width, self.jpeg_quality, max_pixels)
 
     def close(self) -> None:
         return None

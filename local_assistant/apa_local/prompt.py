@@ -10,6 +10,7 @@ memory. Everything that goes in is estimated and trimmed in this order of priori
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -21,7 +22,8 @@ SYSTEM_PROMPT = (
     "mention it. You see one camera frame from their chest and hear their question. Answer "
     "in one or two short sentences that sound natural spoken aloud. Put the most important "
     "information first, especially people close in front of the user and any vehicles. "
-    "Describe positions as left, ahead, or right, and distance only as close, a few steps "
+    "Describe positions as left, ahead, or right. Left and right are the user's own: "
+    "something on the left side of the image is on their left. Describe distance only as close, a few steps "
     "away, or far; never give a number of steps, feet or meters, because you can't measure "
     "distance from one photo. Only describe what is actually visible in the image. "
     "If you can't tell, say so plainly; never guess about hazards like stairs, traffic or "
@@ -53,6 +55,17 @@ TEXT_ONLY_PROMPT = (
     "Answer in one or two short spoken sentences. Don't start answers with the user's name. "
     "No lists, no markdown."
 )
+
+
+# Questions about text get a sharper photo (camera.read_width); see is_reading_question.
+_READING = re.compile(
+    r"\b(?:read|reads|say|says|said|written|writing|text|sign|signs|label|menu|receipt|price|"
+    r"prices|total|cost|name of|what's it called|what is it called|number|letters?|words?|"
+    r"poster|plaque|screen|display)\b", re.I)
+
+
+def is_reading_question(question: str) -> bool:
+    return bool(_READING.search(question or ""))
 
 
 PHOTO_CAPTION = "This is the current camera frame from the user's chest."
