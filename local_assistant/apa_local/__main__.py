@@ -464,6 +464,7 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         # "how far is it now?" lose their context; the frame is what's being compared.
         messages, _ = build_messages(r["question"], image, profile, [], budget)
         res = llm.chat(messages, cache_prompt=False)
+        res.text = clean_answer(res.text, profile.name if profile else "")  # as `run` does
         firsts.append(res.first_sentence_s or 0)
         row = {
             "time": datetime.now().isoformat(timespec="seconds"), "machine": platform.node(),

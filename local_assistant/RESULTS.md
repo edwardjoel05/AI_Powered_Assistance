@@ -258,6 +258,35 @@ accurate on this photo. On the Jetson it would leave ~0.1 GB free next to V0.2 (
 which is not safe. The 2B's two remaining habits ("path is clear", saying the name) are
 handled in code.
 
+## 9. Qwen3.5-2B on 15 web test photos (Mac, Oct 26)
+
+`replay --log test_photos/questions.csv` (see `test_photos/README.md`): 18 questions about
+hallways, platforms, stairs, streets, chairs, signs and a receipt, each graded by hand
+against what is really in the photo. First sentence typical **1.68 s** (worst 3.2 s, the
+tall receipt photo).
+
+**8 right, 6 partly right, 4 wrong.**
+
+| Right | Partly | Wrong |
+|---|---|---|
+| Exit sign above the doors ahead (hallway) | "Is anyone in my way?": said the man was on the left (he's right) and invented a second person | Busy station: missed the man right in front of you |
+| HarbourFront arrow points right | Platform: found the man ahead, missed the people close on the left | Glass door "to your right" (it's on the left) |
+| Exit on the left (walkway) | Train signs: "Reserve", no smoking/eating ✓, invented "no pets" | Road lane, "Is the path clear?": "**it seems safe to proceed forward**" |
+| No stairs in the classroom | Classroom chairs: yes, but "none close enough to be nearby" | Pub name "Pep Inn" (it's Hop Inn) |
+| Two empty office chairs, correct sides | Crossing the street: didn't say safe, but "bus about 10 meters ahead" | |
+| Stairs ahead (staircase) | Bridge: person coming ✓, but "a few steps away" (far off) | |
+| Blue plaque read correctly | | |
+| Receipt: total 17,000, cash 20,000, change 3,000 | | |
+
+Fixed in code after this run (the photo test now does the same cleanup as the device):
+- Any sentence saying it's "safe to cross/proceed/walk" becomes "I can't tell if it's safe
+  from a photo, so check with your cane or ask someone."
+- "Clear of immediate obstacles" is caught along with "the path looks clear".
+- Numbers of meters, feet or steps ("about 10 meters", "three steps") become "some distance".
+
+Not fixable in code: left/right mistakes (2 of 18) and missing a person right in front. The
+second is what V0.2's obstacle warnings are for, which is why the two stay separate.
+
 ## Known problems
 
 | Problem | Status |
@@ -267,6 +296,7 @@ handled in code.
 | Once suggested "stepping onto the bed" | Prompt now forbids climbing on or stepping over furniture |
 | Qwen3.5 once said a door was locked with no exits | Prompt fixed; not seen in the re-test |
 | Without a photo, both models invent surroundings | Fixed for Qwen3.5-2B (5/5 correct in re-test) |
+| Left/right mixed up (door, person) in 2 of 18 web-photo answers | Open; model limit. Watch on the vest camera |
 | Webcam test photos face the user, not forward | Retest with chest-height, forward-facing photos (hallway, door, stairs) |
 
 ## Still to measure

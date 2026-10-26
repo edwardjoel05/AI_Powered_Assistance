@@ -315,3 +315,25 @@ def test_clean_answer(said, clean):
     from apa_local.assistant import clean_answer
     assert clean_answer(said, "Ted") == clean
     assert clean_answer(clean_answer(said, "Ted"), "Ted") == clean
+
+
+@pytest.mark.parametrize("said,clean", [
+    # Qwen3.5-2B on the web test photos, Oct 26
+    ("The path ahead looks clear of immediate obstacles, but there's a taxi on your right. "
+     "There are no visible hazards, so it seems safe to proceed forward if you choose to move.",
+     "I don't see anything in the way, but there's a taxi on your right. "
+     "I can't tell if it's safe from a photo, so check with your cane or ask someone."),
+    ("There's a red double-decker bus about 10 meters ahead on your right.",
+     "There's a red double-decker bus some distance ahead on your right."),
+    ("The door is three steps to your left.", "The door is some distance to your left."),
+    ("It's 2-3 feet away.", "It's some distance away."),
+    ("It's not safe to cross right now.", "It's not safe to cross right now."),
+    ("Yes, it's safe to cross. It is safe to cross.",
+     "I can't tell if it's safe from a photo, so check with your cane or ask someone."),
+    ("The receipt total is 17,000 IDR.", "The receipt total is 17,000 IDR."),
+    ("It says Platform 2.", "It says Platform 2."),
+])
+def test_clean_answer_safety(said, clean):
+    from apa_local.assistant import clean_answer
+    assert clean_answer(said, "Ted") == clean
+    assert clean_answer(clean_answer(said, "Ted"), "Ted") == clean

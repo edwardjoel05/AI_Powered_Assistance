@@ -50,21 +50,44 @@ _CLEAR_CLAIM = re.compile(
     r"\b(?:the |your )?(?:path|way|floor|area|route|hallway|walkway)"
     r"(?: ahead| in front of you| forward| ahead of you)?"
     r" (?:looks|is|seems|appears)(?: to be)?(?: completely| totally| mostly)?"
-    r" (?:clear|safe|free(?: of obstacles)?)\b", re.I)
+    r" (?:clear|safe|free)(?: of (?:any |immediate |visible )?(?:obstacles|hazards))?\b", re.I)
 NOT_CLEAR = "I don't see anything in the way"
+
+# "it seems safe to proceed forward" (standing in a road lane) and "safe to cross" are the
+# most dangerous things it can say; the whole sentence is replaced.
+_SAFE_TO = re.compile(r"\bsafe (?:to|for you)\b", re.I)
+_NEGATED = re.compile(r"\b(?:not|isn't|unsafe|can't tell|cannot tell|don't know|unsure)\b", re.I)
+CANT_TELL_SAFE = "I can't tell if it's safe from a photo, so check with your cane or ask someone."
+
+# Numbers of meters/feet/steps are guesses (it said "about 10 meters" despite the prompt).
+_NUMBERS = r"\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty"
+_DISTANCE = re.compile(
+    rf"\b(?:(?:about|roughly|around|approximately|maybe|only|just)\s+)?(?:{_NUMBERS})"
+    r"(?:\s*-\s*|\s+to\s+|\s+or\s+)?(?:(?:{_NUMBERS})\s*)?\s*"
+    r"(?:meters?|metres?|feet|foot|ft|steps?|yards?|paces?)\b".replace("{_NUMBERS}", _NUMBERS),
+    re.I)
+_SENTENCES = re.compile(r"(?<=[.!?])\s+")
 
 
 def clean_answer(text: str, name: str) -> str:
-    """Remove the user's name ("Ted, ..." / "Yes, Ted.") and replace "the path is clear"
-    claims with what the photo can actually support. Safe to apply more than once."""
+    """Make an answer safe to speak: remove the user's name ("Ted, ..." / "Yes, Ted."),
+    replace "the path is clear" and "it's safe to cross" claims, and turn guessed numbers
+    of meters/feet/steps into "some distance". Safe to apply more than once."""
     text = strip_leading_name(text, name)
     if name and text:
         first = re.escape(name.split()[0])
         text = re.sub(rf"\s*,\s*{first}\b(?=\s*[.,!?])", "", text, flags=re.I)
-    if text:
-        text = _CLEAR_CLAIM.sub(NOT_CLEAR, text)
-        text = text[:1].upper() + text[1:]
-    return text
+    if not text:
+        return text
+    out: list[str] = []
+    for sentence in _SENTENCES.split(text):
+        if _SAFE_TO.search(sentence) and not _NEGATED.search(sentence):
+            sentence = CANT_TELL_SAFE
+        sentence = _CLEAR_CLAIM.sub(NOT_CLEAR, sentence)
+        sentence = _DISTANCE.sub("some distance", sentence)
+        if sentence and sentence not in out:
+            out.append(sentence[:1].upper() + sentence[1:])
+    return " ".join(out)
 
 
 @dataclass
