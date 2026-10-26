@@ -72,11 +72,12 @@ Answers checked against the saved frames (`data/frames/`):
 
 | Process | `top` MEM |
 |---|---|
-| llama-server | 1.1 GB (excludes the ~1.9 GB 4-bit weights, which are memory-mapped from disk) |
+| llama-server | 1.1 GB (excludes the 1.8 GB 4-bit weights, which are memory-mapped from disk) |
 | assistant (Python + Whisper base.en) | 0.4 GB |
-| Estimated total | about 3.4 GB |
+| Total | about 3.3 GB |
 
-The image encoder llama-server downloaded is the Q8_0 version (~0.85 GB). Jetson budget after
+Model files: `Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf` 1.8 GB, `mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf`
+0.8 GB (the image encoder, counted inside llama-server's 1.1 GB). Jetson budget after
 the system and V0.2 is roughly 4.5-5.5 GB, so it should fit; CUDA adds some overhead per
 process. Measure with `tegrastats` on the Jetson.
 
