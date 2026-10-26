@@ -115,6 +115,19 @@ no-camera replies said the camera isn't available, except once: "The path ahead 
 signs?" got "No, I can't read signs" despite readable bibs, so the "only read clear text"
 rule may be too strict; watch this.
 
+### Mac frames replayed on the Jetson (`replay`, Oct 25 2026)
+
+The 9 questions asked on the Mac, re-asked on the Jetson with the same saved frames (each
+question on its own, new image each time, no prewarm): first sentence median 2.07 s,
+worst 3.32 s; image reading 1.39-1.40 s; ~21 tok/s; 14-16 W; ~5.0-5.1 GB RAM.
+
+Answers broadly matched the Mac's (same model; wording differs run to run). Room
+descriptions and "door on your right" were right on both. The Jetson called the #23
+jersey "a poster of a basketball player" (the Mac read the 23), and once said to get out
+"by stepping onto the bed". Distance was wrong on both: "about 3 steps" both from across
+the room and with the door about one step away. So distances should come from the depth
+model, not the LLM.
+
 ## End to end (button release -> first word spoken)
 
 | Step | Median | Worst |
