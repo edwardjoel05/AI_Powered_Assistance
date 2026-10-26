@@ -100,6 +100,17 @@ class DebugConfig:
 
 
 @dataclass
+class DetectionConfig:
+    # What an object detector saw goes to the AI with the photo, and an answer may never say
+    # the way is clear when it saw something right in front (see detections.py).
+    # "none" | "yolo" (runs YOLO here; Mac, tests) | "file:/dev/shm/apa_detections.json" (V0.2's)
+    source: str = "none"
+    model: str = "models/yolo11s.pt"  # downloaded on first use (~19 MB)
+    min_confidence: float = 0.25
+    max_age_s: float = 1.0  # shared detections older than this are ignored
+
+
+@dataclass
 class Config:
     llm: LlmConfig = field(default_factory=LlmConfig)
     stt: SttConfig = field(default_factory=SttConfig)
@@ -110,6 +121,7 @@ class Config:
     hardware: HardwareConfig = field(default_factory=HardwareConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
     debug: DebugConfig = field(default_factory=DebugConfig)
+    detection: DetectionConfig = field(default_factory=DetectionConfig)
 
     def resolve(self, path: str) -> Path:
         """Relative paths in the config are relative to local_assistant/."""

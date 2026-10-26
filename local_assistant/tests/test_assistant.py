@@ -406,3 +406,29 @@ def test_safety_questions_always_get_the_note_once():
     once = finish_answer("A bus.", "", "Can I cross?")
     assert once.endswith(CROSSING_NOTE) and finish_answer(once, "", "Can I cross?") == once
     assert finish_answer("A door on your left.", "", "Where's the door?") == "A door on your left."
+
+
+def test_assistant_says_detector_warning_first_and_drops_contradiction():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_llm import FakeServer
+
+    from apa_local.assistant import Assistant
+    from apa_local.detections import Seen
+    from apa_local.hardware import FakeHardware
+    from apa_local.llm import LocalLlm
+    from apa_local.profile import UserProfile
+
+    server = FakeServer(["I don't see anything in the way. ", "There's a bench on your left."])
+    said = []
+    try:
+        a = Assistant(LocalLlm(server.url, max_sentences=2), FakeHardware(), UserProfile(), speak=said.append)
+        vendor = Seen("person", 0.95, 0.53, 0.0, 1.0, 0.99)
+        reply = a.handle("Is the sidewalk clear?", "aW1n", [vendor])
+    finally:
+        server.close()
+    assert said[0] == "There's a person right in front of you."
+    assert all("anything in the way" not in s for s in said)
+    assert reply.text.startswith("There's a person right in front of you.")
+    assert "Detector found: person on the right, very close, in your path" in str(server.requests[-1]["messages"])

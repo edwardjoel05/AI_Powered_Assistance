@@ -64,6 +64,12 @@ becomes "I can't tell if it's safe from a photo, so check with your cane or ask 
 guessed distances ("10 meters") become "some distance"; any question about crossing ends
 with "listen for cars or use the crossing signal". Text questions get a sharper photo.
 
+**Object detector:** a YOLO detector looks at the same photo and its findings go to the AI
+("person ahead, very close, in your path"). If it sees someone or something right in front
+of you, questions about the way ahead start with "There's a person right in front of you."
+and no sentence may say the way is clear. On the Jetson this reads V0.2's detections instead
+of running a second detector. On a Mac: `pip install -r requirements-detector.txt` once.
+
 ## Setup
 
 ```bash

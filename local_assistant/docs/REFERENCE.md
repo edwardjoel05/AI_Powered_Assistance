@@ -39,6 +39,10 @@ Tested on the Orin Nano Super (8 GB), JetPack 6.2, on Oct 25 2026.
 4. **Start:** `./scripts/start_llm_server.sh` in one terminal, `python -m apa_local run` in another.
 
 Still to set up on the vest:
+- **Detections:** V0.2 already runs the object detector. Add the 3 lines shown in
+  `apa_local/detection_share.py` to `V0.2/src/main.py` and set
+  `detection.source: "file:/dev/shm/apa_detections.json"` in `config.yaml`, so the assistant
+  uses V0.2's boxes (and depth, if passed) instead of running its own YOLO.
 - **Camera:** V0.2 already uses the camera, so it has to share its frames. Add the 3 lines
   shown in `apa_local/frame_share.py` to `V0.2/src/main.py` and set
   `camera.source: "file:/dev/shm/apa_latest.jpg"` in `config.yaml`.
@@ -167,6 +171,7 @@ speak ─► let go ─► speech-to-text ─► command? ─yes─► volume / 
                                         │no
                                         ▼
          text question? ─yes─► retake a sharper photo
+         object detector (same photo) ─► "person ahead, very close, in your path" ─► into the prompt
                                         │
                      question (+ profile, earlier questions) ─► AI answers ─► safety cleanup
                                                                  (llama.cpp)   ─► speaker, one
@@ -190,6 +195,7 @@ Code (`apa_local/`):
 | `llm.py` | Talks to llama-server, speaks sentences as they arrive |
 | `stt.py`, `tts.py`, `audio.py` | Speech-to-text, speech output, mic and button |
 | `camera.py`, `frame_share.py` | Camera (without stretching) and frame sharing with V0.2 |
+| `detections.py`, `detection_share.py` | Object detector results → words for the AI, the "right in front of you" check, sharing V0.2's boxes |
 | `hardware.py` | Volume, battery, power |
 | `report.py` | CSV columns, their meanings, and the `report` summary |
 | `__main__.py` | The commands listed above |

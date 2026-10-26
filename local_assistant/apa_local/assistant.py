@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from .commands import HELP_TEXT, Command, Kind, parse
+from .detections import Seen, path_warning, prompt_text
 from .hardware import Hardware
 from .llm import LlmResult, LlmUnavailable, LocalLlm
 from .profile import Onboarding, UserProfile
@@ -103,9 +104,46 @@ def safety_note(question: str, answer: str = "") -> str:
     return ""
 
 
-def finish_answer(text: str, name: str, question: str) -> str:
-    """clean_answer plus the fixed safety note: exactly what the device would say."""
+# --- the object detector's veto -------------------------------------------------------
+# Both test sets' only completely wrong answers missed a person right in front of the user
+# ("I don't see anything in the way" with a vendor sitting on the sidewalk). When the
+# detector saw something in the path, questions about the way ahead start with that, and no
+# sentence may say the way is empty.
+_PATH_QUESTION = re.compile(
+    r"\b(?:ahead|in front|front of me|my way|the way|path|clear|safe|anyone|anybody|someone|"
+    r"people|walk|go forward|move forward|obstacle|blocking)\b", re.I)
+_DENIES = re.compile(
+    r"\b(?:no one|nobody|isn't anyone|aren't any(?:one| people)|don't see any(?:one|body| people)|"
+    r"no people|nothing (?:is )?in (?:the|your) way|no (?:visible )?obstacles)\b", re.I)
+
+
+def drop_contradictions(sentence: str, warning: str) -> str:
+    """With a detector warning in force: remove "I don't see anything in the way" claims."""
+    if not warning or not sentence:
+        return sentence
+    lead = NOT_CLEAR + ", but "
+    if sentence.startswith(lead):
+        rest = sentence[len(lead):]
+        return rest[:1].upper() + rest[1:]
+    if NOT_CLEAR in sentence or _DENIES.search(sentence):
+        return ""
+    return sentence
+
+
+def is_path_question(question: str) -> bool:
+    return bool(_PATH_QUESTION.search(question or ""))
+
+
+def finish_answer(text: str, name: str, question: str, seen: list[Seen] | None = None) -> str:
+    """clean_answer, the detector's path warning and the fixed safety note: exactly what the
+    device would say."""
     text = clean_answer(text, name)
+    warning = path_warning(seen)
+    if warning:
+        kept = [drop_contradictions(s, warning) for s in _SENTENCES.split(text)]
+        text = " ".join(s for s in kept if s)
+        if is_path_question(question) and warning not in text:
+            text = f"{warning} {text}".strip()
     return f"{text} {safety_note(question, text)}".strip()
 
 
@@ -168,7 +206,8 @@ class Assistant:
         self._prewarmed: tuple[str, datetime] | None = None  # (image, clock) sent by prewarm()
 
     # ------------------------------------------------------------------ public
-    def handle(self, text: str, image_b64: str | None = None) -> Reply:
+    def handle(self, text: str, image_b64: str | None = None, seen: list[Seen] | None = None) -> Reply:
+        """seen: what the object detector found in this photo (None = no detector)."""
         text = (text or "").strip()
         if not text:
             return self._say(Reply(DIDNT_CATCH, "empty"))
@@ -187,7 +226,7 @@ class Assistant:
         if cmd is not None:
             return self._say(self._run_command(cmd))
 
-        return self._ask_llm(text, image_b64)
+        return self._ask_llm(text, image_b64, seen)
 
     def start_onboarding(self) -> Reply:
         self.onboarding = Onboarding(self.profile)
@@ -318,7 +357,7 @@ class Assistant:
         return r("Sorry, I can't do that yet.")
 
     # --------------------------------------------------------------------- LLM
-    def prewarm(self, image_b64: str | None) -> bool:
+    def prewarm(self, image_b64: str | None, seen: list[Seen] | None = None) -> bool:
         """Start the model reading the image while the user is still talking.
 
         Reading the image is most of the wait (~2.5 s of ~3 s with Qwen on a Mac). This
@@ -331,7 +370,7 @@ class Assistant:
         now = self.now()
         self._prewarmed = (image_b64, now)  # reuse the same clock text so the prefix matches
         messages, _ = build_messages("", image_b64, self.profile, self._recent_history(),
-                                     self.budget, now, self.history_answers)
+                                     self.budget, now, self.history_answers, prompt_text(seen))
         try:
             self.llm.chat(messages, max_tokens=1)
             return True
@@ -342,22 +381,32 @@ class Assistant:
     def _recent_history(self) -> list[Turn]:
         return self.history[-self.history_turns:] if self.history_turns else []
 
-    def _ask_llm(self, question: str, image_b64: str | None) -> Reply:
+    def _ask_llm(self, question: str, image_b64: str | None, seen: list[Seen] | None = None) -> Reply:
         if self.llm is None:
             return self._say(Reply(LLM_DOWN, "fallback"))
         warmed = self._prewarmed
         now = warmed[1] if warmed and image_b64 is not None and warmed[0] == image_b64 else self.now()
         self._prewarmed = None
+        seen = seen if image_b64 is not None else None
         messages, est = build_messages(question, image_b64, self.profile, self._recent_history(),
-                                       self.budget, now, self.history_answers)
+                                       self.budget, now, self.history_answers, prompt_text(seen))
+        warning = path_warning(seen)
+        lead = warning if warning and is_path_question(question) else ""
         try:
+            if lead:  # the most important thing, said before the model even starts
+                self.speak(lead)
+
             def speak_clean(sentence: str) -> None:
-                sentence = clean_answer(sentence, self.profile.name)
+                sentence = drop_contradictions(clean_answer(sentence, self.profile.name), warning)
                 if sentence:
                     self.speak(sentence)
 
             result = self.llm.chat(messages, on_sentence=speak_clean)
-            result.text = clean_answer(result.text, self.profile.name)
+            body = clean_answer(result.text, self.profile.name)
+            if warning:
+                body = " ".join(x for x in (drop_contradictions(s, warning)
+                                            for s in _SENTENCES.split(body)) if x)
+            result.text = f"{lead} {body}".strip()
             note = safety_note(question, result.text)
             if note:
                 self.speak(note)

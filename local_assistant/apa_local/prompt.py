@@ -112,17 +112,19 @@ def system_text(profile: UserProfile | None, now: datetime | None = None,
 def build_messages(question: str, image_b64: str | None, profile: UserProfile | None,
                    history: list[Turn], budget: PromptBudget,
                    now: datetime | None = None,
-                   include_answers: bool = False) -> tuple[list[dict], int]:
+                   include_answers: bool = False, detections: str = "") -> tuple[list[dict], int]:
     """Returns (messages, estimated prompt tokens).
 
     By default only the user's earlier *questions* are included, as context in the system
     prompt. Given its own earlier answers, the model repeated them instead of looking at the
     new frame: standing right at a door it said "The door is now approximately 10 feet away"
     because it had said 10 feet a minute earlier (Mac, Oct 25). include_answers=True restores
-    full question/answer turns."""
+    full question/answer turns. `detections` is the object detector's line
+    (detections.prompt_text); it goes in the photo message so it's read early with the photo."""
     system = system_text(profile, now, has_image=image_b64 is not None)
     user_text = question
-    used = estimate_tokens(system) + estimate_tokens(user_text) + (budget.image_tokens if image_b64 else 0)
+    used = (estimate_tokens(system) + estimate_tokens(user_text) + estimate_tokens(detections)
+            + (budget.image_tokens if image_b64 else 0))
 
     # Keep the newest turns that fit.
     kept: list[Turn] = []
@@ -153,7 +155,7 @@ def build_messages(question: str, image_b64: str | None, profile: UserProfile | 
         # start of the last user message, so the photo must come before that point, not in it.
         messages.append({"role": "user", "content": [
             {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}},
-            {"type": "text", "text": PHOTO_CAPTION},
+            {"type": "text", "text": f"{PHOTO_CAPTION} {detections}".strip()},
         ]})
     messages.append({"role": "user", "content": user_text or PREWARM_PLACEHOLDER})
     return messages, used

@@ -1,0 +1,87 @@
+import json
+import time
+
+from apa_local.assistant import NOT_CLEAR, finish_answer
+from apa_local.detections import (Seen, SharedDetections, closeness, create_detector, in_path,
+                                  path_warning, position, prompt_text, summary)
+from apa_local.detection_share import DetectionSharer
+
+# Boxes measured by YOLO on the test photos (fractions of the image).
+CONCOURSE_MAN = Seen("person", 0.92, 0.28, 0.41, 0.60, 0.99)      # set1 busy hall, right in front
+VENDOR = Seen("person", 0.95, 0.53, 0.00, 1.00, 0.99)              # set2 sidewalk vendor
+FAR_PERSON = Seen("person", 0.8, 0.45, 0.40, 0.52, 0.55)           # small, far ahead
+LEFT_PERSON = Seen("person", 0.8, 0.00, 0.30, 0.20, 1.00)          # close but beside you
+PHANTOM_TRAIN = Seen("train", 0.46, 0.30, 0.50, 0.70, 0.60)        # pier photo false hit
+
+
+def test_position_and_closeness():
+    assert position(CONCOURSE_MAN) == "ahead" and closeness(CONCOURSE_MAN) == "very close"
+    assert position(LEFT_PERSON) == "on the left"
+    assert closeness(FAR_PERSON) == "a few steps away"
+    assert closeness(Seen("person", 0.9, 0, 0, 1, 1, distance_m=6.0)) == "farther away"  # depth wins
+
+
+def test_in_path_needs_close_and_middle():
+    assert in_path(CONCOURSE_MAN) and in_path(VENDOR)
+    assert not in_path(FAR_PERSON) and not in_path(LEFT_PERSON)
+    assert not in_path(Seen("train", 0.9, 0.2, 0.0, 0.8, 1.0))  # inside a carriage
+
+
+def test_summary_groups_and_filters_weak_non_people():
+    text = summary([CONCOURSE_MAN, LEFT_PERSON, PHANTOM_TRAIN,
+                    Seen("person", 0.6, 0.8, 0.5, 0.85, 0.65), Seen("person", 0.6, 0.86, 0.5, 0.9, 0.64)])
+    assert text.startswith("person ahead, very close, in your path")
+    assert "2 people on the right" in text and "train" not in text
+
+
+def test_prompt_text():
+    assert prompt_text(None) == ""
+    assert "found no people" in prompt_text([])
+    assert "Detector found: person ahead, very close, in your path" in prompt_text([CONCOURSE_MAN])
+
+
+def test_path_warning():
+    assert path_warning([FAR_PERSON, VENDOR]) == "There's a person right in front of you."
+    assert path_warning([FAR_PERSON, LEFT_PERSON]) == ""
+    assert path_warning(None) == ""
+
+
+def test_finish_answer_with_detector_fixes_the_two_wrong_answers():
+    # set2 sidewalk vendor, as said on Oct 26 after the text cleanup
+    out = finish_answer("The sidewalk ahead looks clear, but there's a red tricycle parked close to the "
+                        "user's left side.", "", "Is the sidewalk clear?", [VENDOR])
+    assert out.startswith("There's a person right in front of you. There's a red tricycle")
+    assert NOT_CLEAR not in out and "check with your cane" in out
+    # set1 busy hall: the model described the banner and missed the man
+    out = finish_answer("Ahead of you there's a large blue advertisement banner.", "", "What's ahead of me?",
+                        [CONCOURSE_MAN])
+    assert out.startswith("There's a person right in front of you.")
+    out = finish_answer("There isn't anyone visible in your path right now.", "", "Is anyone in my way?",
+                        [CONCOURSE_MAN])
+    assert out == "There's a person right in front of you."
+
+
+def test_finish_answer_leaves_other_questions_alone():
+    assert finish_answer("The total is 17,000.", "", "What's the total?", [VENDOR]) == "The total is 17,000."
+    assert finish_answer("A door on your left.", "", "Where's the door?", [FAR_PERSON]) == "A door on your left."
+
+
+def test_shared_detections_roundtrip_and_staleness(tmp_path):
+    path = tmp_path / "det.json"
+    from shared_detection_stub import Detection
+    sharer = DetectionSharer(str(path), interval_s=0)
+    assert sharer.offer([Detection("person", 0.9, 358, 295, 768, 713)], 1280, 720, [0.9])
+    seen = SharedDetections(str(path)).detect()
+    assert seen and seen[0].label == "person" and seen[0].distance_m == 0.9
+    assert abs(seen[0].x1 - 0.28) < 0.01 and closeness(seen[0]) == "very close"
+    data = json.loads(path.read_text())
+    data["time"] = time.time() - 10
+    path.write_text(json.dumps(data))
+    assert SharedDetections(str(path), max_age_s=1).detect() is None
+    assert SharedDetections(str(tmp_path / "missing.json")).detect() is None
+
+
+def test_create_detector_never_raises():
+    assert create_detector("none") is None
+    assert create_detector("bogus") is None
+    assert isinstance(create_detector("file:/tmp/x.json"), SharedDetections)

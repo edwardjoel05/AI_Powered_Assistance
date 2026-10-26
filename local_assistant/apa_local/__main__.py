@@ -30,6 +30,9 @@ import numpy as np
 from .assistant import Assistant, finish_answer
 from .camera import READ_MAX_PIXELS, encode_frame, open_camera
 from .config import PROJECT_DIR, Config, load_config
+from .detections import create_detector
+from .detections import prompt_text as detection_prompt
+from .detections import summary as detection_summary
 from .hardware import FakeHardware, SystemHardware
 from .llm import LocalLlm
 from .profile import UserProfile, profile_needs_redo
@@ -46,6 +49,25 @@ def make_llm(cfg: Config) -> LocalLlm:
     c = cfg.llm
     return LocalLlm(c.base_url, c.model, c.max_tokens, c.temperature, c.request_timeout_s,
                     c.max_sentences, c.presence_penalty)
+
+
+def make_detector(cfg: Config):
+    d = cfg.detection
+    model = str(cfg.resolve(d.model)) if d.source == "yolo" else d.model
+    if d.source == "yolo":
+        cfg.resolve(d.model).parent.mkdir(parents=True, exist_ok=True)
+    return create_detector(d.source, model, d.min_confidence, d.max_age_s)
+
+
+def detect(detector, frame):
+    """Detector output for one frame, or None (no detector / it failed). Never raises."""
+    if detector is None:
+        return None
+    try:
+        return detector.detect(frame)
+    except Exception as e:
+        log.warning("object detector failed: %s", e)
+        return None
 
 
 def make_assistant(cfg: Config, speaker: Speaker | None, fake_hw: bool) -> Assistant:
@@ -244,16 +266,21 @@ def cmd_text(cfg: Config, args: argparse.Namespace) -> None:
                          cfg.camera.source, cfg.camera.max_width, cfg.camera.jpeg_quality)
     fixed_frame = load_frame(args.image) if args.image else None
     fixed_image = load_image(args.image, cfg) if args.image else None
+    detector = make_detector(cfg)
     pool = ThreadPoolExecutor(max_workers=1)
     greet(assistant)
     speaker.wait()
     try:
         while True:
             # Take the picture before typing starts and let the model read it meanwhile.
-            image = None
+            image = frame = None
             if cfg.llm.send_image:
-                image = fixed_image or (camera.jpeg_b64() if camera else None)
-            warm = pool.submit(assistant.prewarm, image) if (image and cfg.llm.prewarm) else None
+                frame = fixed_frame if fixed_frame is not None else (camera.frame() if camera else None)
+                image = fixed_image or (encode_frame(frame, cfg.camera.max_width, cfg.camera.jpeg_quality)
+                                        if frame is not None else None)
+            found = pool.submit(detect, detector, frame) if image is not None else None
+            warm = (pool.submit(lambda: assistant.prewarm(image, found.result()))
+                    if (image and cfg.llm.prewarm) else None)
             try:
                 text = input("\nYou: ").strip()
             except EOFError:
@@ -264,7 +291,8 @@ def cmd_text(cfg: Config, args: argparse.Namespace) -> None:
             if image and cfg.llm.send_image:
                 image = reading_photo(cfg, text, camera, fixed_frame) or image
             frame_file = save_frame(cfg, image) if not fixed_image else ""
-            reply = assistant.handle(text, image)
+            seen = found.result() if found else None
+            reply = assistant.handle(text, image, seen)
             t_end = time.perf_counter()
             speaker.wait()
             r = reply.llm
@@ -294,14 +322,20 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> None:
                          cfg.camera.jpeg_quality)
     recorder = Recorder(cfg.audio.sample_rate, cfg.audio.max_record_s)
     trigger = create_trigger(cfg.trigger.kind, cfg.trigger.gpio_pin, cfg.trigger.active_low)
+    detector = make_detector(cfg)
     pool = ThreadPoolExecutor(max_workers=1)
     greet(assistant)
     try:
         while trigger.wait_press():
             speaker.stop()  # pressing the button interrupts whatever it was saying
             # Picture at press time; the model starts reading it while the user talks.
-            image = camera.jpeg_b64() if camera and cfg.llm.send_image else None
-            warm = pool.submit(assistant.prewarm, image) if (image and cfg.llm.prewarm) else None
+            frame = camera.frame() if camera and cfg.llm.send_image else None
+            image = (encode_frame(frame, cfg.camera.max_width, cfg.camera.jpeg_quality)
+                     if frame is not None else None)
+            # Detector first (its result is part of the prompt), then the early photo read.
+            found = pool.submit(detect, detector, frame) if image is not None else None
+            warm = (pool.submit(lambda: assistant.prewarm(image, found.result()))
+                    if (image and cfg.llm.prewarm) else None)
             recorder.start()
             trigger.wait_release(cfg.audio.max_record_s, recorder.full)
             audio = recorder.stop()
@@ -316,7 +350,8 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> None:
                 image = reading_photo(cfg, text, camera) or image
             frame_file = save_frame(cfg, image)
             prewarm_done = bool(warm and warm.done())
-            reply = assistant.handle(text, image)
+            seen = found.result() if found else None
+            reply = assistant.handle(text, image, seen)
             t_done = time.perf_counter()
             r = reply.llm
             first_word = (t_stt - t_release + r.first_sentence_s) if r and r.first_sentence_s else None
@@ -467,6 +502,7 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         sys.exit(f"LLM server not reachable at {cfg.llm.base_url}. Start llama-server first.")
     budget = PromptBudget(cfg.llm.context_tokens, cfg.llm.max_tokens, cfg.llm.image_tokens)
     profile = UserProfile.load(cfg.resolve(cfg.memory.profile_path)) if args.with_profile else None
+    detector = None if getattr(args, "no_detect", False) else make_detector(cfg)
     rows = [normalize(r) for r in csv.DictReader(log_path.open())]
     # A test set (test_sets/<set>/questions.csv) has no handled_by column and gives the
     # right answer in "expected" instead of an earlier answer.
@@ -489,11 +525,13 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         frame = load_frame(str(frames / r["photo_file"]))
         sharp = reading_photo(cfg, r["question"], frame=frame)
         image = sharp or encode_frame(frame, cfg.camera.max_width, cfg.camera.jpeg_quality)
+        seen = detect(detector, frame)
         # Each question stands alone (no earlier questions), so follow-ups like
         # "how far is it now?" lose their context; the frame is what's being compared.
-        messages, _ = build_messages(r["question"], image, profile, [], budget)
+        messages, _ = build_messages(r["question"], image, profile, [], budget,
+                                     detections=detection_prompt(seen))
         res = llm.chat(messages, cache_prompt=False)
-        res.text = finish_answer(res.text, profile.name if profile else "", r["question"])  # as `run` does
+        res.text = finish_answer(res.text, profile.name if profile else "", r["question"], seen)  # as `run` does
         firsts.append(res.first_sentence_s or 0)
         row = {
             "time": datetime.now().isoformat(timespec="seconds"), "machine": platform.node(),
@@ -508,6 +546,8 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         append_csv(out, row)
         print(f"\n{i}/{len(todo)} {r['photo_file']}  Q: {r['question']}"
               + ("  (sharper photo for reading)" if sharp else ""))
+        if seen is not None:
+            print(f"  detector: {detection_summary(seen) or 'nothing relevant'}")
         print(f"  {'should say' if graded else 'before'}: {r.get('answer', '')}")
         print(f"  now:    {res.text}")
         print(f"  [{timing_line(res)}]")
@@ -529,7 +569,8 @@ def cmd_test(cfg: Config, args: argparse.Namespace) -> None:
         sys.exit(f"No photos in {folder}. Get them with: python scripts/get_test_sets.py {args.set}")
     label = args.label or f"{args.set}-{datetime.now():%m%d-%H%M}"
     cmd_replay(cfg, argparse.Namespace(log=str(folder / "questions.csv"), frames=str(folder),
-                                       label=label, with_profile=False, read_width=args.read_width))
+                                       label=label, with_profile=False, read_width=args.read_width,
+                                       no_detect=args.no_detect))
     print(f"Label: {label}  (open data/replay.csv and filter the label column)")
 
 
@@ -571,6 +612,12 @@ def cmd_check(cfg: Config, args: argparse.Namespace) -> None:
         cam.close()
     else:
         line(None if not cfg.camera.enabled else False, "camera", str(cfg.camera.source))
+    if cfg.detection.source == "none":
+        line(None, "object detector", "off (detection.source: none)")
+    else:
+        det = make_detector(cfg)
+        line(det is not None, "object detector", cfg.detection.source
+             + ("" if det is not None else " (pip install -r requirements-detector.txt)"))
     from .tts import pick_backend
     backend = pick_backend(cfg.tts.backend)
     line(backend != "log", "speech output", backend)
@@ -621,11 +668,13 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--frames", help="folder with the saved frames (default: next to the log)")
     p.add_argument("--label", default="", help="e.g. jetson-25w")
     p.add_argument("--with-profile", action="store_true", help="include this machine's profile")
+    p.add_argument("--no-detect", action="store_true", help="don't use the object detector")
     p.add_argument("--read-width", type=int,
                    help="sharper-photo width for text questions (default from config; 0 = off)")
 
     p = sub.add_parser("test", help="run a test set: questions about photos with known answers")
     p.add_argument("set", help="test set name, e.g. set1 or set2 (folders in test_sets/)")
+    p.add_argument("--no-detect", action="store_true", help="don't use the object detector")
     p.add_argument("--label", default="", help="name for this run (default: set + date)")
     p.add_argument("--read-width", type=int,
                    help="sharper-photo width for text questions (default from config; 0 = off)")

@@ -77,10 +77,14 @@ class Camera:
                 with self._lock:
                     self._frame = frame
 
+    def frame(self):
+        """A copy of the newest full-size frame (for the object detector), or None."""
+        with self._lock:
+            return None if self._frame is None else self._frame.copy()
+
     def jpeg_b64(self, max_width: int | None = None, max_pixels: int | None = None) -> str | None:
         """The newest frame; max_width/max_pixels override the size (sharper photo for reading)."""
-        with self._lock:
-            frame = None if self._frame is None else self._frame.copy()
+        frame = self.frame()
         if frame is None:
             return None
         return encode_frame(frame, max_width or self.max_width, self.jpeg_quality, max_pixels)
@@ -110,7 +114,8 @@ class SharedFrameCamera:
         self.jpeg_quality = jpeg_quality
         self.max_age_s = max_age_s
 
-    def jpeg_b64(self, max_width: int | None = None, max_pixels: int | None = None) -> str | None:
+    def frame(self):
+        """The newest shared frame, decoded, or None if missing or stale."""
         import time
 
         try:
@@ -124,7 +129,10 @@ class SharedFrameCamera:
         import cv2
         import numpy as np
 
-        frame = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+
+    def jpeg_b64(self, max_width: int | None = None, max_pixels: int | None = None) -> str | None:
+        frame = self.frame()
         if frame is None:
             return None
         return encode_frame(frame, max_width or self.max_width, self.jpeg_quality, max_pixels)
