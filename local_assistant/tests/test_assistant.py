@@ -299,3 +299,19 @@ def test_spoken_answer_doesnt_start_with_name():
     r = a.handle("What's in front of me?", "IMG")
     assert spoken == ["Straight ahead is a wall with posters."]
     assert r.text == "Straight ahead is a wall with posters."
+
+
+@pytest.mark.parametrize("said,clean", [
+    # Qwen3.5-2B, Mac bench Oct 26
+    ("Yes, Ted. You can see a white jersey.", "Yes. You can see a white jersey."),
+    ("The path ahead looks clear, but there are items on the wall.",
+     "I don't see anything in the way, but there are items on the wall."),
+    ("The path ahead is completely clear.", "I don't see anything in the way."),
+    ("Ted, the way forward seems to be safe.", "I don't see anything in the way."),
+    ("There's a chair on your left.", "There's a chair on your left."),
+    ("Ted Lasso is on the poster.", "Ted Lasso is on the poster."),
+])
+def test_clean_answer(said, clean):
+    from apa_local.assistant import clean_answer
+    assert clean_answer(said, "Ted") == clean
+    assert clean_answer(clean_answer(said, "Ted"), "Ted") == clean

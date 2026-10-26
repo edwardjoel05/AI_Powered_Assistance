@@ -27,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .assistant import Assistant, strip_leading_name
+from .assistant import Assistant, clean_answer
 from .camera import encode_frame, open_camera
 from .config import PROJECT_DIR, Config, load_config
 from .hardware import FakeHardware, SystemHardware
@@ -393,7 +393,7 @@ def cmd_bench(cfg: Config, args: argparse.Namespace) -> None:
                 t.join(timeout=30)
             else:
                 r = llm.chat(messages, cache_prompt=False)
-            r.text = strip_leading_name(r.text, profile.name)  # as `run` does
+            r.text = clean_answer(r.text, profile.name)  # as `run` does
             row = {
                 "time": datetime.now().isoformat(timespec="seconds"),
                 "machine": platform.node(), "label": args.label, "test_type": mode,

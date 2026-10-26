@@ -228,11 +228,21 @@ Fixed after this run, then re-tested the same day (`--label qwen3.5-2b-fixed`, 1
 - Still says "the path ahead looks clear" with only a wall and pillow in view; distance and
   "clear path" remain the main open problem.
 
+Second re-test with the distance prompt (`--label qwen3.5-2b-prompt3`, 15 runs):
+- **No number distances in any answer** (was "three steps", "10 feet").
+- No photo: 5/5 said the camera isn't available. Timings unchanged (new photo 1.70 s,
+  photo read early 0.78 s, no photo 0.76 s).
+- Still said "the path ahead looks clear" twice and "Yes, Ted." once, despite the prompt.
+  Both are now rewritten in code: "the path looks clear" becomes "I don't see anything in
+  the way", and the user's name is removed wherever it's used to address them.
+- The new rule made it add "obstacle warnings are on" to most photo answers; that part of the
+  prompt was removed.
+
 ## Known problems
 
 | Problem | Status |
 |---|---|
-| Guesses distances and calls paths "clear" | Prompt now bans numbers ("close / a few steps / far") and "clear or safe"; re-test. Later: feed V0.2's measured depth |
+| Guesses distances and calls paths "clear" | Numbers gone (prompt). "Path is clear" rewritten in code. Later: feed V0.2's measured depth |
 | Sometimes refuses to read text it can see | Watch; may need to loosen the "only clear text" rule |
 | Once suggested "stepping onto the bed" | Prompt now forbids climbing on or stepping over furniture |
 | Qwen3.5 once said a door was locked with no exits | Prompt fixed; not seen in the re-test |

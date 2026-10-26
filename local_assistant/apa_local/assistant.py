@@ -44,6 +44,29 @@ def strip_leading_name(text: str, name: str) -> str:
     return rest[:1].upper() + rest[1:]
 
 
+# "The path ahead looks clear" from one photo is a safety claim the model can't back up, and
+# Qwen3.5-2B kept making it even when the prompt forbade it (2 of 5 runs, Oct 26).
+_CLEAR_CLAIM = re.compile(
+    r"\b(?:the |your )?(?:path|way|floor|area|route|hallway|walkway)"
+    r"(?: ahead| in front of you| forward| ahead of you)?"
+    r" (?:looks|is|seems|appears)(?: to be)?(?: completely| totally| mostly)?"
+    r" (?:clear|safe|free(?: of obstacles)?)\b", re.I)
+NOT_CLEAR = "I don't see anything in the way"
+
+
+def clean_answer(text: str, name: str) -> str:
+    """Remove the user's name ("Ted, ..." / "Yes, Ted.") and replace "the path is clear"
+    claims with what the photo can actually support. Safe to apply more than once."""
+    text = strip_leading_name(text, name)
+    if name and text:
+        first = re.escape(name.split()[0])
+        text = re.sub(rf"\s*,\s*{first}\b(?=\s*[.,!?])", "", text, flags=re.I)
+    if text:
+        text = _CLEAR_CLAIM.sub(NOT_CLEAR, text)
+        text = text[:1].upper() + text[1:]
+    return text
+
+
 @dataclass
 class Reply:
     text: str
@@ -261,17 +284,13 @@ class Assistant:
         messages, est = build_messages(question, image_b64, self.profile, self._recent_history(),
                                        self.budget, now, self.history_answers)
         try:
-            first = [True]
-
             def speak_clean(sentence: str) -> None:
-                if first[0]:
-                    first[0] = False
-                    sentence = strip_leading_name(sentence, self.profile.name)
+                sentence = clean_answer(sentence, self.profile.name)
                 if sentence:
                     self.speak(sentence)
 
             result = self.llm.chat(messages, on_sentence=speak_clean)
-            result.text = strip_leading_name(result.text, self.profile.name)
+            result.text = clean_answer(result.text, self.profile.name)
         except LlmUnavailable as e:
             log.warning("%s", e)
             return self._say(Reply(LLM_DOWN, "fallback", prompt_tokens_est=est))
