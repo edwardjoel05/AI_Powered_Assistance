@@ -442,7 +442,14 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
     budget = PromptBudget(cfg.llm.context_tokens, cfg.llm.max_tokens, cfg.llm.image_tokens)
     profile = UserProfile.load(cfg.resolve(cfg.memory.profile_path)) if args.with_profile else None
     rows = [normalize(r) for r in csv.DictReader(log_path.open())]
-    rows = [r for r in rows if r.get("photo_file") and r.get("question") and r.get("handled_by") == "llm"]
+    # A test-photo list (test_photos/questions.csv) has no handled_by column and gives the
+    # right answer in "expected" instead of an earlier answer.
+    rows = [r for r in rows if r.get("photo_file") and r.get("question")
+            and r.get("handled_by", "llm") == "llm"]
+    for r in rows:
+        if r.get("expected") and not r.get("answer"):
+            r["answer"] = r["expected"]
+    graded = any(r.get("expected") for r in rows)
     todo = [r for r in rows if (frames / r["photo_file"]).is_file()]
     if not todo:
         sys.exit(f"No logged questions with saved frames found (log {log_path}, frames {frames}).")
@@ -470,7 +477,7 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         assert list(row) == [c for c, _ in REPLAY_COLUMNS]
         append_csv(out, row)
         print(f"\n{i}/{len(todo)} {r['photo_file']}  Q: {r['question']}")
-        print(f"  before: {r.get('answer', '')}")
+        print(f"  {'should say' if graded else 'before'}: {r.get('answer', '')}")
         print(f"  now:    {res.text}")
         print(f"  [{timing_line(res)}]")
     print(f"\nfirst sentence typical {statistics.median(firsts):.2f}s, worst {max(firsts):.2f}s "

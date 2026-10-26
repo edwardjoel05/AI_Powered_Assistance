@@ -173,7 +173,7 @@ The files, if you want to open them in Excel or Numbers:
 | `label` | Name given with --label |
 | `photo_file` | The saved photo used |
 | `question` | The original question |
-| `answer_before` | Answer when the question was first asked (e.g. on the Mac) |
+| `answer_before` | Answer when the question was first asked (e.g. on the Mac); for test_photos, what is really in the photo |
 | `answer_now` | Answer this time (e.g. on the Jetson) |
 | `first_sentence_s` | Seconds until the first sentence this time |
 | `full_answer_s` | Seconds until the answer finished |

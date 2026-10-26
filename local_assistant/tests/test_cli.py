@@ -188,3 +188,37 @@ def test_save_frame_after_old_style_names(tmp_path):
     (tmp_path / "data/frames" / "29991231-235959-999.jpg").write_bytes(b"old")  # older format, "future"
     name = save_frame(cfg, base64.b64encode(b"x").decode())
     assert name > "29991231-235959-999.jpg"
+
+
+def test_replay_reads_test_photo_list_with_expected_answers(tmp_path, capsys):
+    import sys
+
+    import cv2
+    import numpy as np
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_llm import FakeServer
+
+    import apa_local.config as config_mod
+    from apa_local.__main__ import main
+
+    photos = tmp_path / "test_photos"
+    photos.mkdir()
+    cv2.imwrite(str(photos / "stairs.jpg"), np.full((360, 640, 3), 80, np.uint8))
+    (photos / "questions.csv").write_text(
+        "photo_file,question,expected\nstairs.jpg,Are there stairs?,\"Yes, stairs going up ahead.\"\n")
+    server = FakeServer(["Yes, stairs ahead."], timings={"prompt_ms": 1200, "prompt_n": 600})
+    conf = tmp_path / "c.yaml"
+    conf.write_text(f"llm:\n  base_url: {server.url}\n")
+    old = config_mod.PROJECT_DIR
+    config_mod.PROJECT_DIR = tmp_path
+    try:
+        main(["--config", str(conf), "replay", "--log", str(photos / "questions.csv"),
+              "--frames", str(photos), "--label", "web"])
+    finally:
+        config_mod.PROJECT_DIR = old
+        server.close()
+    assert "should say: Yes, stairs going up ahead." in capsys.readouterr().out
+    rows = list(csv.DictReader((tmp_path / "data/replay.csv").open()))
+    assert rows[0]["answer_before"] == "Yes, stairs going up ahead."
+    assert rows[0]["answer_now"] == "Yes, stairs ahead."

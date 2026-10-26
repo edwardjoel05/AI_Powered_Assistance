@@ -1,3 +1,6 @@
 models/
 data/
 *.gguf
+
+# test photos are downloaded, not committed
+test_photos/*.jpg
