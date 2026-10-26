@@ -1,54 +1,41 @@
-# Offline voice assistant (V0.3 push-to-talk, local LLM)
+# Offline voice assistant (push-to-talk, local AI)
 
-Push-to-talk for the vest that runs **entirely on the device**: no internet, no API keys.
+## What this is
 
-```
-button ──► mic ──► speech-to-text ──► command? ──yes──► volume / battery / time / power / memory
-           (Whisper, CPU)                │
-                                         no
-                                         ▼
-                        camera frame + profile + recent turns ──► local LLM ──► speaker
-                        (aspect-correct, 640 px)                  (llama.cpp)    (espeak / say)
-```
+The vest's "ask a question" feature, running **entirely on the device**: no internet, no
+cloud, no API keys. Hold the button, ask something like "Is there a door?", and it answers
+out loud using a small AI model that looks at the camera and runs on the Jetson.
 
-Why it exists and what's in or out of scope: see [TASK.md](TASK.md).
-Implementation assisted by Claude (Anthropic); reviewed and owned by the team.
+It's a separate piece from the obstacle warnings (V0.1/V0.2). Those keep running even if this
+part is slow or crashes.
 
-## What it does
+Results so far (details in [RESULTS.md](RESULTS.md)):
+- **Answers start about 0.6 seconds** after you let go of the button, on the Jetson and on a Mac.
+- **Model: Qwen2.5-VL-3B** (Alibaba), chosen out of three because it was the only one that
+  didn't make things up.
+- **Jetson cost:** about 15 W while answering, 3 W idle; about 5 GB of its 7.6 GB memory.
+- **Weak spot:** it can't judge distances. Those should come from the depth model.
 
-| Feature | How | Works without the LLM? |
+Why it exists and what's in or out of scope: [TASK.md](TASK.md).
+Written with help from Claude (Anthropic); reviewed and owned by the team.
+
+## What you can say to it
+
+| Say | What happens | Needs the AI model? |
 |---|---|---|
-| Answers questions about the scene | Local vision-language model through `llama-server` | n/a |
-| Voice control | "volume up", "set volume to 50", "mute", "battery", "what time is it", "shut down" (asks for yes) | **yes**, rule-based and instant |
-| Onboarding | First start asks name, occupation, usual places and preferences, which go into every prompt | yes |
-| Memory | "remember that my office is room 210", "forget the office", "what do you know about me", "forget everything" (asks for yes) | yes |
-| Follow-ups | Last 3 Q&A turns kept, trimmed to fit a 4K context window | n/a |
-| Fail-safe | If the LLM is down: "I can't answer questions right now, but obstacle warnings are still on." | yes |
-| Interrupt | Pressing the button again, or saying "stop", cuts off speech | yes |
-| Camera | Native aspect ratio, area-averaged downscale (fixes the stretched demo image) | n/a |
-| Fast answers | The picture is taken when the button is **pressed** and the model starts reading it while the user is still talking; at release only the question is left | n/a |
-| Answer checking | Every image the model saw is saved in `data/frames/` and named in `data/latency_log.csv` next to the answer | n/a |
+| Any question: "What's in front of me?", "Where's the door?", "Read the sign" | Takes a photo and the AI answers in 1-2 sentences | yes |
+| "Volume up / down", "set volume to 50", "mute", "unmute" | Changes the volume | no, instant |
+| "Battery", "What time is it?" | Tells you | no |
+| "Repeat that", "Stop" | Repeats / stops talking (pressing the button also stops it) | no |
+| "Remember that my office is room 210" | Saves a note the AI will use from then on | no |
+| "Forget the office", "Forget everything" (asks yes/no) | Deletes notes / the whole profile | no |
+| "What do you know about me?" | Reads back the profile and notes | no |
+| "Set up my profile" | Asks your name (and confirms it), job, usual places, preferences | no |
+| "Shut down", "Restart" (asks yes/no) | Powers off, only if enabled in `config.yaml` | no |
+| "Help", "Status" | Lists commands / says whether everything is working | no |
 
-The profile, logs and saved frames live in `data/` on the device (git-ignored). Nothing is
-uploaded. Turn frame saving off with `debug.save_frames: false`.
-
-### Measuring speed
-
-```bash
-python -m apa_local bench --image hall.jpg --runs 5 --label qwen25vl            # new frame each run
-python -m apa_local bench --image hall.jpg --runs 5 --prewarm --speak-s 2      # as `run` behaves
-python -m apa_local bench --image hall.jpg --runs 5 --width 448                # smaller image
-```
-
-In `data/latency_log.csv`, `release_to_first_word_s` is the wait the user feels: letting go
-of the button until the first word.
-
-To compare machines on identical inputs, copy one machine's `data/` folder to another and
-re-ask every logged question on its saved frame:
-
-```bash
-python -m apa_local replay --log ~/mac_data/latency_log.csv --label jetson-25w   # -> data/replay.csv
-```
+If the AI model isn't running, it says so and adds that obstacle warnings are still on;
+voice commands keep working. Your profile, logs and photos stay on the device in `data/`.
 
 ## Quick start on a Mac (about 15 minutes)
 
@@ -58,98 +45,190 @@ python3 -m venv .venv && source .venv/bin/activate
 brew install portaudio llama.cpp
 pip install -r requirements.txt
 ./scripts/download_models.sh          # speech-to-text model, ~150 MB
-./scripts/start_llm_server.sh         # terminal 2; first run downloads the LLM (~3 GB)
+./scripts/start_llm_server.sh         # in a second terminal; first run downloads the AI (~2.6 GB)
 
 python -m apa_local check             # shows what works
-python -m apa_local text              # type questions, uses the webcam
-python -m apa_local run               # Enter to talk, Enter to stop
+python -m apa_local run               # Enter, speak, Enter. Type q to quit.
 ```
 
-`text` mode is the quickest way to try prompts and memory. `--fake-hw` simulates
-volume and battery, `--image some.jpg` uses a fixed image, and `--speak` reads replies aloud.
+Other ways to run it:
+
+| Command | What it does |
+|---|---|
+| `python -m apa_local text` | Type questions instead of speaking (`--speak` to hear answers, `--image x.jpg` to use a photo) |
+| `python -m apa_local bench --image x.jpg` | Speed test with a photo |
+| `python -m apa_local replay --log other/latency_log.csv` | Re-ask questions on their saved photos (e.g. Mac photos on the Jetson) |
+| `python -m apa_local report` | **Plain summary of all your results** |
+| `python -m apa_local transcribe x.wav` | Test speech-to-text on a recording |
 
 ## On the Jetson
 
-1. **llama.cpp with CUDA**: build steps are at the top of `scripts/start_llm_server.sh`
-   (about 45 minutes on the Orin Nano Super). Download the two model files into `~/models`
-   with the `curl` lines there; the script then uses them automatically, fully offline.
-2. **Python deps**: `pip install numpy PyYAML sherpa-onnx sounddevice` and
-   `sudo apt install libportaudio2`. Use JetPack's OpenCV (don't pip-install opencv-python,
-   it replaces the GStreamer-enabled build). `Jetson.GPIO` ships with JetPack.
-3. **Camera**: V0.2 owns the CSI camera, so share its frames instead of opening it twice.
-   Add the 3 lines shown in `apa_local/frame_share.py` to `V0.2/src/main.py`, then set
-   `camera.source: "file:/dev/shm/apa_latest.jpg"` in `config.yaml`.
-4. **Button**: set `trigger.kind: gpio` and `trigger.gpio_pin` (BOARD numbering). The default
-   is a button from pin 15 to GND, active low. Jetson.GPIO may not enable the internal pull-up,
-   so add a 10 kΩ resistor from the pin to 3.3 V.
-5. **Speaker**: `sudo apt install espeak-ng`. If volume commands fail, run
-   `amixer scontrols` and set `hardware.alsa_control` to the name it lists.
-6. **Measure**: with V0.2 running at the same time,
-   `python -m apa_local bench --image frame.jpg --label qwen25vl`, then record the
-   numbers in [RESULTS.md](RESULTS.md).
+Tested on the Orin Nano Super (8 GB), JetPack 6.2, on Oct 25 2026.
 
-## Memory budget (8 GB shared CPU + GPU)
+1. **Build llama.cpp** (the program that runs the AI) with GPU support, about 45 minutes,
+   once. The exact commands are at the top of `scripts/start_llm_server.sh`, including the
+   `curl` lines that download the two model files into `~/models`.
+2. **Copy the project** from a Mac if the Jetson can't log in to GitHub:
+   `rsync -av --exclude '.venv' --exclude 'data' --exclude 'models' ~/AI_Powered_Assistance/ ted@192.168.55.1:~/AI_Powered_Assistance/`
+3. **Python:** in `local_assistant/`, run
+   `python3 -m venv --system-site-packages .venv && source .venv/bin/activate && pip install numpy PyYAML sherpa-onnx sounddevice pytest`,
+   then `./scripts/download_models.sh` and `python -m pytest -q`. Use JetPack's OpenCV;
+   don't pip-install opencv-python.
+4. **Start:** `./scripts/start_llm_server.sh` in one terminal, `python -m apa_local run` in another.
 
-Rough estimates to check with `bench` and `tegrastats`; these are not measurements:
+Still to set up on the vest:
+- **Camera:** V0.2 already uses the camera, so it has to share its frames. Add the 3 lines
+  shown in `apa_local/frame_share.py` to `V0.2/src/main.py` and set
+  `camera.source: "file:/dev/shm/apa_latest.jpg"` in `config.yaml`.
+- **Button:** `trigger.kind: gpio`, `trigger.gpio_pin: 15` (button to GND, plus a 10 kΩ pull-up to 3.3 V).
+- **Speaker volume:** if volume commands fail, run `amixer scontrols` and put the name it
+  shows in `hardware.alsa_control`.
 
-| Piece | Approx. |
+## Seeing your results
+
+Everything is logged automatically to `data/` (not uploaded to GitHub). The easiest way
+to read it:
+
+```bash
+python -m apa_local report        # prints a summary and saves data/summary.md
+```
+
+The files, if you want to open them in Excel or Numbers:
+
+| File | One row per | Look at first |
+|---|---|---|
+| `data/latency_log.csv` | question you asked in `run` or `text` | `question`, `answer`, `wait_for_first_word_s`, `photo_file` |
+| `data/frames/*.jpg` | photo the AI looked at | the file named in `photo_file`, to check the answer |
+| `data/bench.csv` | speed-test question | `label`, `test_type`, `first_sentence_s`, `answer` |
+| `data/replay.csv` | photo asked about again | `answer_before` vs `answer_now` |
+| `data/profile.json` | your profile and notes | |
+| `*.old-<date>.csv` | older files with the previous column names | still included in `report` |
+
+### What each column means
+
+<!-- generated from apa_local/report.py; keep them in sync -->
+**`data/latency_log.csv`: every question asked in `run` or `text`**
+
+| Column | Meaning |
 |---|---|
-| JetPack desktop + system | 1.5-2 GB |
-| V0.2 detection (YOLO-World) + Depth Anything small | 1-1.5 GB |
-| Whisper base.en (CPU, int8) | ~0.3 GB |
-| LLM, 4-bit, with vision and a 4K context | 2-3.5 GB, depending on the model |
+| `time` | When the question was asked |
+| `question` | What the speech-to-text heard (or what was typed) |
+| `answer` | What the device said back |
+| `handled_by` | llm = the AI model answered; command = a voice command like volume; onboarding = the setup questions; fallback = the AI was unavailable |
+| `command` | Which voice command, if handled_by is command |
+| `wait_for_first_word_s` | THE KEY NUMBER: seconds from letting go of the button to the first spoken word |
+| `wait_for_full_answer_s` | Seconds from letting go of the button until the whole answer was ready |
+| `question_length_s` | How long the user spoke |
+| `speech_to_text_s` | Seconds to turn the recording into text |
+| `image_reading_s` | Seconds the AI model spent reading its input after release (mostly the photo; near 0.1 when the photo was already read while the user was talking) |
+| `tokens_read` | How many new tokens (word pieces) the model had to read; ~12 = photo already read, ~500 = photo read after release |
+| `writing_speed_tok_per_s` | How fast the model wrote the answer, in tokens per second |
+| `model_first_sentence_s` | Seconds from sending the question to the model until its first sentence |
+| `model_total_s` | Seconds from sending the question to the model until it finished |
+| `image_read_early` | True if the photo was fully read while the user was still talking |
+| `image_sent` | True if a camera photo went with the question |
+| `photo_file` | The exact photo the model saw, in data/frames/ |
 
-If they don't fit together: try the smaller LLM (`SmolVLM2-2.2B`), drop the desktop
-(boot to console), run depth less often, or lower `context_tokens` to 2048.
+**`data/bench.csv`: speed tests**
 
-## Layout
+| Column | Meaning |
+|---|---|
+| `time` | When the test ran |
+| `machine` | Computer name (e.g. Mac, ted-desktop = the Jetson) |
+| `label` | Name given with --label, e.g. the model and power mode |
+| `test_type` | new image = a fresh photo every question; no image = text only; image read early = photo sent first, like pressing the button and talking |
+| `image_width_px` | Photo width sent to the model |
+| `question` | Test question |
+| `answer` | Model's answer |
+| `first_sentence_s` | Seconds until the first sentence (the wait the user would feel, minus speech-to-text) |
+| `full_answer_s` | Seconds until the answer finished |
+| `image_reading_s` | Seconds spent reading the prompt and photo |
+| `tokens_read` | Tokens (word pieces) the model read; a photo is several hundred |
+| `tokens_written` | Tokens in the answer |
+| `writing_speed_tok_per_s` | Writing speed in tokens per second |
+| `memory_total_mb` | Total RAM (Linux/Jetson only) |
+| `memory_free_mb` | RAM still available during the test (Linux/Jetson only) |
+
+**`data/replay.csv`: the same photos asked again**
+
+| Column | Meaning |
+|---|---|
+| `time` | When the replay ran |
+| `machine` | Computer that answered this time |
+| `label` | Name given with --label |
+| `photo_file` | The saved photo used |
+| `question` | The original question |
+| `answer_before` | Answer when the question was first asked (e.g. on the Mac) |
+| `answer_now` | Answer this time (e.g. on the Jetson) |
+| `first_sentence_s` | Seconds until the first sentence this time |
+| `full_answer_s` | Seconds until the answer finished |
+| `image_reading_s` | Seconds spent reading the photo |
+| `writing_speed_tok_per_s` | Writing speed in tokens per second |
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| **Model** | The AI's learned "brain": a file of numbers. Ours is Qwen2.5-VL-3B (about 3 billion numbers, 1.8 GB) plus its image encoder (0.8 GB). |
+| **llama.cpp / llama-server** | The free program that runs the model on the Mac or Jetson. `llama-server` runs it as a local service on port 8080 that the assistant talks to (nothing leaves the device). |
+| **Token** | A word piece; the AI reads and writes in tokens. Roughly 3/4 of a word. A photo is several hundred tokens. |
+| **Image reading** (`image_reading_s`) | Time the AI spends taking in the photo and question before it can answer. The slow part. |
+| **Reading the photo early** | The photo is taken when you *press* the button and the AI reads it while you're still talking, so at release only your question is left. This is why answers start in ~0.6 s instead of ~2 s. |
+| **Writing speed** (`tok/s`) | How fast it produces the answer, in tokens per second. Above ~5 tok/s is faster than speech. |
+| **First word / first sentence** | Answers are spoken a sentence at a time, so the first sentence is what you wait for. |
+| **Typical / worst** | Median (half the times were faster) and slowest. |
+| **4-bit, Q4_K_M, Q8_0** | Compression levels for the model file. 4-bit makes the 3B model fit in 1.8 GB with little quality loss. |
+| **GGUF** | The model file format llama.cpp uses. |
+| **Speech-to-text (Whisper base.en)** | Turns your voice into text, on the CPU, in about 0.2 s. |
+| **Context (4096 tokens)** | How much text plus photo the AI can consider at once. Kept small for speed and memory. |
+| **tegrastats** | NVIDIA's tool for live Jetson memory, power and temperature (`tegrastats --interval 1000`). |
+| **Power mode (25W, MAXN SUPER)** | The Jetson's power limit setting. We tested at 25W; it only drew ~15 W. |
+
+## How it works
 
 ```
-apa_local/
-  assistant.py    decision logic: confirmations, onboarding, commands, LLM
-  commands.py     voice-command grammar (regex, no LLM)
-  profile.py      profile, memory notes, onboarding interview
-  prompt.py       system prompt and token budget
-  llm.py          llama-server client (streams sentences, reads timings)
-  stt.py          offline Whisper via sherpa-onnx
-  tts.py          interruptible speech queue (say / espeak-ng)
-  audio.py        mic recorder, keyboard or GPIO push-to-talk
-  camera.py       webcam, GStreamer or shared-frame source; aspect-correct downscale
-  frame_share.py  helper for V0.2 to share its frames
-  hardware.py     volume, battery (shared/battery_monitor.py), power
-  __main__.py     CLI: check, text, run, transcribe, bench
-tests/            pytest, no hardware or model needed
+press button ─► photo taken ─► AI starts reading the photo
+                                        │
+speak ─► let go ─► speech-to-text ─► command? ─yes─► volume / battery / time / memory / power
+                                        │no
+                                        ▼
+                     question (+ profile, earlier questions) ─► AI answers ─► speaker,
+                                                                 (llama.cpp)   one sentence
+                                                                               at a time
 ```
+
+The AI gets the user's earlier *questions* but not its own earlier answers; with its answers
+it repeated old claims (a door "10 feet away" while standing at it). Answers are capped at
+two sentences. Without a camera it's told it can't see, and must never call anything clear
+or safe.
+
+Code (`apa_local/`):
+
+| File | Job |
+|---|---|
+| `assistant.py` | Decides what to do with each question: confirmation, setup, command or AI |
+| `commands.py` | Voice-command phrases (no AI) |
+| `profile.py` | Profile, notes, setup interview |
+| `prompt.py` | Instructions given to the AI and the size budget |
+| `llm.py` | Talks to llama-server, speaks sentences as they arrive |
+| `stt.py`, `tts.py`, `audio.py` | Speech-to-text, speech output, mic and button |
+| `camera.py`, `frame_share.py` | Camera (without stretching) and frame sharing with V0.2 |
+| `hardware.py` | Volume, battery, power |
+| `report.py` | CSV columns, their meanings, and the `report` summary |
+| `__main__.py` | The commands: `check`, `text`, `run`, `bench`, `replay`, `report`, `transcribe` |
+
+`tests/`: 148 automated tests, no hardware needed; they pass on the Mac, Linux and the Jetson.
 
 ## Status
 
-Verified (in a Linux cloud machine, Oct 25 2026):
-- `pytest`: 97 tests pass (commands, onboarding, memory, prompt budget, fail-safe,
-  confirmations, streaming client against a simulated llama-server, camera aspect ratio,
-  frame sharing).
-- Offline speech-to-text on real meeting audio, 2 CPU cores: tiny.en runs about 7-8x real
-  time but mishears ("915-945 because she's taught chapter"); base.en runs about 4x real time
-  and gets it right ("9:15 to 9:45"). base.en is the default.
-- First real run on Ted's Mac with gemma-3-4b (Oct 25): speech-to-text 0.2 s, first sentence
-  6.5-7.2 s, about 29 tokens/s. Writing the reply takes about 0.5 s, so the time goes into
-  reading the prompt and image. Measure with `bench --compare-image`.
-- End-to-end `text` mode against a simulated llama-server: onboarding, question, remember,
-  "what do you know about me", battery, volume, shutdown confirmation.
+Done and measured:
+- Works fully offline on a Mac (M2) and on the Jetson Orin Nano Super.
+- Three models compared on the same photo, answers checked by hand; Qwen2.5-VL-3B chosen.
+- Answers start ~0.6 s after release on both machines; Jetson ~15 W, ~5 GB memory.
+- Speech-to-text, voice commands, setup with name confirmation, memory notes, fail-safe.
 
-- Jetson Orin Nano Super (Ted's board, Oct 25): llama.cpp built with CUDA, all 140 tests
-  pass, Qwen2.5-VL answers start ~0.6 s after release with the image read during speech;
-  ~5 GB RAM used, ~15 W while answering. See RESULTS.md.
-
-Not yet verified:
-- On the Jetson: mic, speaker, GPIO button, `amixer`, the CSI camera.
-- Running alongside V0.2 within 8 GB.
-
-## Next steps
-
-1. On a Mac: benchmark Qwen2.5-VL-3B (the default since Oct 25; see RESULTS.md) on
-   forward-facing photos of hallways, doors and stairs, and tune `SYSTEM_PROMPT` in
-   `prompt.py` on real questions.
-2. On the Jetson: build llama.cpp, run `bench` with V0.2 running, and fill in RESULTS.md.
-3. Wire the button and mic; add the 3 frame-sharing lines to V0.2.
-4. Ideas for originality (Dr. Wang's main ask): remember where things are ("the door was on
-   your left when you came in"), per-place notes, a daily-routine summary.
+Not done yet:
+- Running at the same time as V0.2 on one Jetson (memory is the question: ~2.5 GB left).
+- Distances: the AI guesses ("3 steps" both across the room and at the door). Plan: stop it
+  giving numbers now; later pass V0.2's measured depth to it.
+- On the vest: mic, speaker, button, the 3-line camera-sharing change in V0.2.
+- Try newer models (Qwen3-VL 2B/4B) with the same tests.

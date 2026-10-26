@@ -90,10 +90,10 @@ def test_bench_prewarm_and_width_against_fake_server(tmp_path, capsys):
         finally:
             config_mod.PROJECT_DIR = old
         out = capsys.readouterr().out
-        assert "image+prewarm" in out and "(images 448 px wide)" in out
+        assert "image read early" in out and "(images 448 px wide)" in out
         rows = list(csv.DictReader((tmp_path / "data/bench.csv").open()))
-        assert {r["mode"] for r in rows} == {"image", "image+prewarm"}
-        assert {r["width"] for r in rows} == {"448"}
+        assert {r["test_type"] for r in rows} == {"new image", "image read early"}
+        assert {r["image_width_px"] for r in rows} == {"448"}
         warm_reqs = [r for r in server.requests if r["max_tokens"] == 1]
         assert len(warm_reqs) == 2  # one prewarm per image+prewarm run
         assert all(r["cache_prompt"] is True for r in warm_reqs)
@@ -140,7 +140,9 @@ def test_replay_reasks_logged_questions_on_saved_frames(tmp_path, capsys):
     assert "1 logged frames missing" in out and "before: On your right." in out
     rows = list(csv.DictReader((tmp_path / "data/replay.csv").open()))
     assert len(rows) == 1
-    assert rows[0]["new_answer"] == "The door is on your right." and rows[0]["label"] == "jetson"
+    # The input log used the old column names (frame_file, source); output uses the new ones.
+    assert rows[0]["answer_now"] == "The door is on your right." and rows[0]["label"] == "jetson"
+    assert rows[0]["answer_before"] == "On your right." and rows[0]["photo_file"] == "a.jpg"
     sent = [r for r in server.requests if r["max_tokens"] != 5]
     assert sent[0]["cache_prompt"] is False
     assert "Where is the door?" in json.dumps(sent[0]["messages"])

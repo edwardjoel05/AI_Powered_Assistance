@@ -1,146 +1,161 @@
-# Results (fill in from the Jetson)
+# Results
 
-Numbers for the report. Fill these in from `python -m apa_local bench` (rows are also
-appended to `data/bench.csv`) and from `data/latency_log.csv` after real `run` sessions.
-Use a frame from the vest camera as `--image`.
+Measured on Oct 25 2026, on Ted's MacBook (Apple M2) and Ted's Jetson Orin Nano Super (8 GB).
+Terms like *token* and *image reading* are explained in the glossary in [README.md](README.md).
+To regenerate the numbers from your own logs: `python -m apa_local report`.
 
-## Mac baseline (Ted's Mac, Oct 25 2026, gemma-3-4b-it Q4_K_M + vision, 4K context)
+## The short version
 
-3 spoken questions with the webcam image: speech-to-text 0.16-0.24 s, first sentence
-6.5-7.2 s, total 6.9-7.6 s, about 29 tokens/s. Generation is about 0.5 s of that; the rest is
-prompt and image processing.
-
-`bench --compare-image`, 5 questions, webcam photo of Ted's room:
-
-| Mode | First sentence | Reading prompt | Prompt tokens | Writing |
-|---|---|---|---|---|
-| With image | 6.4-7.4 s (median 6.6) | ~6.0 s | ~445 | ~31 tok/s |
-| Text only | 1.0-1.4 s (median 1.1) | ~0.7 s | ~200 | ~31 tok/s |
-
-Image encoding costs about 5.4 s per question. Next: compare models with lighter vision
-encoders (SmolVLM2, Qwen2.5-VL at 640 px).
-
-Quality notes from this run: with no image, the old prompt let the model invent a scene
-("a sidewalk ahead, a parked car about ten steps to your right"). Text-only now uses a
-separate prompt that forbids describing surroundings. With the image it garbled the jersey
-text ("DELUREI 23" for DELOREY 23); the prompt now says to read only clear text.
-
-## Model comparison on the Mac (Oct 25 2026, 4-bit, vision, 4K context)
-
-Only runs where the image was actually processed are counted; some runs reused a cached
-image (10-17 prompt tokens), which bench now prevents. The test photo was taken by the
-laptop webcam facing Ted, so "in front of me" and left/right don't match the vest's view.
-
-| Model | First sentence | Image/prompt reading | Writing | Answer quality |
-|---|---|---|---|---|
-| gemma-3-4b-it | ~6.6 s | ~6.0 s | ~31 tok/s | Read the jersey as "DELUREI 23" (actual: DELOREY 23); **invented a door** 5 ft to the left and called the cream wall blue |
-| SmolVLM2-2.2B | ~2.6 s | ~2.4 s | ~65 tok/s | One-word answers; ignores the system prompt; saw the #23 jersey; **invented a door** on the left |
-| **Qwen2.5-VL-3B** | **~2.6 s** | **~2.3 s** | ~40 tok/s | Plaid shirt, couch, #23 jersey, posters all correct; read race bib **"10329" exactly**; "no door visible" correct; only doubtful detail: "a flag" |
-
-Checked against the actual test photo (webcam facing Ted on a couch; jersey "DELOREY 23",
-race bibs 1537 and 10329, photos and posters on the wall, no door in view).
-
-**Chosen default: Qwen2.5-VL-3B**: as fast as SmolVLM2, about 2.5x faster than Gemma, and the
-only model that didn't invent a door. Still to do: forward-facing test photos (hallway, door,
-stairs) and Jetson numbers.
-
-## Reading the image while the user talks (Mac, Qwen2.5-VL-3B, Oct 25 2026)
-
-The picture is taken when the button is pressed and sent to the model right away; at
-release only the question is new (12-13 prompt tokens instead of ~500).
-
-| | Button release -> first word |
+| Question | Answer |
 |---|---|
-| Before (image read after release) | 3.1-5.1 s |
-| After, 5 spoken questions | 0.51, 0.75, 0.79, 1.02, 1.96 s (median 0.79 s) |
+| Does it run offline on the Jetson? | **Yes.** Speech-to-text, the AI model and speech output all run on the board. |
+| Is it fast enough? | **Yes.** Answers start **~0.6 s** after letting go of the button (photo read while the user talks). |
+| Which AI model? | **Qwen2.5-VL-3B** (Alibaba, 4-bit). Of three tested, the only one that didn't invent objects. |
+| Power on the Jetson? | **~15 W** answering, **~3 W** idle. Under the 25 W setting. |
+| Memory on the Jetson? | **~5 GB of 7.6 GB** with the model loaded. ~2.5 GB left for V0.2, not yet tested together. |
+| What's it bad at? | **Distances.** It said "about 3 steps" both across the room and right at a door. |
 
-Smaller image (`--width 448`): image reading 1.8 s instead of ~2.4 s, but it could no longer
-read signs and called a couch a bed. With the image read during speech this saving no
-longer matters, so 640 px stays.
+Key numbers:
 
-Answers checked against the saved frames (`data/frames/`):
-
-| Question | Answer | Check |
+| | Mac (M2) | Jetson (25W) |
 |---|---|---|
-| What do you see? (camera on Ted) | "Ted is sitting on a bed... a jersey with the number 23" | Mostly right; third person (fixed: prompt says speak as "you") |
-| Describe the room | bed with white comforter, dresser, closet with clothes, "Clear eyes, full hearts, can't lose", "Ted's Hoot Beer", lamp on the right | Right; poster text exact, "Hoot" for "Root"; 3 sentences got past the cap (fixed) |
-| How do I get out? | door on the right side | Right |
-| How far is that door? | about 10 feet | Plausible |
-| How far is the door now? (camera ~3 ft from the door) | "now approximately 10 feet" | Wrong: repeated its earlier answer. Fixed by giving the model earlier questions only, not its earlier answers |
+| Wait for first word, photo read while talking | 0.5-0.8 s | 0.6 s (0.59-0.81) |
+| Wait for first word, photo read after release | ~2.4-2.6 s | ~1.9-2.1 s |
+| Time to read a photo | ~2.1-2.5 s | **1.4 s** |
+| Writing speed | ~38-40 tokens/s | ~21 tokens/s (still much faster than speech) |
+| Speech-to-text (base.en) | ~0.2 s | not measured separately yet |
 
-## Memory on the Mac (Qwen2.5-VL-3B, after a question, Oct 25 2026)
+The Jetson reads photos faster than the Mac, probably thanks to its tensor cores (special
+circuits for AI math), but writes slower.
 
-| Process | `top` MEM |
+---
+
+## 1. Choosing the model (Mac)
+
+All three models are 4-bit, run through llama.cpp, and were given the same webcam photo and
+the same 5 questions. The photo shows Ted on a couch with a numbered #23 jersey, two race
+bibs (1537 and 10329), photos and posters on the wall, and **no door in view**. The webcam
+faced Ted, so "in front of me" and left/right don't match what the vest would see.
+
+| Model | Made by | First sentence | Photo reading | Writing | Answers checked against the photo |
+|---|---|---|---|---|---|
+| Gemma 3 4B | Google | ~6.6 s | ~6.0 s | ~31 tok/s | Full sentences, but **invented a door** 5 ft to the left, called the cream wall "blue", misread the jersey name |
+| SmolVLM2 2.2B | Hugging Face | ~2.6 s | ~2.4 s | ~65 tok/s | Mostly one-word answers ("no", "yes"); **invented a door**; saw the jersey 23 |
+| **Qwen2.5-VL 3B** | Alibaba | **~2.6 s** | **~2.3 s** | ~40 tok/s | Plaid shirt, couch, #23 jersey all right; **read bib "10329" exactly**; correctly "no door visible"; one doubtful "a flag" |
+
+**Chosen: Qwen2.5-VL-3B.** As fast as the smallest model, about 2.5x faster than Gemma, and
+the only one that didn't make things up. For a device a blind user relies on, that matters most.
+
+Earlier finding with Gemma: with **no photo**, the first version of the instructions let it
+invent a scene ("a sidewalk ahead, a parked car about ten steps to your right"). No-camera
+questions now get separate instructions that forbid describing surroundings.
+
+## 2. Making answers fast (Mac, Qwen)
+
+The photo was the slow part. Fix: take the photo when the button is **pressed** and let the AI
+read it while the user is still talking. At release only the question is left (about 12
+tokens instead of about 500).
+
+| | Letting go of the button -> first word |
 |---|---|
-| llama-server | 1.1 GB (excludes the 1.8 GB 4-bit weights, which are memory-mapped from disk) |
-| assistant (Python + Whisper base.en) | 0.4 GB |
-| Total | about 3.3 GB |
+| Before (photo read after release) | 3.1-5.1 s |
+| After (5 spoken questions) | 0.51, 0.75, 0.79, 1.02, 1.96 s (typical 0.79 s) |
 
-Model files: `Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf` 1.8 GB, `mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf`
-0.8 GB (the image encoder, counted inside llama-server's 1.1 GB). Jetson budget after
-the system and V0.2 is roughly 4.5-5.5 GB, so it should fit; CUDA adds some overhead per
-process. Measure with `tegrastats` on the Jetson.
+Smaller photo (448 px wide instead of 640): photo reading dropped from ~2.4 s to ~1.8 s, but
+the AI could no longer read text and called a couch a bed. Since the photo is now read during
+speech, the saving doesn't matter, so 640 px stays.
 
-## Jetson Orin Nano Super (8 GB), Oct 25 2026
+Answers from that session, checked against the saved photos:
 
-Ted's board: JetPack 6.2 (L4T R36.4.3), 25W power mode, llama.cpp built from source with
-CUDA (sm_87), Qwen2.5-VL-3B Q4_K_M + Q8_0 image encoder, 4K context, all layers on the GPU.
-V0.2 was **not** running. `bench --image frame.jpg --runs 5 --compare-image --prewarm`:
+| Question | Answer | Right? |
+|---|---|---|
+| What do you see? (camera on Ted) | "Ted is sitting on a bed… a jersey with the number 23" | Mostly. Talked about Ted in the third person (fixed: it now says "you") |
+| Describe the room | Bed with white comforter, dresser, closet with clothes, "Clear eyes, full hearts, can't lose", "Ted's Hoot Beer", lamp on the right | Yes. Poster text exact; "Hoot" for "Root". It gave 3 sentences past the 2-sentence limit (fixed) |
+| How do I get out? | Door on the right side | Yes |
+| How far is that door? (from the bed) | About 10 feet | Plausible |
+| How far is the door now? (standing ~3 ft from it) | "Now approximately 10 feet" | **No.** It repeated its earlier answer. Fixed by no longer showing it its earlier answers |
 
-| Mode | First sentence (median / worst) | Prompt reading | Writing |
+## 3. On the Jetson
+
+Ted's board: JetPack 6.2, 25W power mode, llama.cpp built from source for the Orin's GPU,
+same Qwen model files. V0.2 was **not** running at the same time.
+
+`python -m apa_local bench --image frame.jpg --runs 5 --compare-image --prewarm`:
+
+| Test | First sentence (typical / worst) | Photo reading | Writing |
 |---|---|---|---|
-| New image each question | 1.88 s / 3.68 s (first run) | 1.40 s (~575 tokens) | ~21 tok/s |
-| Image read while the user talks (`run` default) | **0.61 s / 0.81 s** | 0.10 s (11-17 tokens) | ~19-21 tok/s |
-| No image | 0.93 s / 1.08 s | 0.22 s | ~21 tok/s |
+| New photo each question | 1.88 s / 3.68 s (the 3.68 was the first run) | 1.40 s (~575 tokens) | ~21 tok/s |
+| **Photo read while the user talks** (what `run` does) | **0.61 s / 0.81 s** | 0.10 s (11-17 tokens) | ~19-21 tok/s |
+| No photo | 0.93 s / 1.08 s | 0.22 s | ~21 tok/s |
 
-Compared with the M2 Mac: image reading is faster on the Jetson (1.40 s vs ~2.1-2.5 s;
-the Orin's tensor cores), writing is slower (~21 vs ~38 tok/s; similar memory bandwidth, but
-lower clocks). With the image read during speech, answers start in about 0.6 s on both.
-
-`tegrastats` during the run:
+From `tegrastats` while it ran:
 
 | | |
 |---|---|
-| GPU load while answering | 90-99% (confirms GPU) |
-| Board power (VDD_IN) | ~14-16 W answering, ~3.1 W idle; well under the 25 W mode |
-| Temperatures | 43-49 C |
-| RAM used, whole system with the server loaded | ~5.0-5.1 GB of 7.6 GB (no desktop session), so ~2.5 GB left for V0.2 |
+| GPU busy while answering | 90-99% (so it really runs on the GPU) |
+| Whole-board power | ~14-16 W answering, ~3.1 W idle |
+| Temperature | 43-49 °C |
+| Memory used, whole system, model loaded | ~5.0-5.1 GB of 7.6 GB (no desktop session), so ~2.5 GB free |
 
-RAM is higher than the Mac estimate (3.3 GB): on CUDA the weights are loaded into memory
-rather than memory-mapped, plus the CUDA runtime. Next: run with V0.2 at the same time.
+Memory is higher than measured on the Mac (~3.3 GB) because on the Jetson's GPU the model is
+fully loaded into memory, plus NVIDIA's GPU software takes some.
 
-Answers on the Jetson: read "jersey 23, a sign 1537, a poster 10329" correctly (two race bibs);
-no-camera replies said the camera isn't available, except once: "The path ahead is clear."
-(fixed: the no-camera prompt now forbids calling anything clear or safe). "Can you read any
-signs?" got "No, I can't read signs" despite readable bibs, so the "only read clear text"
-rule may be too strict; watch this.
+Answers on the Jetson: read "jersey with the number 23, a sign with the number 1537, and a
+poster with the number 10329" (all right). Without a photo it said the camera isn't
+available, except once: **"The path ahead is clear."** That's the wrong thing to guess without
+seeing (fixed: it's now told never to call anything clear or safe without a photo). "Can you
+read any signs?" got "No, I can't read signs" despite readable bibs, so the "only read clear
+text" rule may be too strict.
 
-### Mac frames replayed on the Jetson (`replay`, Oct 25 2026)
+## 4. Same photos, Mac vs Jetson (`replay`)
 
-The 9 questions asked on the Mac, re-asked on the Jetson with the same saved frames (each
-question on its own, new image each time, no prewarm): first sentence median 2.07 s,
-worst 3.32 s; image reading 1.39-1.40 s; ~21 tok/s; 14-16 W; ~5.0-5.1 GB RAM.
+The 9 questions asked on the Mac were asked again on the Jetson with the same saved photos
+(each on its own, new photo each time, not read early): first sentence typical 2.07 s, worst
+3.32 s; photo reading 1.39-1.40 s; ~21 tok/s; 14-16 W; ~5.0-5.1 GB.
 
-Answers broadly matched the Mac's (same model; wording differs run to run). Room
-descriptions and "door on your right" were right on both. The Jetson called the #23
-jersey "a poster of a basketball player" (the Mac read the 23), and once said to get out
-"by stepping onto the bed". Distance was wrong on both: "about 3 steps" both from across
-the room and with the door about one step away. So distances should come from the depth
-model, not the LLM.
+The answers broadly matched the Mac's. It's the same model; wording varies a little each
+time. Both got the room description and "door on your right" right. Differences: the Jetson
+called the jersey "a poster of a basketball player", and once said to get out "by stepping
+onto the bed". **Distance was wrong on both**: "about 3 steps" from across the room and with
+the door about one step away. Distances should come from the depth model (Depth Anything in
+V0.2), not the AI.
 
-## End to end (button release -> first word spoken)
+## 5. Memory on the Mac (Qwen, after a question)
 
-| Step | Median | Worst |
-|---|---|---|
-| Speech-to-text (base.en) | | |
-| LLM first sentence | | |
-| Voice command (no LLM) | | |
-| Total | | |
+| Program | Memory |
+|---|---|
+| llama-server (the AI) | 1.1 GB shown in `top`, plus the 1.8 GB model file macOS doesn't count there |
+| The assistant (Python + speech-to-text) | 0.4 GB |
+| Total | about 3.3 GB |
 
-## Speech-to-text
+Model files: `Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf` 1.8 GB (the language model) and
+`mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf` 0.8 GB (the image encoder).
 
-| Model | Machine | Speed | Notes |
+## 6. Speech-to-text
+
+Tested on clips of real meeting audio:
+
+| Model | Machine | Speed | Accuracy |
 |---|---|---|---|
-| whisper tiny.en int8 | cloud Linux, 2 cores | ~7-8x real time | mishears names and numbers |
-| whisper base.en int8 | cloud Linux, 2 cores | ~4x real time | clearly more accurate; default |
-| whisper base.en int8 | Jetson CPU | | |
+| Whisper tiny.en | cloud Linux, 2 cores | ~7-8x faster than real time | Mishears: "915-945 because she's taught chapter" |
+| **Whisper base.en** (default) | cloud Linux, 2 cores | ~4x faster than real time | Right: "9:15 to 9:45" |
+| Whisper base.en | Jetson CPU | not measured separately yet | |
+
+On the Mac, speech-to-text for spoken questions took 0.16-0.58 s (typical 0.21 s).
+
+## Known problems
+
+| Problem | Status |
+|---|---|
+| Guesses distances | Open. Plan: stop numeric distances now; feed V0.2's measured depth later |
+| Sometimes refuses to read text it can see | Watch; may need to loosen the "only clear text" rule |
+| Once suggested "stepping onto the bed" | Open; add "never tell the user to climb on furniture" |
+| Webcam test photos face the user, not forward | Retest with chest-height, forward-facing photos (hallway, door, stairs) |
+
+## Still to measure
+
+- Jetson running this **and** V0.2 at the same time (memory, speed, power).
+- Speech-to-text speed on the Jetson.
+- Full spoken loop on the vest: mic, speaker, button.
+- MAXN SUPER power mode (probably small gains, since it only drew ~15 W at the 25 W setting).
+- Newer models (Qwen3-VL 2B/4B) with the same `bench` and `replay` tests.
