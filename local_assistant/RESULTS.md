@@ -68,6 +68,18 @@ Answers checked against the saved frames (`data/frames/`):
 | How far is that door? | about 10 feet | Plausible |
 | How far is the door now? (camera ~3 ft from the door) | "now approximately 10 feet" | Wrong: repeated its earlier answer. Fixed by giving the model earlier questions only, not its earlier answers |
 
+## Memory on the Mac (Qwen2.5-VL-3B, after a question, Oct 25 2026)
+
+| Process | `top` MEM |
+|---|---|
+| llama-server | 1.1 GB (excludes the ~1.9 GB 4-bit weights, which are memory-mapped from disk) |
+| assistant (Python + Whisper base.en) | 0.4 GB |
+| Estimated total | about 3.4 GB |
+
+The image encoder llama-server downloaded is the Q8_0 version (~0.85 GB). Jetson budget after
+the system and V0.2 is roughly 4.5-5.5 GB, so it should fit; CUDA adds some overhead per
+process. Measure with `tegrastats` on the Jetson.
+
 ## LLM on the Jetson Orin Nano Super (8 GB), V0.2 running at the same time
 
 | Model (4-bit) | Vision | Context | First sentence (median / worst) | Tokens/s | Free RAM during run | Answer quality (1-5) | Notes |
