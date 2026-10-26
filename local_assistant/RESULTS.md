@@ -232,9 +232,9 @@ Fixed after this run, then re-tested the same day (`--label qwen3.5-2b-fixed`, 1
 
 | Problem | Status |
 |---|---|
-| Guesses distances and calls paths "clear" | Open. Plan: stop numeric distances now; feed V0.2's measured depth later |
+| Guesses distances and calls paths "clear" | Prompt now bans numbers ("close / a few steps / far") and "clear or safe"; re-test. Later: feed V0.2's measured depth |
 | Sometimes refuses to read text it can see | Watch; may need to loosen the "only clear text" rule |
-| Once suggested "stepping onto the bed" | Open; add "never tell the user to climb on furniture" |
+| Once suggested "stepping onto the bed" | Prompt now forbids climbing on or stepping over furniture |
 | Qwen3.5 once said a door was locked with no exits | Prompt fixed; not seen in the re-test |
 | Without a photo, both models invent surroundings | Fixed for Qwen3.5-2B (5/5 correct in re-test) |
 | Webcam test photos face the user, not forward | Retest with chest-height, forward-facing photos (hallway, door, stairs) |

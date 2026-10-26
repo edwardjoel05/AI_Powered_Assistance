@@ -104,3 +104,14 @@ def test_no_camera_leaves_out_usual_location():
     assert "from memory or from what you know about them" in text_only[0]["content"]
     with_photo, _ = build_messages("Where's the door?", "IMG", p, [], PromptBudget(), NOW)
     assert "their room" in with_photo[0]["content"]
+
+
+def test_image_prompt_forbids_numeric_distance_clear_path_and_climbing():
+    # Mac + Jetson, Oct 25-26: "three steps" to a door ~1 step away; "the path ahead looks
+    # clear" with only a wall in view; once suggested stepping onto the bed.
+    msgs, _ = build_messages("Is the path ahead clear?", "aW1n", None, [], PromptBudget(), NOW)
+    sys_text = msgs[0]["content"]
+    assert "never give a number of steps" in sys_text
+    assert "Never say a path" in sys_text and "clear or safe" in sys_text
+    assert "climb on" in sys_text
+    assert "distances in steps or feet" not in sys_text
