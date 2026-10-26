@@ -1,4 +1,5 @@
 import csv
+import json
 from pathlib import Path
 
 from apa_local.__main__ import append_csv, timing_line
@@ -101,3 +102,87 @@ def test_bench_prewarm_and_width_against_fake_server(tmp_path, capsys):
             .count(True) == 2
     finally:
         server.close()
+
+
+def test_replay_reasks_logged_questions_on_saved_frames(tmp_path, capsys):
+    import sys
+
+    import cv2
+    import numpy as np
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_llm import FakeServer
+
+    import apa_local.config as config_mod
+    from apa_local.__main__ import main
+
+    mac = tmp_path / "mac_data"
+    (mac / "frames").mkdir(parents=True)
+    cv2.imwrite(str(mac / "frames" / "a.jpg"), np.full((360, 640, 3), 80, np.uint8))
+    with (mac / "latency_log.csv").open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["question", "source", "frame_file", "answer"])
+        w.writeheader()
+        w.writerow({"question": "Where is the door?", "source": "llm", "frame_file": "a.jpg",
+                    "answer": "On your right."})
+        w.writerow({"question": "volume up", "source": "command", "frame_file": "", "answer": "Volume 70."})
+        w.writerow({"question": "What's ahead?", "source": "llm", "frame_file": "missing.jpg", "answer": "x"})
+    server = FakeServer(["The door is on your right."], timings={"prompt_ms": 1400, "prompt_n": 575})
+    conf = tmp_path / "c.yaml"
+    conf.write_text(f"llm:\n  base_url: {server.url}\n")
+    old = config_mod.PROJECT_DIR
+    config_mod.PROJECT_DIR = tmp_path
+    try:
+        main(["--config", str(conf), "replay", "--log", str(mac / "latency_log.csv"), "--label", "jetson"])
+    finally:
+        config_mod.PROJECT_DIR = old
+        server.close()
+    out = capsys.readouterr().out
+    assert "1 logged frames missing" in out and "before: On your right." in out
+    rows = list(csv.DictReader((tmp_path / "data/replay.csv").open()))
+    assert len(rows) == 1
+    assert rows[0]["new_answer"] == "The door is on your right." and rows[0]["label"] == "jetson"
+    sent = [r for r in server.requests if r["max_tokens"] != 5]
+    assert sent[0]["cache_prompt"] is False
+    assert "Where is the door?" in json.dumps(sent[0]["messages"])
+
+
+def test_save_frame_order_survives_clock_going_backwards(tmp_path, monkeypatch):
+    import base64
+    from datetime import datetime as real_datetime
+
+    import apa_local.__main__ as m
+    from apa_local.config import Config
+
+    times = iter([real_datetime(2026, 10, 25, 21, 18, 10, 500000),
+                  real_datetime(2026, 10, 25, 21, 18, 10, 264000),   # clock stepped back
+                  real_datetime(2026, 10, 25, 21, 18, 10, 264000),
+                  real_datetime(2026, 10, 25, 21, 18, 11, 0)])
+
+    class FakeDatetime(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return next(times)
+
+    monkeypatch.setattr(m, "datetime", FakeDatetime)
+    cfg = Config()
+    cfg.resolve = lambda p: tmp_path / p
+    cfg.debug.max_saved_frames = 3
+    jpg = base64.b64encode(b"x").decode()
+    names = [m.save_frame(cfg, jpg) for _ in range(4)]
+    assert names == sorted(names)  # save order == sort order, despite the clock
+    files = sorted(p.name for p in (tmp_path / "data/frames").glob("*.jpg"))
+    assert files == names[-3:]  # the oldest was pruned, never the newest
+
+
+def test_save_frame_after_old_style_names(tmp_path):
+    import base64
+
+    from apa_local.__main__ import save_frame
+    from apa_local.config import Config
+
+    cfg = Config()
+    cfg.resolve = lambda p: tmp_path / p
+    (tmp_path / "data/frames").mkdir(parents=True)
+    (tmp_path / "data/frames" / "29991231-235959-999.jpg").write_bytes(b"old")  # older format, "future"
+    name = save_frame(cfg, base64.b64encode(b"x").decode())
+    assert name > "29991231-235959-999.jpg"

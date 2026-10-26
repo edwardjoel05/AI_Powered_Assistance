@@ -43,6 +43,13 @@ python -m apa_local bench --image hall.jpg --runs 5 --width 448                #
 In `data/latency_log.csv`, `release_to_first_word_s` is the wait the user feels: letting go
 of the button until the first word.
 
+To compare machines on identical inputs, copy one machine's `data/` folder to another and
+re-ask every logged question on its saved frame:
+
+```bash
+python -m apa_local replay --log ~/mac_data/latency_log.csv --label jetson-25w   # -> data/replay.csv
+```
+
 ## Quick start on a Mac (about 15 minutes)
 
 ```bash

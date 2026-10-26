@@ -27,7 +27,7 @@ import numpy as np
 
 from .assistant import Assistant
 from .camera import encode_frame, open_camera
-from .config import Config, load_config
+from .config import PROJECT_DIR, Config, load_config
 from .hardware import FakeHardware, SystemHardware
 from .llm import LocalLlm
 from .profile import UserProfile, profile_needs_redo
@@ -109,13 +109,19 @@ def save_frame(cfg: Config, image_b64: str | None) -> str:
     folder = cfg.resolve("data/frames")
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        stem = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
-        name, n = f"{stem}.jpg", 1
-        while (folder / name).exists():  # never overwrite an earlier frame
-            n += 1
-            name = f"{stem}-{n}.jpg"
+        # Names must sort in save order, because pruning deletes the first ones. A timestamp
+        # alone isn't enough: the wall clock can step backwards (time sync), which made the
+        # newest frame sort first and get deleted. So never sort before the newest file.
+        existing = sorted(folder.glob("*.jpg"))
+        name = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3] + "-001.jpg"
+        if existing and name <= existing[-1].name:
+            base, _, num = existing[-1].stem.rpartition("-")
+            if len(num) == 3 and num.isdigit() and int(num) < 999:
+                name = f"{base}-{int(num) + 1:03d}.jpg"
+            else:  # older naming ("...-338.jpg") or counter full; "z" sorts after "."
+                name = existing[-1].stem + "z-001.jpg"
         (folder / name).write_bytes(base64.b64decode(image_b64))
-        old = sorted(folder.glob("*.jpg"))
+        old = sorted(folder.glob("*.jpg"))  # save order, see above
         for f in old[:max(0, len(old) - cfg.debug.max_saved_frames)]:
             f.unlink(missing_ok=True)
         return name
@@ -409,6 +415,51 @@ def _quiet_chat(llm: LocalLlm, messages: list[dict]) -> None:
         log.debug("prewarm failed: %s", e)
 
 
+def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
+    """Ask the same questions about the same saved frames again, e.g. on the Jetson with
+    frames recorded on a Mac, and put the old and new answers side by side."""
+    log_path = Path(args.log).expanduser()
+    frames = Path(args.frames).expanduser() if args.frames else log_path.parent / "frames"
+    if not log_path.is_file():
+        sys.exit(f"No log at {log_path}")
+    llm = make_llm(cfg)
+    if not llm.health():
+        sys.exit(f"LLM server not reachable at {cfg.llm.base_url}. Start llama-server first.")
+    budget = PromptBudget(cfg.llm.context_tokens, cfg.llm.max_tokens, cfg.llm.image_tokens)
+    profile = UserProfile.load(cfg.resolve(cfg.memory.profile_path)) if args.with_profile else None
+    rows = [r for r in csv.DictReader(log_path.open())
+            if r.get("frame_file") and r.get("question") and r.get("source") == "llm"]
+    todo = [r for r in rows if (frames / r["frame_file"]).is_file()]
+    if not todo:
+        sys.exit(f"No logged questions with saved frames found (log {log_path}, frames {frames}).")
+    if len(todo) < len(rows):
+        print(f"({len(rows) - len(todo)} logged frames missing from {frames}, skipped)")
+    llm.chat([{"role": "user", "content": "Reply with OK."}], max_tokens=5)  # warm-up
+    out = cfg.resolve("data/replay.csv")
+    firsts = []
+    for i, r in enumerate(todo, 1):
+        image = base64.b64encode((frames / r["frame_file"]).read_bytes()).decode()
+        # Each question stands alone (no earlier questions), so follow-ups like
+        # "how far is it now?" lose their context; the frame is what's being compared.
+        messages, _ = build_messages(r["question"], image, profile, [], budget)
+        res = llm.chat(messages, cache_prompt=False)
+        firsts.append(res.first_sentence_s or 0)
+        append_csv(out, {
+            "time": datetime.now().isoformat(timespec="seconds"), "host": platform.node(),
+            "label": args.label, "frame_file": r["frame_file"], "question": r["question"],
+            "first_sentence_s": round(res.first_sentence_s or 0, 2), "total_s": round(res.total_s, 2),
+            "prompt_s": round(res.prompt_ms / 1000, 2) if res.prompt_ms is not None else "",
+            "tokens_per_s": round(res.tokens_per_s, 1) if res.tokens_per_s else "",
+            "original_answer": r.get("answer", ""), "new_answer": res.text,
+        })
+        print(f"\n{i}/{len(todo)} {r['frame_file']}  Q: {r['question']}")
+        print(f"  before: {r.get('answer', '')}")
+        print(f"  now:    {res.text}")
+        print(f"  [{timing_line(res)}]")
+    print(f"\nfirst sentence median {statistics.median(firsts):.2f}s, worst {max(firsts):.2f}s "
+          f"(new image each time). Rows appended to {out}")
+
+
 def cmd_check(cfg: Config, args: argparse.Namespace) -> None:
     def line(ok: bool | None, what: str, detail: str = "") -> None:
         mark = {True: "ok ", False: "NO ", None: " - "}[ok]
@@ -479,6 +530,13 @@ def main(argv: list[str] | None = None) -> None:
                    help="with --prewarm: seconds the user spends asking (default 2)")
     p.add_argument("--width", type=int, help="image width in pixels (default camera.max_width)")
 
+    p = sub.add_parser("replay", help="re-ask logged questions on their saved frames")
+    p.add_argument("--log", default=str(PROJECT_DIR / "data" / "latency_log.csv"),
+                   help="latency_log.csv from any machine (default: this one's)")
+    p.add_argument("--frames", help="folder with the saved frames (default: next to the log)")
+    p.add_argument("--label", default="", help="e.g. jetson-25w")
+    p.add_argument("--with-profile", action="store_true", help="include this machine's profile")
+
     sub.add_parser("check", help="check what works on this machine")
 
     args = parser.parse_args(argv)
@@ -486,7 +544,7 @@ def main(argv: list[str] | None = None) -> None:
                         format="%(levelname)s %(name)s: %(message)s")
     cfg = load_config(args.config)
     {"text": cmd_text, "run": cmd_run, "transcribe": cmd_transcribe,
-     "bench": cmd_bench, "check": cmd_check}[args.cmd](cfg, args)
+     "bench": cmd_bench, "replay": cmd_replay, "check": cmd_check}[args.cmd](cfg, args)
 
 
 if __name__ == "__main__":
