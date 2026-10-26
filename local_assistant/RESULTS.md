@@ -238,6 +238,26 @@ Second re-test with the distance prompt (`--label qwen3.5-2b-prompt3`, 15 runs):
 - The new rule made it add "obstacle warnings are on" to most photo answers; that part of the
   prompt was removed.
 
+### Qwen3.5-4B vs Qwen3.5-2B, same Mac, same photo (Oct 26, `--label qwen3.5-4b`)
+
+| | Qwen3.5-2B | Qwen3.5-4B |
+|---|---|---|
+| New photo: first sentence | **1.70 s** | 3.79 s (worst 3.91) |
+| New photo: reading the photo | **~1.25 s** | ~2.9 s |
+| Photo read early: first sentence | **0.78 s** | 0.93 s (worst 1.59) |
+| No photo: first sentence | **0.76 s** | 2.12 s |
+| Writing speed | **~49 tok/s** | ~25 tok/s |
+| Files | ~2.0 GB | ~3.4 GB |
+
+Answers: the 4B was more careful (no "path is clear", noticed the bed, said "I can't see a
+path" when it couldn't) but read less text (bibs "too small" twice; 2B read them) and added
+"please be cautious" filler. No invented doors from either.
+
+**Verdict: stay with Qwen3.5-2B.** The 4B is about 2x slower everywhere and not clearly more
+accurate on this photo. On the Jetson it would leave ~0.1 GB free next to V0.2 (estimate),
+which is not safe. The 2B's two remaining habits ("path is clear", saying the name) are
+handled in code.
+
 ## Known problems
 
 | Problem | Status |
