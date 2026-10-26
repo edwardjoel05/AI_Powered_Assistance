@@ -11,7 +11,7 @@ Ask every question and see each answer next to the correct one:
 
     python -m apa_local replay --log test_photos/questions.csv --frames test_photos --label qwen3.5-2b-web
 
-Text questions ("read the sign", "what's the total") get a sharper photo (up to 1280 px,
+Text questions ("read the sign", "what's the total") get a sharper photo (960 px by default,
 `camera.read_width`); add `--read-width 0` to send every photo at 640 px.
 
 Results go to `data/replay.csv`: `answer_before` holds the correct answer, `answer_now` the

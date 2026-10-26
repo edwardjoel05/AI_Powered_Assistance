@@ -333,6 +333,10 @@ Graded (sharp run): **12 right, 4 partly right, 2 wrong** (baseline 10 / 3 / 5).
 - Cost of the sharp photo: text questions took **4.1-4.6 s** to the first sentence instead of
   1.5-2.7 s (photo reading ~3.8-4.0 s). More than the ~1 s expected. Other questions
   unchanged (typical 1.73-1.76 s).
+- **960 px** (`2b-sharp960`) read exactly as well: "Hop Inn", "no smoking and no eating or
+  drinking", full receipt. Signs/pub 2.5-2.7 s to the first sentence (vs ~4.1 s at 1280,
+  ~1.5 s at 640). The receipt took 4.6 s either way (it's tall; the 1 MP cap sets its size).
+  **960 px is now the default** (`camera.read_width`).
 
 ## Known problems
 
