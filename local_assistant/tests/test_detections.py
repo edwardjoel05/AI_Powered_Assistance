@@ -2,9 +2,18 @@ import json
 import time
 
 from apa_local.assistant import NOT_CLEAR, finish_answer
-from apa_local.detections import (Seen, SharedDetections, closeness, create_detector, in_path,
-                                  path_warning, position, prompt_text, summary)
 from apa_local.detection_share import DetectionSharer
+from apa_local.detections import (
+    Seen,
+    SharedDetections,
+    closeness,
+    create_detector,
+    in_path,
+    path_warning,
+    position,
+    prompt_text,
+    summary,
+)
 
 # Boxes measured by YOLO on the test photos (fractions of the image).
 CONCOURSE_MAN = Seen("person", 0.92, 0.28, 0.41, 0.60, 0.99)      # set1 busy hall, right in front

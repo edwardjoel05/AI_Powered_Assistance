@@ -162,7 +162,9 @@ class YoloDetector:
     chairs, benches, etc. Loaded on first use; ~0.1-0.4 s per photo on a laptop CPU."""
 
     def __init__(self, model: str = "yolo11s.pt", min_confidence: float = 0.25) -> None:
-        from ultralytics import YOLO  # optional dependency; ImportError is handled by create_detector
+        from ultralytics import (
+            YOLO,  # optional dependency; ImportError is handled by create_detector
+        )
 
         self.model = YOLO(model)
         self.min_confidence = min_confidence
