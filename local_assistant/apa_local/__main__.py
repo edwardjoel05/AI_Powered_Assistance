@@ -27,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .assistant import Assistant
+from .assistant import Assistant, strip_leading_name
 from .camera import encode_frame, open_camera
 from .config import PROJECT_DIR, Config, load_config
 from .hardware import FakeHardware, SystemHardware
@@ -383,7 +383,7 @@ def cmd_bench(cfg: Config, args: argparse.Namespace) -> None:
             run_no += 1
             img = fresh_copy(frame, run_no, cfg) if mode != "no image" else None
             now = datetime.now()  # same clock text in both requests so the prefix matches
-            messages, est = build_messages(q, img, profile, [], budget, now)
+            messages, _ = build_messages(q, img, profile, [], budget, now)
             if mode == "image read early":
                 warm_msgs, _ = build_messages("", img, profile, [], budget, now)
                 t = threading.Thread(target=lambda m=warm_msgs: _quiet_chat(llm, m), daemon=True)
@@ -393,6 +393,7 @@ def cmd_bench(cfg: Config, args: argparse.Namespace) -> None:
                 t.join(timeout=30)
             else:
                 r = llm.chat(messages, cache_prompt=False)
+            r.text = strip_leading_name(r.text, profile.name)  # as `run` does
             row = {
                 "time": datetime.now().isoformat(timespec="seconds"),
                 "machine": platform.node(), "label": args.label, "test_type": mode,
@@ -401,7 +402,7 @@ def cmd_bench(cfg: Config, args: argparse.Namespace) -> None:
                 "first_sentence_s": round(r.first_sentence_s or 0, 2),
                 "full_answer_s": round(r.total_s, 2),
                 "image_reading_s": round(r.prompt_ms / 1000, 2) if r.prompt_ms is not None else "",
-                "tokens_read": r.prompt_tokens or est, "tokens_written": r.completion_tokens or "",
+                "tokens_read": r.prompt_tokens or "", "tokens_written": r.completion_tokens or "",
                 "writing_speed_tok_per_s": round(r.tokens_per_s, 1) if r.tokens_per_s else "",
                 **memory_snapshot(),
             }

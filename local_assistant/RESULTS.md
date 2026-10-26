@@ -213,23 +213,30 @@ Answers:
 text much better, and didn't invent the door Qwen2.5 did. Both models made things up without a
 photo, Qwen3.5 once claimed a door was locked, and neither can judge distance.
 
-Fixed after this run (not yet re-tested on the real model):
-- "Ted, …" at the start of answers is removed in code.
-- With no photo, the user's usual location is left out of the prompt and the model is told not
-  to describe the room from memory.
-- The prompt says not to guess things a photo can't show, like whether a door is locked.
-- Logging: when the 2-sentence cap ended a stream early, `tokens_read` showed the whole prompt
-  (~770) instead of the newly read tokens; it's now left blank in that case.
+Fixed after this run, then re-tested the same day (`--label qwen3.5-2b-fixed`, 15 runs):
+- **No photo: fixed.** All 5 answers said the camera isn't available and warnings are on; none
+  described the room. One added "I know you like to keep things simple" (prompt now says not
+  to bring up preferences unprompted).
+- **"Ted, …": fixed in the real assistant.** One bench answer still started with it because
+  `bench` called the model directly and skipped the cleanup; `bench` now does the same cleanup.
+- **Photo read early: still works.** 18-24 tokens read at release, first sentence typical
+  0.62 s (was 0.78 s). Two runs show no token count because the 2-sentence cap closed the
+  stream first; their 0.75 s and 1.02 s times show the photo was already read.
+- New photo: first sentence 1.80 s, photo read in ~1.25 s, ~49 tok/s (same as before).
+- No door invented, no locked-door claim. Text reading slightly worse this time ("DELUREY",
+  "DELOREY", once said the bibs were too small, once read "SHAGAY 1537").
+- Still says "the path ahead looks clear" with only a wall and pillow in view; distance and
+  "clear path" remain the main open problem.
 
 ## Known problems
 
 | Problem | Status |
 |---|---|
-| Guesses distances | Open. Plan: stop numeric distances now; feed V0.2's measured depth later |
+| Guesses distances and calls paths "clear" | Open. Plan: stop numeric distances now; feed V0.2's measured depth later |
 | Sometimes refuses to read text it can see | Watch; may need to loosen the "only clear text" rule |
 | Once suggested "stepping onto the bed" | Open; add "never tell the user to climb on furniture" |
-| Qwen3.5 once said a door was locked with no exits | Prompt now says not to guess what a photo can't show; re-test |
-| Without a photo, both models invent surroundings | Prompt tightened and usual location removed; re-test with `--compare-image` |
+| Qwen3.5 once said a door was locked with no exits | Prompt fixed; not seen in the re-test |
+| Without a photo, both models invent surroundings | Fixed for Qwen3.5-2B (5/5 correct in re-test) |
 | Webcam test photos face the user, not forward | Retest with chest-height, forward-facing photos (hallway, door, stairs) |
 
 ## Still to measure
