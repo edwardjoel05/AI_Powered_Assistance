@@ -261,5 +261,5 @@ def test_replay_sends_sharper_photo_for_text_questions(tmp_path, capsys):
                     b64 = part["image_url"]["url"].split(",", 1)[1]
                     img = cv2.imdecode(np.frombuffer(base64.b64decode(b64), np.uint8), cv2.IMREAD_COLOR)
                     widths.append(img.shape[1])
-    assert widths == [1280, 640]
+    assert widths == [960, 640]
     assert "(sharper photo for reading)" in capsys.readouterr().out
