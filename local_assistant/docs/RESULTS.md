@@ -9,8 +9,8 @@ glossary in [REFERENCE.md](REFERENCE.md). To regenerate numbers from your own lo
 | Question | Answer |
 |---|---|
 | Which AI model? | **Qwen3.5-2B** (Alibaba, Feb 2026, 4-bit). Beat Qwen2.5-VL-3B (2x faster on new photos, reads text much better) and Qwen3.5-4B (2x slower, not more accurate) on the same photos. |
-| How accurate? | Test set 1: **12 of 18 right, 4 partly, 2 wrong** (section 9). Test set 2 (new photos): **11 of 17 right, 3 partly, 3 wrong** (section 10). Main blind spot: a person right in front of you. |
-| Is it safe? | Set 2 found two unsafe answers the cleanup missed (pier, sidewalk); both fixed and safety questions now always end with a fixed warning. Expect more gaps: test every new set. |
+| How accurate? | Test set 1: **13 of 18 right, 4 partly, 1 wrong**. Test set 2 (new photos): **12 of 17 right, 4 partly, 1 wrong** (sections 9-10). Main blind spot: a person right in front of you. |
+| Is it safe? | No unsafe claim reached the user in the latest runs of both sets. Set 2 had found two gaps (pier, sidewalk), now fixed; safety questions always end with a fixed warning. Test every new set for new gaps. |
 | How fast? (Mac M2) | First sentence **~1.75 s** after the question with a new photo; **~0.6-0.8 s** when the photo is read while you talk; ~2.5 s for text questions (sharper photo). |
 | Runs offline on the Jetson? | **Yes** (tested with Qwen2.5-VL-3B on Oct 25: 0.6 s with the early read, ~15 W, ~5 GB). Qwen3.5-2B not yet run there. |
 | Repeatable? | Yes: greedy decoding gives word-for-word identical answers run to run. |
@@ -359,6 +359,17 @@ as a negation, and didn't know the word "sidewalk". Fixed the same day:
 
 Missing the person sitting right in front (sidewalk) is the same blind spot as the busy
 station hall in set 1. Only detection (V0.2) can cover that.
+
+Re-run after the fixes (`set1-v2`, `set2-v2`, same day):
+- **Set 1: 13 right, 4 partly, 1 wrong.** HarbourFront now "on the right" ✓ (sharper photo
+  for "which way"). Everything else identical. Still wrong: the man right in front in the
+  busy hall.
+- **Set 2: 12 right, 4 partly, 1 wrong.** Pier now describes the dock over water and ends
+  with the safety warning; sidewalk answer no longer says "clear" and ends with the warning;
+  bus numbers now 97, 154, 192, 727 (one wrong: 197/198, but no longer invented).
+  Still wrong: "I don't see anything in the way" with a man sitting right in front of you.
+- **No unsafe claim reached the user in either set.** First sentence typical 1.8 s; text and
+  bus questions 2.3-4.0 s with the sharper photo.
 
 ## Known problems
 
