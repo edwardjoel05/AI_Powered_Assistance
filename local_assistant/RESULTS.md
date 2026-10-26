@@ -304,6 +304,20 @@ traffic**". Causes found:
 - Any question about crossing now always ends with a fixed sentence: "I can't judge traffic,
   so listen for cars or use the crossing signal."
 
+**Greedy re-test, run twice (`2b-greedy-a`, `2b-greedy-b`): all 18 answers word-for-word
+identical**, so results are now repeatable. First sentence typical 1.87 s (worst 2.8 s).
+Graded: **10 right, 3 partly right, 5 wrong** (was 8 / 6 / 4 with random sampling).
+- Right: both exits, person ahead in the hallway, people ahead on the platform, empty chairs
+  (classroom and office, correct sides), stairs ahead, plaque, receipt total, and the street
+  crossing (named the bus, the car ahead and the pedestrians, then the fixed crossing note).
+- Partly: train signs ("Reserve" ✓, rest unreadable), "no stairs" said as "I can't tell if there
+  are stairs", road lane (named the taxi and car but didn't say you're in a lane; a cleanup
+  replacement left "in the way of vehicles", now fixed).
+- Wrong: HarbourFront ("on the left", arrow points right), missed the man right in front in
+  the busy hall, glass door "far right" (it's left), "Pep Inn" (Hop Inn), person on the
+  bridge "walking ahead" (coming toward you).
+- No "safe", "clear" or number distances reached the user in either run.
+
 ## Known problems
 
 | Problem | Status |

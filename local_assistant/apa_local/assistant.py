@@ -50,7 +50,7 @@ _CLEAR_CLAIM = re.compile(
     r"\b(?:the |your )?(?:path|way|floor|area|route|hallway|walkway)"
     r"(?: ahead| in front of you| forward| ahead of you)?"
     r" (?:looks|is|seems|appears)(?: to be)?(?: completely| totally| mostly)?"
-    r" (?:clear|safe|free)(?: of (?:any |immediate |visible )?(?:obstacles|hazards))?\b", re.I)
+    r" (?:clear|safe|free)(?: of (?:any |immediate |visible |other )?[a-z]+)?\b", re.I)
 NOT_CLEAR = "I don't see anything in the way"
 
 # "it seems safe to proceed forward" (standing in a road lane) and "safe to cross" are the

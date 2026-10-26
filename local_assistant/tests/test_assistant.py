@@ -343,6 +343,8 @@ def test_clean_answer_safety(said, clean):
     # second web-photo run, Oct 26
     ("The area ahead appears open and safe for movement.",
      "I can't tell if it's safe from a photo, so check with your cane or ask someone."),
+    ("The path ahead looks clear of vehicles, but there is a taxi on your right.",
+     "I don't see anything in the way, but there is a taxi on your right."),
     ("I'm not sure if that path is clear for you to walk down.",
      "I'm not sure if that path is clear for you to walk down."),
 ])
