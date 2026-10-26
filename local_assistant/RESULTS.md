@@ -318,6 +318,22 @@ Graded: **10 right, 3 partly right, 5 wrong** (was 8 / 6 / 4 with random samplin
   bridge "walking ahead" (coming toward you).
 - No "safe", "clear" or number distances reached the user in either run.
 
+**Left/right line + sharper photo for text questions** (`2b-leftright`, `2b-leftright-sharp`,
+greedy). Note: these runs also used the new 1280 px test photos shrunk to 640 px by `replay`
+(JPEG quality 75, like the camera), so not every change below is from the prompt alone.
+
+Graded (sharp run): **12 right, 4 partly right, 2 wrong** (baseline 10 / 3 / 5).
+- Fixed: person on the bridge now "walking toward you"; pub name **"Hop Inn"** with the sharp
+  photo (640 px gave "Pep Inn", then "Bep Inn"); receipt now gives total, cash and change;
+  train signs "no smoking and no eating" (640 px: "too small to read").
+- Still wrong: HarbourFront "on the left" (arrow points right); busy hall still misses the man
+  right in front of you.
+- The glass door is still "far right"; there may be a door edge at the far right of that
+  photo, so this one is debatable.
+- Cost of the sharp photo: text questions took **4.1-4.6 s** to the first sentence instead of
+  1.5-2.7 s (photo reading ~3.8-4.0 s). More than the ~1 s expected. Other questions
+  unchanged (typical 1.73-1.76 s).
+
 ## Known problems
 
 | Problem | Status |
