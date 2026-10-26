@@ -92,13 +92,14 @@ def stream_sentences(deltas: Iterable[str], on_sentence: Callable[[str], None],
 class LocalLlm:
     def __init__(self, base_url: str, model: str = "local", max_tokens: int = 120,
                  temperature: float = 0.3, timeout_s: float = 30.0,
-                 max_sentences: int | None = None) -> None:
+                 max_sentences: int | None = None, presence_penalty: float | None = None) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.max_tokens = max_tokens
         self.temperature = temperature
         self.timeout_s = timeout_s
         self.max_sentences = max_sentences
+        self.presence_penalty = presence_penalty
 
     def health(self, timeout_s: float = 2.0) -> bool:
         """True if llama-server is up and has finished loading the model."""
@@ -114,14 +115,17 @@ class LocalLlm:
         """cache_prompt=False makes llama-server process the whole prompt again instead of
         reusing a matching prefix (including an identical image); bench uses it so every
         run costs what a new camera frame would."""
-        body = json.dumps({
+        request = {
             "model": self.model,
             "messages": messages,
             "max_tokens": max_tokens or self.max_tokens,
             "temperature": self.temperature,
             "stream": True,
             "cache_prompt": cache_prompt,
-        }).encode()
+        }
+        if self.presence_penalty is not None:  # overrides llama-server's --presence-penalty
+            request["presence_penalty"] = self.presence_penalty
+        body = json.dumps(request).encode()
         try:
             req = urllib.request.Request(self.base_url + "/chat/completions", data=body,
                                          headers={"Content-Type": "application/json"})

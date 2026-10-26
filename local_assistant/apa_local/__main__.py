@@ -27,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .assistant import Assistant, clean_answer
+from .assistant import Assistant, clean_answer, safety_note
 from .camera import encode_frame, open_camera
 from .config import PROJECT_DIR, Config, load_config
 from .hardware import FakeHardware, SystemHardware
@@ -45,7 +45,7 @@ log = logging.getLogger("apa_local")
 def make_llm(cfg: Config) -> LocalLlm:
     c = cfg.llm
     return LocalLlm(c.base_url, c.model, c.max_tokens, c.temperature, c.request_timeout_s,
-                    c.max_sentences)
+                    c.max_sentences, c.presence_penalty)
 
 
 def make_assistant(cfg: Config, speaker: Speaker | None, fake_hw: bool) -> Assistant:
@@ -393,7 +393,7 @@ def cmd_bench(cfg: Config, args: argparse.Namespace) -> None:
                 t.join(timeout=30)
             else:
                 r = llm.chat(messages, cache_prompt=False)
-            r.text = clean_answer(r.text, profile.name)  # as `run` does
+            r.text = f"{clean_answer(r.text, profile.name)} {safety_note(q)}".strip()  # as `run` does
             row = {
                 "time": datetime.now().isoformat(timespec="seconds"),
                 "machine": platform.node(), "label": args.label, "test_type": mode,
@@ -465,6 +465,7 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         messages, _ = build_messages(r["question"], image, profile, [], budget)
         res = llm.chat(messages, cache_prompt=False)
         res.text = clean_answer(res.text, profile.name if profile else "")  # as `run` does
+        res.text = f"{res.text} {safety_note(r['question'])}".strip()
         firsts.append(res.first_sentence_s or 0)
         row = {
             "time": datetime.now().isoformat(timespec="seconds"), "machine": platform.node(),

@@ -18,7 +18,11 @@ class LlmConfig:
     model: str = "local"  # llama-server ignores the name; kept for logs
     max_tokens: int = 120  # spoken answers are 1-2 sentences
     max_sentences: int = 2  # speech is cut off after this many; models ignore the prompt
-    temperature: float = 0.3
+    # Greedy (0) and no presence penalty: the same photo and question give the same answer,
+    # and words from the question ("door", "left") aren't penalized. With 0.3 and the
+    # Qwen-suggested presence penalty 1.5, two runs on the same 18 photos disagreed on 10.
+    temperature: float = 0.0
+    presence_penalty: float = 0.0
     context_tokens: int = 4096  # must match llama-server -c
     request_timeout_s: float = 30.0
     send_image: bool = True  # needs a vision model + --mmproj on the server

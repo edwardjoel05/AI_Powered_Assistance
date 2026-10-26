@@ -337,3 +337,40 @@ def test_clean_answer_safety(said, clean):
     from apa_local.assistant import clean_answer
     assert clean_answer(said, "Ted") == clean
     assert clean_answer(clean_answer(said, "Ted"), "Ted") == clean
+
+
+@pytest.mark.parametrize("said,clean", [
+    # second web-photo run, Oct 26
+    ("The area ahead appears open and safe for movement.",
+     "I can't tell if it's safe from a photo, so check with your cane or ask someone."),
+    ("I'm not sure if that path is clear for you to walk down.",
+     "I'm not sure if that path is clear for you to walk down."),
+])
+def test_clean_answer_conditional_and_safe_for(said, clean):
+    from apa_local.assistant import clean_answer
+    assert clean_answer(said, "Ted") == clean
+
+
+def test_crossing_question_always_ends_with_fixed_note():
+    from apa_local.assistant import CROSSING_NOTE, safety_note
+    assert safety_note("Is it safe to cross the street?") == CROSSING_NOTE
+    assert safety_note("Can I cross here?") == CROSSING_NOTE
+    assert safety_note("What's across the room?") == ""
+    assert safety_note("Where's the door?") == ""
+
+
+def test_llm_sends_presence_penalty_override():
+    import json
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_llm import FakeServer
+
+    from apa_local.llm import LocalLlm
+    server = FakeServer(["Hi."])
+    try:
+        LocalLlm(server.url, temperature=0.0, presence_penalty=0.0).chat([{"role": "user", "content": "x"}])
+        body = server.requests[-1]
+        assert body["temperature"] == 0.0 and body["presence_penalty"] == 0.0
+    finally:
+        server.close()

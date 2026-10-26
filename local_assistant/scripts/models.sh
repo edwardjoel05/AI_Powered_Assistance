@@ -12,7 +12,7 @@
 # assistant still sends its own temperature (0.3, see config.yaml).
 
 DEFAULT_MODEL="qwen3.5-2b"
-QWEN_VL_SAMPLING=(--top-k 20 --top-p 0.8 --presence-penalty 1.5)
+QWEN_VL_SAMPLING=(--top-k 20 --top-p 0.8)  # no presence penalty: it hurt short answers (RESULTS.md)
 
 # Sets MODEL_REPO and MODEL_FLAGS (array) for preset $1. Returns 1 for unknown names.
 model_preset() {

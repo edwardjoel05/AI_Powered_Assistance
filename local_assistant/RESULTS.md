@@ -287,6 +287,23 @@ Fixed in code after this run (the photo test now does the same cleanup as the de
 Not fixable in code: left/right mistakes (2 of 18) and missing a person right in front. The
 second is what V0.2's obstacle warnings are for, which is why the two stay separate.
 
+Second run, same photos and questions, after the code cleanup (`qwen3.5-2b-web-fixed`): **10 of
+18 answers changed meaning**, several for the worse. HarbourFront arrow became "straight ahead",
+the person on the bridge became "walking away", "two chairs occupied by students" in an empty
+classroom, and on the street with a bus in view: "**you're on a sidewalk with no visible
+traffic**". Causes found:
+- Random sampling (temperature 0.3) plus the presence penalty 1.5 copied from Qwen's suggested
+  settings. That penalty pushes the model away from words it just saw, including the
+  question's own words ("door", "left", "HarbourFront"). Now temperature 0 and no presence
+  penalty, sent with every request, so the same photo and question always give the same answer.
+- A prompt line asking it to mention obstacle warnings was still there (an earlier edit
+  hadn't applied); it produced "there are no obstacle warnings on". The prompt now says not
+  to mention the warning system.
+- Not caught by the cleanup: "appears open and safe for movement" (now caught), and a
+  garbled replacement inside "I'm not sure if that path is clear" (now left alone).
+- Any question about crossing now always ends with a fixed sentence: "I can't judge traffic,
+  so listen for cars or use the crossing signal."
+
 ## Known problems
 
 | Problem | Status |

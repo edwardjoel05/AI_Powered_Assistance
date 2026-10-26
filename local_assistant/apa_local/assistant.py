@@ -55,8 +55,9 @@ NOT_CLEAR = "I don't see anything in the way"
 
 # "it seems safe to proceed forward" (standing in a road lane) and "safe to cross" are the
 # most dangerous things it can say; the whole sentence is replaced.
-_SAFE_TO = re.compile(r"\bsafe (?:to|for you)\b", re.I)
+_SAFE_TO = re.compile(r"\bsafe (?:to|for)\b|\b(?:looks|appears|seems|is|are)(?: \w+ and)? safe\b", re.I)
 _NEGATED = re.compile(r"\b(?:not|isn't|unsafe|can't tell|cannot tell|don't know|unsure)\b", re.I)
+_CONDITIONAL = re.compile(r"\b(?:if|whether|not sure|can't tell|cannot tell)\b", re.I)
 CANT_TELL_SAFE = "I can't tell if it's safe from a photo, so check with your cane or ask someone."
 
 # Numbers of meters/feet/steps are guesses (it said "about 10 meters" despite the prompt).
@@ -67,6 +68,17 @@ _DISTANCE = re.compile(
     r"(?:meters?|metres?|feet|foot|ft|steps?|yards?|paces?)\b".replace("{_NUMBERS}", _NUMBERS),
     re.I)
 _SENTENCES = re.compile(r"(?<=[.!?])\s+")
+
+# Crossing a street is the one question where a wrong answer can kill. On a photo with a bus
+# and cars in view, Qwen3.5-2B once answered "no visible traffic", so the answer always ends
+# with a fixed reminder that the device can't judge it.
+_CROSSING = re.compile(r"\b(?:cross(?:ing)?|crosswalk)\b", re.I)
+CROSSING_NOTE = "I can't judge traffic, so listen for cars or use the crossing signal."
+
+
+def safety_note(question: str) -> str:
+    """A fixed sentence to say after the model's answer, or "" if none applies."""
+    return CROSSING_NOTE if _CROSSING.search(question or "") else ""
 
 
 def clean_answer(text: str, name: str) -> str:
@@ -83,7 +95,8 @@ def clean_answer(text: str, name: str) -> str:
     for sentence in _SENTENCES.split(text):
         if _SAFE_TO.search(sentence) and not _NEGATED.search(sentence):
             sentence = CANT_TELL_SAFE
-        sentence = _CLEAR_CLAIM.sub(NOT_CLEAR, sentence)
+        if not _CONDITIONAL.search(sentence):  # "I'm not sure if the path is clear" stays
+            sentence = _CLEAR_CLAIM.sub(NOT_CLEAR, sentence)
         sentence = _DISTANCE.sub("some distance", sentence)
         if sentence and sentence not in out:
             out.append(sentence[:1].upper() + sentence[1:])
@@ -314,6 +327,10 @@ class Assistant:
 
             result = self.llm.chat(messages, on_sentence=speak_clean)
             result.text = clean_answer(result.text, self.profile.name)
+            note = safety_note(question)
+            if note:
+                self.speak(note)
+                result.text = f"{result.text} {note}".strip()
         except LlmUnavailable as e:
             log.warning("%s", e)
             return self._say(Reply(LLM_DOWN, "fallback", prompt_tokens_est=est))
