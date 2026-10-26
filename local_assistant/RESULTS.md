@@ -81,13 +81,39 @@ Model files: `Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf` 1.8 GB, `mmproj-Qwen2.5-VL-3B-
 the system and V0.2 is roughly 4.5-5.5 GB, so it should fit; CUDA adds some overhead per
 process. Measure with `tegrastats` on the Jetson.
 
-## LLM on the Jetson Orin Nano Super (8 GB), V0.2 running at the same time
+## Jetson Orin Nano Super (8 GB), Oct 25 2026
 
-| Model (4-bit) | Vision | Context | First sentence (median / worst) | Tokens/s | Free RAM during run | Answer quality (1-5) | Notes |
-|---|---|---|---|---|---|---|---|
-| gemma-3-4b-it | yes | 4096 | | | | | |
-| Qwen2.5-VL-3B | yes | 4096 | | | | | |
-| SmolVLM2-2.2B | yes | 4096 | | | | | |
+Ted's board: JetPack 6.2 (L4T R36.4.3), 25W power mode, llama.cpp built from source with
+CUDA (sm_87), Qwen2.5-VL-3B Q4_K_M + Q8_0 image encoder, 4K context, all layers on the GPU.
+V0.2 was **not** running. `bench --image frame.jpg --runs 5 --compare-image --prewarm`:
+
+| Mode | First sentence (median / worst) | Prompt reading | Writing |
+|---|---|---|---|
+| New image each question | 1.88 s / 3.68 s (first run) | 1.40 s (~575 tokens) | ~21 tok/s |
+| Image read while the user talks (`run` default) | **0.61 s / 0.81 s** | 0.10 s (11-17 tokens) | ~19-21 tok/s |
+| No image | 0.93 s / 1.08 s | 0.22 s | ~21 tok/s |
+
+Compared with the M2 Mac: image reading is faster on the Jetson (1.40 s vs ~2.1-2.5 s;
+the Orin's tensor cores), writing is slower (~21 vs ~38 tok/s; similar memory bandwidth, but
+lower clocks). With the image read during speech, answers start in about 0.6 s on both.
+
+`tegrastats` during the run:
+
+| | |
+|---|---|
+| GPU load while answering | 90-99% (confirms GPU) |
+| Board power (VDD_IN) | ~14-16 W answering, ~3.1 W idle; well under the 25 W mode |
+| Temperatures | 43-49 C |
+| RAM used, whole system with the server loaded | ~5.0-5.1 GB of 7.6 GB (no desktop session), so ~2.5 GB left for V0.2 |
+
+RAM is higher than the Mac estimate (3.3 GB): on CUDA the weights are loaded into memory
+rather than memory-mapped, plus the CUDA runtime. Next: run with V0.2 at the same time.
+
+Answers on the Jetson: read "jersey 23, a sign 1537, a poster 10329" correctly (two race bibs);
+no-camera replies said the camera isn't available, except once: "The path ahead is clear."
+(fixed: the no-camera prompt now forbids calling anything clear or safe). "Can you read any
+signs?" got "No, I can't read signs" despite readable bibs, so the "only read clear text"
+rule may be too strict; watch this.
 
 ## End to end (button release -> first word spoken)
 

@@ -73,3 +73,9 @@ def test_questions_only_history_trimmed_and_in_system_prompt():
 def test_speaks_to_user_as_you():
     msgs, _ = build_messages("hi", "IMG", UserProfile(name="Ted"), [], PromptBudget(), NOW)
     assert 'Speak to the user as "you"' in msgs[0]["content"]
+
+
+def test_no_image_never_claims_safe():
+    # Jetson bench, Oct 25: no camera, "Is the path ahead clear?" -> "The path ahead is clear."
+    msgs, _ = build_messages("Is the path ahead clear?", None, None, [], PromptBudget(), NOW)
+    assert "Never say a path" in msgs[0]["content"] and "clear or safe" in msgs[0]["content"]

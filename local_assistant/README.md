@@ -64,8 +64,8 @@ volume and battery, `--image some.jpg` uses a fixed image, and `--speak` reads r
 ## On the Jetson
 
 1. **llama.cpp with CUDA**: build steps are at the top of `scripts/start_llm_server.sh`
-   (about 20-30 minutes to compile on the Orin Nano). Run the server once while online
-   so it downloads the model; after that it runs offline.
+   (about 45 minutes on the Orin Nano Super). Download the two model files into `~/models`
+   with the `curl` lines there; the script then uses them automatically, fully offline.
 2. **Python deps**: `pip install numpy PyYAML sherpa-onnx sounddevice` and
    `sudo apt install libportaudio2`. Use JetPack's OpenCV (don't pip-install opencv-python,
    it replaces the GStreamer-enabled build). `Jetson.GPIO` ships with JetPack.
@@ -129,9 +129,12 @@ Verified (in a Linux cloud machine, Oct 25 2026):
 - End-to-end `text` mode against a simulated llama-server: onboarding, question, remember,
   "what do you know about me", battery, volume, shutdown confirmation.
 
+- Jetson Orin Nano Super (Ted's board, Oct 25): llama.cpp built with CUDA, all 140 tests
+  pass, Qwen2.5-VL answers start ~0.6 s after release with the image read during speech;
+  ~5 GB RAM used, ~15 W while answering. See RESULTS.md.
+
 Not yet verified:
-- Answer quality (the log saves answers now).
-- On the Jetson: llama.cpp, mic, speaker, GPIO button, `amixer`.
+- On the Jetson: mic, speaker, GPIO button, `amixer`, the CSI camera.
 - Running alongside V0.2 within 8 GB.
 
 ## Next steps

@@ -33,12 +33,14 @@ SYSTEM_PROMPT = (
 )
 
 # Without an image the model must not describe a scene: in testing it invented
-# "a sidewalk ahead and a parked car to your right" when it had no picture.
+# "a sidewalk ahead and a parked car to your right" when it had no picture, and on the
+# Jetson it answered "Is the path ahead clear?" with "The path ahead is clear."
 TEXT_ONLY_PROMPT = (
     "You are the voice of a wearable device for a blind or visually impaired user. "
     "The camera is not available right now, so you cannot see anything. Never describe the "
     "user's surroundings, objects, people, signs or distances. If they ask about what is "
     "around them, say the camera isn't available and that obstacle warnings are still on. "
+    "Never say a path, floor, door, stairs or area is clear or safe: you can't know. "
     "You can still answer general questions and use what you know about the user. "
     "Answer in one or two short spoken sentences. Don't start answers with the user's name. "
     "No lists, no markdown."
