@@ -13,7 +13,7 @@ def test_append_csv_moves_old_format_aside(tmp_path):
     assert list(csv.DictReader(path.open())) == [{"a": "1", "b": "2"}, {"a": "3", "b": "4"}]
     append_csv(path, {"a": 5, "b": 6, "answer": "hi"})  # new column
     assert list(csv.DictReader(path.open())) == [{"a": "5", "b": "6", "answer": "hi"}]
-    old = list(tmp_path.glob("log.old-*.csv"))
+    old = list((tmp_path / "old").glob("log.old-*.csv"))
     assert len(old) == 1 and len(list(csv.DictReader(old[0].open()))) == 2
 
 
@@ -263,3 +263,46 @@ def test_replay_sends_sharper_photo_for_text_questions(tmp_path, capsys):
                     widths.append(img.shape[1])
     assert widths == [960, 640]
     assert "(sharper photo for reading)" in capsys.readouterr().out
+
+
+def test_test_command_runs_a_named_set(tmp_path, capsys, monkeypatch):
+    import sys
+
+    import cv2
+    import numpy as np
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_llm import FakeServer
+
+    import apa_local.__main__ as main_mod
+    import apa_local.config as config_mod
+
+    sets = tmp_path / "test_sets"
+    (sets / "setX").mkdir(parents=True)
+    cv2.imwrite(str(sets / "setX" / "a.jpg"), np.full((360, 640, 3), 80, np.uint8))
+    (sets / "setX" / "questions.csv").write_text("photo_file,question,expected\na.jpg,Where's the door?,Left.\n")
+    monkeypatch.setattr(main_mod, "TEST_SETS", sets)
+    server = FakeServer(["On your left."])
+    conf = tmp_path / "c.yaml"
+    conf.write_text(f"llm:\n  base_url: {server.url}\n")
+    old = config_mod.PROJECT_DIR
+    config_mod.PROJECT_DIR = tmp_path
+    try:
+        main_mod.main(["--config", str(conf), "test", "setX", "--label", "t1"])
+    finally:
+        config_mod.PROJECT_DIR = old
+        server.close()
+    assert "should say: Left." in capsys.readouterr().out
+    rows = list(csv.DictReader((tmp_path / "data/replay.csv").open()))
+    assert rows[0]["label"] == "t1" and rows[0]["answer_now"] == "On your left."
+
+
+def test_every_test_set_is_well_formed():
+    import sys
+    sets = Path(__file__).resolve().parents[1] / "test_sets"
+    sys.path.insert(0, str(sets.parent / "scripts"))
+    from get_test_sets import SETS
+    for name, photos in SETS.items():
+        rows = list(csv.DictReader((sets / name / "questions.csv").open()))
+        assert rows and all(r["question"] and r["expected"] for r in rows), name
+        assert {r["photo_file"] for r in rows} <= set(photos), name

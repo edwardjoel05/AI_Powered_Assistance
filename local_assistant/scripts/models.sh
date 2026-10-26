@@ -5,14 +5,14 @@
 #   qwen3.5-4b      unsloth/Qwen3.5-4B-GGUF                 best benchmarks that fit; tight next to V0.2
 #   qwen3-vl-2b     Qwen/Qwen3-VL-2B-Instruct-GGUF          official Qwen files
 #   qwen3-vl-4b     Qwen/Qwen3-VL-4B-Instruct-GGUF          official Qwen files
-#   qwen2.5-vl-3b   ggml-org/Qwen2.5-VL-3B-Instruct-GGUF    tested Oct 25 (RESULTS.md); fallback
+#   qwen2.5-vl-3b   ggml-org/Qwen2.5-VL-3B-Instruct-GGUF    tested Oct 25 (docs/RESULTS.md); fallback
 #
 # Qwen3.5 thinks before answering by default in some sizes; --reasoning off turns that off
 # (it would add seconds). Sampling flags follow Qwen's model cards for image questions; the
 # assistant still sends its own temperature (0.3, see config.yaml).
 
 DEFAULT_MODEL="qwen3.5-2b"
-QWEN_VL_SAMPLING=(--top-k 20 --top-p 0.8)  # no presence penalty: it hurt short answers (RESULTS.md)
+QWEN_VL_SAMPLING=(--top-k 20 --top-p 0.8)  # no presence penalty: it hurt short answers (docs/RESULTS.md)
 
 # Sets MODEL_REPO and MODEL_FLAGS (array) for preset $1. Returns 1 for unknown names.
 model_preset() {

@@ -45,7 +45,8 @@ def test_every_column_is_documented():
 
 def test_summary_reads_old_and_new_files(tmp_path):
     # Old-style log (as on Ted's Mac before Oct 25 evening) plus a new-style one.
-    _write(tmp_path / "latency_log.old-20261025-195034.csv", [
+    (tmp_path / "old").mkdir()
+    _write(tmp_path / "old" / "latency_log.old-20261025-195034.csv", [
         {"time": "2026-10-25T19:51:15", "question": "How do I get out?", "source": "llm",
          "release_to_first_word_s": "0.51", "stt_s": "0.26", "frame_file": "a.jpg",
          "answer": "Door on the right.", "prompt_tokens": "12", "tokens_per_s": "37.6"}])
@@ -79,5 +80,5 @@ def test_summary_with_no_data(tmp_path):
 def test_readme_column_tables_match_code():
     from pathlib import Path
 
-    readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
-    assert columns_markdown() in readme, "README column tables are stale: regenerate from report.columns_markdown()"
+    readme = (Path(__file__).resolve().parents[1] / "docs" / "REFERENCE.md").read_text(encoding="utf-8")
+    assert columns_markdown() in readme, "docs/REFERENCE.md column tables are stale: regenerate from report.columns_markdown()"

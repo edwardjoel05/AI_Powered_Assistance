@@ -67,7 +67,7 @@ REPLAY_COLUMNS = [
     ("label", "Name given with --label"),
     ("photo_file", "The saved photo used"),
     ("question", "The original question"),
-    ("answer_before", "Answer when the question was first asked (e.g. on the Mac); for test_photos, what is really in the photo"),
+    ("answer_before", "Answer when the question was first asked (e.g. on the Mac); for a test set, what is really in the photo"),
     ("answer_now", "Answer this time (e.g. on the Jetson)"),
     ("first_sentence_s", "Seconds until the first sentence this time"),
     ("full_answer_s", "Seconds until the answer finished"),
@@ -145,9 +145,9 @@ def _cell(text: str, width: int = 90) -> str:
 # ---------------------------------------------------------------------------- summary
 def summarize(data_dir: Path, now: datetime | None = None) -> str:
     now = now or datetime.now()
-    latency = read_rows(sorted(data_dir.glob("latency_log*.csv")))
-    bench = read_rows(sorted(data_dir.glob("bench*.csv")))
-    replay = read_rows(sorted(data_dir.glob("replay*.csv")))
+    latency = read_rows(sorted(data_dir.glob("latency_log*.csv")) + sorted(data_dir.glob("old/latency_log*.csv")))
+    bench = read_rows(sorted(data_dir.glob("bench*.csv")) + sorted(data_dir.glob("old/bench*.csv")))
+    replay = read_rows(sorted(data_dir.glob("replay*.csv")) + sorted(data_dir.glob("old/replay*.csv")))
     lines = ["# Results summary",
              "",
              f"Made {now:%b %d %Y %I:%M %p} on {platform.node()} from the CSV files in `data/`.",
@@ -224,12 +224,12 @@ def summarize(data_dir: Path, now: datetime | None = None) -> str:
         lines.append("")
 
     lines += ["## What the columns mean", "",
-              "See the \"Data files\" section of README.md, or `apa_local/report.py`.", ""]
+              "See \"What each column means\" in docs/REFERENCE.md, or `apa_local/report.py`.", ""]
     return "\n".join(lines)
 
 
 def columns_markdown() -> str:
-    """The column tables for README.md."""
+    """The column tables for docs/REFERENCE.md."""
     out = []
     for title, cols in (("`data/latency_log.csv`: every question asked in `run` or `text`", LATENCY_COLUMNS),
                         ("`data/bench.csv`: speed tests", BENCH_COLUMNS),

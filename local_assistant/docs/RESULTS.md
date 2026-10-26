@@ -1,34 +1,26 @@
 # Results
 
-Measured on Oct 25 2026, on Ted's MacBook (Apple M2) and Ted's Jetson Orin Nano Super (8 GB).
-Terms like *token* and *image reading* are explained in the glossary in [README.md](README.md).
-To regenerate the numbers from your own logs: `python -m apa_local report`.
+What we measured, newest summary first. Terms like *token* and *image reading* are in the
+glossary in [REFERENCE.md](REFERENCE.md). To regenerate numbers from your own logs:
+`python -m apa_local report`.
 
-## The short version
+## Where things stand (Oct 26 2026)
 
 | Question | Answer |
 |---|---|
-| Does it run offline on the Jetson? | **Yes.** Speech-to-text, the AI model and speech output all run on the board. |
-| Is it fast enough? | **Yes.** Answers start **~0.6 s** after letting go of the button (photo read while the user talks). |
-| Which AI model? | **Qwen3.5-2B** (Alibaba, Feb 2026, 4-bit) since Oct 26: in our Mac test on the same photos it was ~2x faster than Qwen2.5-VL-3B on new photos and read text much better (section 8). Not yet run on the Jetson. |
-| Power on the Jetson? | **~15 W** answering, **~3 W** idle. Under the 25 W setting. |
-| Memory on the Jetson? | **~5 GB of 7.6 GB** with the model loaded. ~2.5 GB left for V0.2, not yet tested together. |
-| What's it bad at? | **Distances.** It said "about 3 steps" both across the room and right at a door. |
+| Which AI model? | **Qwen3.5-2B** (Alibaba, Feb 2026, 4-bit). Beat Qwen2.5-VL-3B (2x faster on new photos, reads text much better) and Qwen3.5-4B (2x slower, not more accurate) on the same photos. |
+| How accurate? | Test set 1: **12 of 18 right, 4 partly, 2 wrong** (section 9). Misses: a person right in front of you in a busy hall, and one sign arrow's direction. |
+| Is it safe? | No "safe", "clear" or number distance reached the user in any run since the code cleanup; crossing questions always end with a fixed warning. |
+| How fast? (Mac M2) | First sentence **~1.75 s** after the question with a new photo; **~0.6-0.8 s** when the photo is read while you talk; ~2.5 s for text questions (sharper photo). |
+| Runs offline on the Jetson? | **Yes** (tested with Qwen2.5-VL-3B on Oct 25: 0.6 s with the early read, ~15 W, ~5 GB). Qwen3.5-2B not yet run there. |
+| Repeatable? | Yes: greedy decoding gives word-for-word identical answers run to run. |
 
-Key numbers:
-
-| | Mac (M2) | Jetson (25W) |
-|---|---|---|
-| Wait for first word, photo read while talking | 0.5-0.8 s | 0.6 s (0.59-0.81) |
-| Wait for first word, photo read after release | ~2.4-2.6 s | ~1.9-2.1 s |
-| Time to read a photo | ~2.1-2.5 s | **1.4 s** |
-| Writing speed | ~38-40 tokens/s | ~21 tokens/s (still much faster than speech) |
-| Speech-to-text (base.en) | ~0.2 s | not measured separately yet |
-
-The Jetson reads photos faster than the Mac, probably thanks to its tensor cores (special
-circuits for AI math), but writes slower.
+Next: Qwen3.5-2B on the Jetson, then together with V0.2 (real memory number), then test set 2
+and photos from the vest camera.
 
 ---
+
+Everything below is the history, oldest first.
 
 ## 1. Choosing the model (Mac)
 
@@ -260,7 +252,7 @@ handled in code.
 
 ## 9. Qwen3.5-2B on 15 web test photos (Mac, Oct 26)
 
-`replay --log test_photos/questions.csv` (see `test_photos/README.md`): 18 questions about
+`python -m apa_local test set1` (see `test_sets/README.md`): 18 questions about
 hallways, platforms, stairs, streets, chairs, signs and a receipt, each graded by hand
 against what is really in the photo. First sentence typical **1.68 s** (worst 3.2 s, the
 tall receipt photo).
@@ -348,7 +340,7 @@ Graded (sharp run): **12 right, 4 partly right, 2 wrong** (baseline 10 / 3 / 5).
 | Qwen3.5 once said a door was locked with no exits | Prompt fixed; not seen in the re-test |
 | Without a photo, both models invent surroundings | Fixed for Qwen3.5-2B (5/5 correct in re-test) |
 | Left/right mixed up (door, person) in 2 of 18 web-photo answers | Open; model limit. Watch on the vest camera |
-| Webcam test photos face the user, not forward | Retest with chest-height, forward-facing photos (hallway, door, stairs) |
+| Test photos come from the web, not the vest | Add a set of chest-height photos from the vest camera |
 
 ## Still to measure
 
@@ -356,4 +348,4 @@ Graded (sharp run): **12 right, 4 partly right, 2 wrong** (baseline 10 / 3 / 5).
 - Speech-to-text speed on the Jetson.
 - Full spoken loop on the vest: mic, speaker, button.
 - MAXN SUPER power mode (probably small gains, since it only drew ~15 W at the 25 W setting).
-- Qwen3.5-2B (new default) on our photos with `bench` and `replay`; optionally Qwen3-VL 4B and Qwen3.5-4B.
+- Qwen3.5-2B on the Jetson (speed, memory) and on test set 2.

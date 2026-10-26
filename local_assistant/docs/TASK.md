@@ -48,8 +48,8 @@ Do **not** modify `V0.1/`, `V0.2/`, `shared/` or `push_to_talk/` from this branc
 2. `python -m apa_local text` works on a Mac with llama-server running.
 3. `python -m apa_local run` works on the Jetson with mic + button, measured with
    `python -m apa_local bench` (tokens/s, time to first sentence, memory).
-4. Bench numbers recorded in `local_assistant/RESULTS.md` for the report.
+4. Bench numbers recorded in `local_assistant/docs/RESULTS.md` for the report.
 
 ## Status
 
-See `README.md` -> "Status".
+See `docs/RESULTS.md` -> "Where things stand".

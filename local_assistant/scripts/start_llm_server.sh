@@ -17,7 +17,7 @@
 #           -DCMAKE_CUDA_COMPILER=/usr/local/cuda/bin/nvcc
 #     cmake --build build --config Release -j 4 --target llama-server
 #
-# Models compared so far (see RESULTS.md): qwen2.5-vl-3b beat SmolVLM2 and Gemma 3 4B on the
+# Models compared so far (see docs/RESULTS.md): qwen2.5-vl-3b beat SmolVLM2 and Gemma 3 4B on the
 # Mac; first sentence ~0.6 s on the Jetson with the photo read early. qwen3.5-2b scores
 # higher on Qwen's published benchmarks and is ~0.65 GB smaller; test it with bench/replay.
 set -euo pipefail

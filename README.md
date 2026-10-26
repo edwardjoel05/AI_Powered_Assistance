@@ -30,11 +30,14 @@ Git history and source-file headers record implementation authorship.
 
 | Path | Description |
 |------|-------------|
-| [`local-model-prototype-1/`](local-model-prototype-1/) | Mac webcam prototype (YOLO + depth via browser) |
-| [`V0.1/`](V0.1/) | Jetson capture + detector + overlay + display |
-| [`V0.2/`](V0.2/) | Live nav app: world detect, depth HUD, TTS cues, power UI, autostart |
+| [`V0.2/`](V0.2/) | **Live nav app (current):** world detect, depth HUD, TTS cues, power UI, autostart |
+| [`local_assistant/`](local_assistant/) | **Offline voice assistant (current, branch `local-llm`):** push-to-talk questions answered by a local vision-language model on the Jetson; start with its [README](local_assistant/README.md) |
+| [`shared/`](shared/) | Depth, battery, telemetry, detection types (used by V0.2 and local_assistant) |
 | [`docs/`](docs/) | Roadmap, architecture, **HANDOFF**, plans |
-| [`shared/`](shared/) | Depth, battery, telemetry, detection types |
+| [`V0.1/`](V0.1/) | Earlier version: Jetson capture + detector + overlay + display (V0.2 builds on it) |
+| [`push_to_talk/`](push_to_talk/) | Push-to-talk with a cloud model (Gemini, needs internet); `local_assistant/` is the offline version |
+| [`experiments/`](experiments/) | Side experiments (spatial assistant), not part of the device |
+| [`local-model-prototype-1/`](local-model-prototype-1/) | First Mac webcam prototype (YOLO + depth via browser) |
 
 ## Current status (2026-08-01)
 

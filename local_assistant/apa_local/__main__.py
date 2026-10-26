@@ -84,14 +84,16 @@ def greet(assistant: Assistant) -> None:
 
 
 def append_csv(path: Path, row: dict) -> None:
-    """Append a row; if the file has older columns, move it aside instead of mixing formats."""
+    """Append a row; if the file has older columns, move it to old/ instead of mixing formats."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         with path.open(newline="") as f:
             header = next(csv.reader(f), [])
         if header != list(row):
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-            path.rename(path.with_name(f"{path.stem}.old-{stamp}{path.suffix}"))
+            old = path.parent / "old"  # out of the way, still read by `report`
+            old.mkdir(exist_ok=True)
+            path.rename(old / f"{path.stem}.old-{stamp}{path.suffix}")
     new = not path.exists()
     with path.open("a", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(row))
@@ -466,7 +468,7 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
     budget = PromptBudget(cfg.llm.context_tokens, cfg.llm.max_tokens, cfg.llm.image_tokens)
     profile = UserProfile.load(cfg.resolve(cfg.memory.profile_path)) if args.with_profile else None
     rows = [normalize(r) for r in csv.DictReader(log_path.open())]
-    # A test-photo list (test_photos/questions.csv) has no handled_by column and gives the
+    # A test set (test_sets/<set>/questions.csv) has no handled_by column and gives the
     # right answer in "expected" instead of an earlier answer.
     rows = [r for r in rows if r.get("photo_file") and r.get("question")
             and r.get("handled_by", "llm") == "llm"]
@@ -512,6 +514,24 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         print(f"  [{timing_line(res)}]")
     print(f"\nfirst sentence typical {statistics.median(firsts):.2f}s, worst {max(firsts):.2f}s "
           f"(new image each time). Rows appended to {out}")
+
+
+TEST_SETS = PROJECT_DIR / "test_sets"
+
+
+def cmd_test(cfg: Config, args: argparse.Namespace) -> None:
+    """Ask a test set's questions about its photos; each answer is printed next to what is
+    really in the photo. Shortcut for `replay` on test_sets/<set>/questions.csv."""
+    folder = TEST_SETS / args.set
+    if not (folder / "questions.csv").is_file():
+        sets = sorted(d.name for d in TEST_SETS.iterdir() if (d / "questions.csv").is_file())
+        sys.exit(f"No test set {args.set!r}. Choose from: {', '.join(sets)}")
+    if not any(folder.glob("*.jpg")):
+        sys.exit(f"No photos in {folder}. Get them with: python scripts/get_test_sets.py {args.set}")
+    label = args.label or f"{args.set}-{datetime.now():%m%d-%H%M}"
+    cmd_replay(cfg, argparse.Namespace(log=str(folder / "questions.csv"), frames=str(folder),
+                                       label=label, with_profile=False, read_width=args.read_width))
+    print(f"Label: {label}  (open data/replay.csv and filter the label column)")
 
 
 def cmd_report(cfg: Config, args: argparse.Namespace) -> None:
@@ -605,6 +625,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--read-width", type=int,
                    help="sharper-photo width for text questions (default from config; 0 = off)")
 
+    p = sub.add_parser("test", help="run a test set: questions about photos with known answers")
+    p.add_argument("set", help="test set name, e.g. set1 or set2 (folders in test_sets/)")
+    p.add_argument("--label", default="", help="name for this run (default: set + date)")
+    p.add_argument("--read-width", type=int,
+                   help="sharper-photo width for text questions (default from config; 0 = off)")
+
     p = sub.add_parser("report", help="plain summary of everything in data/")
     p.add_argument("--data", help="data folder (default: this machine's data/)")
 
@@ -615,7 +641,7 @@ def main(argv: list[str] | None = None) -> None:
                         format="%(levelname)s %(name)s: %(message)s")
     cfg = load_config(args.config)
     {"text": cmd_text, "run": cmd_run, "transcribe": cmd_transcribe,
-     "bench": cmd_bench, "replay": cmd_replay, "report": cmd_report,
+     "bench": cmd_bench, "replay": cmd_replay, "test": cmd_test, "report": cmd_report,
      "check": cmd_check}[args.cmd](cfg, args)
 
 

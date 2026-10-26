@@ -3,4 +3,5 @@ data/
 *.gguf
 
 # test photos are downloaded, not committed
-test_photos/*.jpg
+test_sets/*/*.jpg
+.ruff_cache/
