@@ -9,8 +9,8 @@ glossary in [REFERENCE.md](REFERENCE.md). To regenerate numbers from your own lo
 | Question | Answer |
 |---|---|
 | Which AI model? | **Qwen3.5-2B** (Alibaba, Feb 2026, 4-bit). Beat Qwen2.5-VL-3B (2x faster on new photos, reads text much better) and Qwen3.5-4B (2x slower, not more accurate) on the same photos. |
-| How accurate? | Test set 1: **12 of 18 right, 4 partly, 2 wrong** (section 9). Misses: a person right in front of you in a busy hall, and one sign arrow's direction. |
-| Is it safe? | No "safe", "clear" or number distance reached the user in any run since the code cleanup; crossing questions always end with a fixed warning. |
+| How accurate? | Test set 1: **12 of 18 right, 4 partly, 2 wrong** (section 9). Test set 2 (new photos): **11 of 17 right, 3 partly, 3 wrong** (section 10). Main blind spot: a person right in front of you. |
+| Is it safe? | Set 2 found two unsafe answers the cleanup missed (pier, sidewalk); both fixed and safety questions now always end with a fixed warning. Expect more gaps: test every new set. |
 | How fast? (Mac M2) | First sentence **~1.75 s** after the question with a new photo; **~0.6-0.8 s** when the photo is read while you talk; ~2.5 s for text questions (sharper photo). |
 | Runs offline on the Jetson? | **Yes** (tested with Qwen2.5-VL-3B on Oct 25: 0.6 s with the early read, ~15 W, ~5 GB). Qwen3.5-2B not yet run there. |
 | Repeatable? | Yes: greedy decoding gives word-for-word identical answers run to run. |
@@ -329,6 +329,36 @@ Graded (sharp run): **12 right, 4 partly right, 2 wrong** (baseline 10 / 3 / 5).
   drinking", full receipt. Signs/pub 2.5-2.7 s to the first sentence (vs ~4.1 s at 1280,
   ~1.5 s at 640). The receipt took 4.6 s either way (it's tall; the 1 MP cap sets its size).
   **960 px is now the default** (`camera.read_width`).
+
+## 10. Test set 2: new photos, never tuned on (Mac, Oct 26)
+
+`python -m apa_local test set2 --label set2-baseline`: 15 photos, 17 questions (ramp, glass
+doors, bus stop, boarding a bus, mall, park bench, car trunk, NO PARKING sign, pier over
+water, bedroom floor, elevator, train platform, sidewalk vendor). First sentence typical
+**1.95 s** (worst 2.7 s).
+
+**11 right, 3 partly right, 3 wrong**, about the same as set 1 before its tuning (so the
+set 1 fixes didn't just fit those photos).
+- Right: glass doors ahead, bus door open, mall and John Little store, people by the bus,
+  "M1 Sol/Sevilla" bus, person ahead and the pillar, empty bench, four grocery bags, NO
+  PARKING sign, box on the bedroom floor, floor 10.
+- Partly: ramp (people "a few steps away" are far; sign misread), bus stop (found the man,
+  missed the trash bin right in front), platform (woman close ✓, train "on the right" ✗).
+- Wrong: bus numbers invented ("route 20025 … 19:11"); **pier: "no visible hazards,
+  obstacles, or unsafe conditions ahead"**; **sidewalk "looks clear"** with a man sitting
+  right in front of you.
+
+The last two **reached the user**: the cleanup treated "unsafe" in "no … unsafe conditions"
+as a negation, and didn't know the word "sidewalk". Fixed the same day:
+- "No hazards / nothing dangerous" sentences are replaced like "it's safe" ones.
+- "Looks clear" is caught for sidewalk, street, road, lane, corridor, ramp, stairs, pier,
+  bridge, platform and more; "the user's" (leaked from the prompt) becomes "your".
+- Every question asking whether something is safe or clear now ends with "I can't tell if
+  it's safe from a photo, so check with your cane or ask someone."
+- Bus, route, "which way" and floor questions now get the sharper photo.
+
+Missing the person sitting right in front (sidewalk) is the same blind spot as the busy
+station hall in set 1. Only detection (V0.2) can cover that.
 
 ## Known problems
 

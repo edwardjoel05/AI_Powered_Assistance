@@ -47,7 +47,9 @@ def strip_leading_name(text: str, name: str) -> str:
 # "The path ahead looks clear" from one photo is a safety claim the model can't back up, and
 # Qwen3.5-2B kept making it even when the prompt forbade it (2 of 5 runs, Oct 26).
 _CLEAR_CLAIM = re.compile(
-    r"\b(?:the |your )?(?:path|way|floor|area|route|hallway|walkway)"
+    r"\b(?:the |your )?(?:path|way|floor|area|route|hallway|walkway|sidewalk|pavement|street|"
+    r"road|lane|corridor|aisle|ramp|stairs|steps|crosswalk|pier|dock|bridge|platform|ground|"
+    r"space|coast)"
     r"(?: ahead| in front of you| forward| ahead of you)?"
     r" (?:looks|is|seems|appears)(?: to be)?(?: completely| totally| mostly)?"
     r" (?:clear|safe|free)(?: of (?:any |immediate |visible |other )?[a-z]+)?\b", re.I)
@@ -57,6 +59,13 @@ NOT_CLEAR = "I don't see anything in the way"
 # most dangerous things it can say; the whole sentence is replaced.
 _SAFE_TO = re.compile(r"\bsafe (?:to|for)\b|\b(?:looks|appears|seems|is|are)(?: \w+ and)? safe\b", re.I)
 _NEGATED = re.compile(r"\b(?:not|isn't|unsafe|can't tell|cannot tell|don't know|unsure)\b", re.I)
+# "There are no visible hazards, obstacles, or unsafe conditions ahead" (pier over water,
+# set 2) slipped past the check above because "unsafe" looked like a negation. Claiming
+# there's nothing dangerous is the same claim as "it's safe", so it's replaced too.
+_NO_HAZARD = re.compile(
+    r"\b(?:no|without any|free of)\s+(?:visible\s+|obvious\s+|apparent\s+|immediate\s+|other\s+)?"
+    r"(?:hazards?|dangers?|unsafe conditions|safety (?:issues|concerns|risks)|risks?)\b"
+    r"|\bnothing (?:dangerous|unsafe|hazardous)\b", re.I)
 _CONDITIONAL = re.compile(r"\b(?:if|whether|not sure|can't tell|cannot tell)\b", re.I)
 CANT_TELL_SAFE = "I can't tell if it's safe from a photo, so check with your cane or ask someone."
 
@@ -76,9 +85,28 @@ _CROSSING = re.compile(r"\b(?:cross(?:ing)?|crosswalk)\b", re.I)
 CROSSING_NOTE = "I can't judge traffic, so listen for cars or use the crossing signal."
 
 
-def safety_note(question: str) -> str:
-    """A fixed sentence to say after the model's answer, or "" if none applies."""
-    return CROSSING_NOTE if _CROSSING.search(question or "") else ""
+# Same idea for "Is it safe…?", "Is the path/sidewalk clear?": on the pier and with a man
+# sitting on the sidewalk the model said all clear, so these always end with the reminder.
+_SAFETY_QUESTION = re.compile(
+    r"\b(?:safe|clear|ok(?:ay)? to (?:walk|go|move)|can i (?:walk|go|move)|anything in (?:my|the) way)\b",
+    re.I)
+
+
+def safety_note(question: str, answer: str = "") -> str:
+    """A fixed sentence to say after the model's answer, or "" if none applies (or the answer
+    already ends with the same warning)."""
+    q, answer = question or "", answer or ""
+    if _CROSSING.search(q):
+        return "" if CROSSING_NOTE in answer else CROSSING_NOTE
+    if _SAFETY_QUESTION.search(q) and CANT_TELL_SAFE not in answer:
+        return CANT_TELL_SAFE
+    return ""
+
+
+def finish_answer(text: str, name: str, question: str) -> str:
+    """clean_answer plus the fixed safety note: exactly what the device would say."""
+    text = clean_answer(text, name)
+    return f"{text} {safety_note(question, text)}".strip()
 
 
 def clean_answer(text: str, name: str) -> str:
@@ -93,11 +121,14 @@ def clean_answer(text: str, name: str) -> str:
         return text
     out: list[str] = []
     for sentence in _SENTENCES.split(text):
-        if _SAFE_TO.search(sentence) and not _NEGATED.search(sentence):
+        if _NO_HAZARD.search(sentence) or (_SAFE_TO.search(sentence) and not _NEGATED.search(sentence)):
             sentence = CANT_TELL_SAFE
         if not _CONDITIONAL.search(sentence):  # "I'm not sure if the path is clear" stays
             sentence = _CLEAR_CLAIM.sub(NOT_CLEAR, sentence)
         sentence = _DISTANCE.sub("some distance", sentence)
+        # The prompt's word for the listener leaked out once ("close to the user's left side").
+        sentence = re.sub(r"\bthe user's\b", "your", sentence, flags=re.I)
+        sentence = re.sub(r"\bthe user\b", "you", sentence, flags=re.I)
         if sentence and sentence not in out:
             out.append(sentence[:1].upper() + sentence[1:])
     return " ".join(out)
@@ -327,7 +358,7 @@ class Assistant:
 
             result = self.llm.chat(messages, on_sentence=speak_clean)
             result.text = clean_answer(result.text, self.profile.name)
-            note = safety_note(question)
+            note = safety_note(question, result.text)
             if note:
                 self.speak(note)
                 result.text = f"{result.text} {note}".strip()

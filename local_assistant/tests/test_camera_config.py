@@ -105,7 +105,8 @@ def test_scaled_size_with_pixel_cap_keeps_shape():
 def test_reading_questions_detected():
     from apa_local.prompt import is_reading_question
     for q in ["Can you read the sign?", "What's the total on this receipt?",
-              "What does it say?", "What's the name of this place?"]:
+              "What does it say?", "What's the name of this place?", "Which buses stop here?",
+              "Which way is the train to HarbourFront?"]:
         assert is_reading_question(q), q
     for q in ["Where's the door?", "Is anyone in my way?", "Is the path ahead clear?"]:
         assert not is_reading_question(q), q

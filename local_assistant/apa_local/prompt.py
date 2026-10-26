@@ -61,7 +61,8 @@ TEXT_ONLY_PROMPT = (
 _READING = re.compile(
     r"\b(?:read|reads|say|says|said|written|writing|text|sign|signs|label|menu|receipt|price|"
     r"prices|total|cost|name of|what's it called|what is it called|number|letters?|words?|"
-    r"poster|plaque|screen|display)\b", re.I)
+    r"poster|plaque|screen|display|which bus|what bus|buses|bus number|route|which train|"
+    r"which line|which way|what floor|which floor)\b", re.I)
 
 
 def is_reading_question(question: str) -> bool:

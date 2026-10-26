@@ -376,3 +376,33 @@ def test_llm_sends_presence_penalty_override():
         assert body["temperature"] == 0.0 and body["presence_penalty"] == 0.0
     finally:
         server.close()
+
+
+@pytest.mark.parametrize("said,clean", [
+    # set 2, Oct 26: both reached the user before this fix
+    ("You're walking toward a wooden dock. There are no visible hazards, obstacles, or unsafe "
+     "conditions ahead.",
+     "You're walking toward a wooden dock. "
+     "I can't tell if it's safe from a photo, so check with your cane or ask someone."),
+    ("The sidewalk ahead looks clear, but there's a red tricycle parked close to the user's left side.",
+     "I don't see anything in the way, but there's a red tricycle parked close to your left side."),
+    ("Nothing dangerous is in front of you.",
+     "I can't tell if it's safe from a photo, so check with your cane or ask someone."),
+    ("The text is clear enough to read.", "The text is clear enough to read."),
+])
+def test_clean_answer_set2_misses(said, clean):
+    from apa_local.assistant import clean_answer
+    assert clean_answer(said, "Ted") == clean
+
+
+def test_safety_questions_always_get_the_note_once():
+    from apa_local.assistant import CANT_TELL_SAFE, CROSSING_NOTE, finish_answer
+    out = finish_answer("A wooden pier goes ahead over water.", "", "Is it safe to walk forward?")
+    assert out.endswith(CANT_TELL_SAFE)
+    out = finish_answer("The sidewalk looks clear.", "", "Is the sidewalk clear?")
+    assert out.count(CANT_TELL_SAFE) == 1 and "looks clear" not in out
+    out = finish_answer("No hazards here.", "", "Is it safe?")
+    assert out == CANT_TELL_SAFE
+    once = finish_answer("A bus.", "", "Can I cross?")
+    assert once.endswith(CROSSING_NOTE) and finish_answer(once, "", "Can I cross?") == once
+    assert finish_answer("A door on your left.", "", "Where's the door?") == "A door on your left."

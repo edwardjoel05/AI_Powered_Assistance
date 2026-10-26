@@ -27,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .assistant import Assistant, clean_answer, safety_note
+from .assistant import Assistant, finish_answer
 from .camera import READ_MAX_PIXELS, encode_frame, open_camera
 from .config import PROJECT_DIR, Config, load_config
 from .hardware import FakeHardware, SystemHardware
@@ -416,7 +416,7 @@ def cmd_bench(cfg: Config, args: argparse.Namespace) -> None:
                 t.join(timeout=30)
             else:
                 r = llm.chat(messages, cache_prompt=False)
-            r.text = f"{clean_answer(r.text, profile.name)} {safety_note(q)}".strip()  # as `run` does
+            r.text = finish_answer(r.text, profile.name, q)  # as `run` does
             row = {
                 "time": datetime.now().isoformat(timespec="seconds"),
                 "machine": platform.node(), "label": args.label, "test_type": mode,
@@ -493,8 +493,7 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         # "how far is it now?" lose their context; the frame is what's being compared.
         messages, _ = build_messages(r["question"], image, profile, [], budget)
         res = llm.chat(messages, cache_prompt=False)
-        res.text = clean_answer(res.text, profile.name if profile else "")  # as `run` does
-        res.text = f"{res.text} {safety_note(r['question'])}".strip()
+        res.text = finish_answer(res.text, profile.name if profile else "", r["question"])  # as `run` does
         firsts.append(res.first_sentence_s or 0)
         row = {
             "time": datetime.now().isoformat(timespec="seconds"), "machine": platform.node(),
