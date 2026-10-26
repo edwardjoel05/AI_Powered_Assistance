@@ -167,7 +167,7 @@ def test_onboarding_through_assistant(setup, tmp_path):
     saved = UserProfile.load(tmp_path / "p.json")
     assert (saved.name, saved.occupation, saved.preferences) == ("Ted", "student", "keep it short")
     assert "Ted" in a.handle("what do you know about me").text
-    a.handle("Is the hallway clear?")
+    a.handle("Is the hallway clear?", "IMG")  # usual location is only given with a photo
     assert "academic buildings" in llm.calls[-1][0]["content"]
 
 
@@ -276,3 +276,26 @@ def test_prewarm_skipped_or_harmless(state):
     assert a.prewarm(image) is False  # never raises
     if state in ("no_image", "onboarding", "pending"):
         assert llm.calls == []
+
+
+# ---- fixes from the Qwen3.5-2B Mac run, Oct 26 ----------------------------------------
+
+@pytest.mark.parametrize("said,clean", [
+    ("Ted, straight ahead is a wall with a white jersey.", "Straight ahead is a wall with a white jersey."),
+    ("ted: the door is on your right.", "The door is on your right."),
+    ("Ted Joel, there's a chair.", "There's a chair."),
+    ("Teddy bears are on the shelf.", "Teddy bears are on the shelf."),  # not an address
+    ("There's a sign that says Ted's Root Beer.", "There's a sign that says Ted's Root Beer."),
+])
+def test_strip_leading_name(said, clean):
+    from apa_local.assistant import strip_leading_name
+    assert strip_leading_name(said, "Ted Joel" if "Joel" in said else "Ted") == clean
+
+
+def test_spoken_answer_doesnt_start_with_name():
+    spoken = []
+    llm = FakeLlm(answer="Ted, straight ahead is a wall with posters.")
+    a = Assistant(llm=llm, hardware=FakeHardware(), profile=UserProfile(name="Ted"), speak=spoken.append)
+    r = a.handle("What's in front of me?", "IMG")
+    assert spoken == ["Straight ahead is a wall with posters."]
+    assert r.text == "Straight ahead is a wall with posters."

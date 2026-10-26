@@ -94,3 +94,13 @@ def test_no_image_never_claims_safe():
     # Jetson bench, Oct 25: no camera, "Is the path ahead clear?" -> "The path ahead is clear."
     msgs, _ = build_messages("Is the path ahead clear?", None, None, [], PromptBudget(), NOW)
     assert "Never say a path" in msgs[0]["content"] and "clear or safe" in msgs[0]["content"]
+
+
+def test_no_camera_leaves_out_usual_location():
+    # Qwen3.5-2B with no photo and "Usually in: their room": "I know Ted's room has one on his left."
+    p = UserProfile(name="Ted", environment="their room")
+    text_only, _ = build_messages("Where's the door?", None, p, [], PromptBudget(), NOW)
+    assert "their room" not in text_only[0]["content"]
+    assert "from memory or from what you know about them" in text_only[0]["content"]
+    with_photo, _ = build_messages("Where's the door?", "IMG", p, [], PromptBudget(), NOW)
+    assert "their room" in with_photo[0]["content"]

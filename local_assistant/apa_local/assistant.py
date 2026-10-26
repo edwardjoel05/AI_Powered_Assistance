@@ -29,6 +29,21 @@ DIDNT_CATCH = "Sorry, I didn't catch that."
 _YES = re.compile(r"^\W*(yes|yeah|yep|yup|sure|confirm|do it|correct|affirmative)\b", re.I)
 
 
+def strip_leading_name(text: str, name: str) -> str:
+    """ "Ted, there's a door on your right." -> "There's a door on your right."
+
+    Qwen3.5 started most answers with the user's name despite being told not to; hearing
+    your own name every time is grating, so it's removed in code rather than by prompt."""
+    if not name or not text:
+        return text
+    first = re.escape(name.split()[0])
+    m = re.match(rf"^\s*(?:{first}|{re.escape(name)})\s*[,:\-\u2014]\s*", text, re.I)
+    if not m:
+        return text
+    rest = text[m.end():]
+    return rest[:1].upper() + rest[1:]
+
+
 @dataclass
 class Reply:
     text: str
@@ -246,7 +261,17 @@ class Assistant:
         messages, est = build_messages(question, image_b64, self.profile, self._recent_history(),
                                        self.budget, now, self.history_answers)
         try:
-            result = self.llm.chat(messages, on_sentence=self.speak)
+            first = [True]
+
+            def speak_clean(sentence: str) -> None:
+                if first[0]:
+                    first[0] = False
+                    sentence = strip_leading_name(sentence, self.profile.name)
+                if sentence:
+                    self.speak(sentence)
+
+            result = self.llm.chat(messages, on_sentence=speak_clean)
+            result.text = strip_leading_name(result.text, self.profile.name)
         except LlmUnavailable as e:
             log.warning("%s", e)
             return self._say(Reply(LLM_DOWN, "fallback", prompt_tokens_est=est))

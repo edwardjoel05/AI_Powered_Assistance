@@ -28,7 +28,8 @@ SYSTEM_PROMPT = (
     "Each question comes with a new camera frame and the user may have moved, so answer "
     "from the current image, not from your earlier answers. If the user asks whether you're "
     "sure, look at the image again and correct yourself or say you're not sure; never just "
-    "repeat an earlier claim. Speak to the user as \"you\", never by name in the third "
+    "repeat an earlier claim. Don't guess things a photo can't show, like whether a door is "
+    "locked. Speak to the user as \"you\", never by name in the third "
     "person. Don't start answers with the user's name. No lists, no markdown."
 )
 
@@ -41,6 +42,8 @@ TEXT_ONLY_PROMPT = (
     "user's surroundings, objects, people, signs or distances. If they ask about what is "
     "around them, say the camera isn't available and that obstacle warnings are still on. "
     "Never say a path, floor, door, stairs or area is clear or safe: you can't know. "
+    "Don't describe the user's room or building from memory or from what you know about them; "
+    "you don't know what's around them right now. "
     "You can still answer general questions and use what you know about the user. "
     "Answer in one or two short spoken sentences. Don't start answers with the user's name. "
     "No lists, no markdown."
@@ -80,7 +83,7 @@ def system_text(profile: UserProfile | None, now: datetime | None = None,
     now = now or datetime.now()
     lines.append(f"Current time: {now.strftime('%A %I:%M %p').replace(' 0', ' ')}.")
     if profile is not None:
-        plines = profile.prompt_lines()
+        plines = profile.prompt_lines(include_environment=has_image)
         if plines:
             lines.append("About the user (use when relevant, don't repeat it back unprompted):")
             lines.extend(plines)

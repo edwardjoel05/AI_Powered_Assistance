@@ -159,7 +159,10 @@ class LocalLlm:
             text=text,
             first_sentence_s=first[0] if first else None,
             total_s=time.perf_counter() - t0,
-            prompt_tokens=timings.get("prompt_n") or usage.get("prompt_tokens"),
+            # Only llama-server's own count of newly read tokens. `usage` counts the whole prompt,
+            # cached part included, which made early-read photos look re-read (~770 tokens) on
+            # runs where the sentence cap closed the stream before the timings arrived.
+            prompt_tokens=timings.get("prompt_n"),
             completion_tokens=timings.get("predicted_n") or usage.get("completion_tokens"),
             tokens_per_s=timings.get("predicted_per_second"),
             prompt_ms=timings.get("prompt_ms"),

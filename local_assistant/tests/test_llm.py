@@ -146,3 +146,16 @@ def test_cap_counts_sentences_ending_in_quotes():
     got = []
     stream_sentences(["It says (exit only.) Go right."], got.append)
     assert got == ["It says (exit only.)", "Go right."]
+
+
+def test_token_count_blank_when_timings_missing():
+    # The sentence cap closes the stream before llama-server's final timings; the total in
+    # `usage` (cached photo included) must not be reported as newly read tokens.
+    s = FakeServer(["One. ", "Two. ", "Three."], timings={"prompt_n": 19})
+    try:
+        r = LocalLlm(s.url, max_sentences=2).chat([{"role": "user", "content": "x"}])
+        assert r.prompt_tokens is None
+        r = LocalLlm(s.url).chat([{"role": "user", "content": "x"}])
+        assert r.prompt_tokens == 19
+    finally:
+        s.close()

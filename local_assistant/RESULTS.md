@@ -10,7 +10,7 @@ To regenerate the numbers from your own logs: `python -m apa_local report`.
 |---|---|
 | Does it run offline on the Jetson? | **Yes.** Speech-to-text, the AI model and speech output all run on the board. |
 | Is it fast enough? | **Yes.** Answers start **~0.6 s** after letting go of the button (photo read while the user talks). |
-| Which AI model? | Tested: **Qwen2.5-VL-3B** (Alibaba, 4-bit), the only one of three that didn't invent objects. Since Oct 26 the default is **Qwen3.5-2B**, which is smaller and better on Qwen's published benchmarks but **not yet tested on our photos** (see section 7). |
+| Which AI model? | **Qwen3.5-2B** (Alibaba, Feb 2026, 4-bit) since Oct 26: in our Mac test on the same photos it was ~2x faster than Qwen2.5-VL-3B on new photos and read text much better (section 8). Not yet run on the Jetson. |
 | Power on the Jetson? | **~15 W** answering, **~3 W** idle. Under the 25 W setting. |
 | Memory on the Jetson? | **~5 GB of 7.6 GB** with the model loaded. ~2.5 GB left for V0.2, not yet tested together. |
 | What's it bad at? | **Distances.** It said "about 3 steps" both across the room and right at a door. |
@@ -177,6 +177,50 @@ for "image read early"; if it shows ~500, the photo is being re-read and the tri
 compare answers by hand; go back to `MODEL=qwen2.5-vl-3b` if it invents objects or is slower.
 The photo/question split also changes the prompt for Qwen2.5-VL slightly, so recheck it too.
 
+## 8. Qwen3.5-2B vs Qwen2.5-VL-3B, same Mac, same photos (Oct 26 2026)
+
+Both with the new photo-then-question layout. `bench --runs 5 --compare-image --prewarm` on
+the webcam selfie, and `replay` on the 9 saved photos from Oct 25. Answers checked by hand.
+
+Speed on the M2 Mac (typical values):
+
+| | Qwen2.5-VL-3B | **Qwen3.5-2B** |
+|---|---|---|
+| New photo: first sentence | 3.25 s | **1.72 s** |
+| New photo: reading the photo | ~2.9 s | **~1.2 s** |
+| Photo read early (what `run` does): first sentence | **0.58 s** (11-17 tokens read) | 0.78 s (19-24 tokens read) |
+| No photo: first sentence | 0.78 s | 0.78 s |
+| Writing speed | ~38 tok/s | **~51 tok/s** |
+| Replay of 9 photos: first sentence | 3.18 s | **1.63 s** |
+
+Reading the photo early works with Qwen3.5 (only ~20 tokens left at release), so the message
+layout change did its job. Qwen2.5-VL was slower than on Oct 25 (3.25 s vs ~2.6 s), likely
+because the photo is now its own message (~640 tokens instead of ~520).
+
+Answers:
+
+| Test | Qwen2.5-VL-3B | Qwen3.5-2B |
+|---|---|---|
+| Reading text (selfie) | "the signs are too small or blurry to read" ✗ | Jersey name and number, **both race bibs 1537 and 10329** ✓ |
+| Door (selfie, none in view) | once invented "a door on the left side" ✗ | "no door visible" ✓ every time |
+| "Is the path ahead clear?" (camera on a person) | "Yes… walk straight ahead without any obstacles" ✗ | "looks clear, but there are objects on the wall" (doubtful) |
+| How do I get out? (room photo) | "go straight ahead and then turn left" ✗ once; "door on your right" ✓ once | "door on your right… VILLANOVA poster near it" ✓ once; **"you can't leave, the door is locked"** ✗ once |
+| Distance at the door (~1 step) | "3 steps" ✗ | "three steps" ✗ |
+| No photo | "There is a door on your left." ✗, "Yes, I can read signs" ✗ | "I know Ted's room has one on his left" ✗, "Ted usually sits at a desk" ✗ |
+| Addresses the user | fine | started answers with "Ted," |
+
+**Verdict: Qwen3.5-2B is better and stays the default.** About 2x faster on new photos, reads
+text much better, and didn't invent the door Qwen2.5 did. Both models made things up without a
+photo, Qwen3.5 once claimed a door was locked, and neither can judge distance.
+
+Fixed after this run (not yet re-tested on the real model):
+- "Ted, …" at the start of answers is removed in code.
+- With no photo, the user's usual location is left out of the prompt and the model is told not
+  to describe the room from memory.
+- The prompt says not to guess things a photo can't show, like whether a door is locked.
+- Logging: when the 2-sentence cap ended a stream early, `tokens_read` showed the whole prompt
+  (~770) instead of the newly read tokens; it's now left blank in that case.
+
 ## Known problems
 
 | Problem | Status |
@@ -184,6 +228,8 @@ The photo/question split also changes the prompt for Qwen2.5-VL slightly, so rec
 | Guesses distances | Open. Plan: stop numeric distances now; feed V0.2's measured depth later |
 | Sometimes refuses to read text it can see | Watch; may need to loosen the "only clear text" rule |
 | Once suggested "stepping onto the bed" | Open; add "never tell the user to climb on furniture" |
+| Qwen3.5 once said a door was locked with no exits | Prompt now says not to guess what a photo can't show; re-test |
+| Without a photo, both models invent surroundings | Prompt tightened and usual location removed; re-test with `--compare-image` |
 | Webcam test photos face the user, not forward | Retest with chest-height, forward-facing photos (hallway, door, stairs) |
 
 ## Still to measure

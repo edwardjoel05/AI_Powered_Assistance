@@ -80,14 +80,17 @@ class UserProfile:
         self.onboarded = False
 
     # ---- prompt text ----
-    def prompt_lines(self, max_chars: int = 900) -> list[str]:
-        """Profile as short lines for the system prompt, newest notes first, capped."""
+    def prompt_lines(self, max_chars: int = 900, include_environment: bool = True) -> list[str]:
+        """Profile as short lines for the system prompt, newest notes first, capped.
+
+        include_environment=False is used when there's no camera: given "usually in: their
+        room", Qwen3.5 made up "I know Ted's room has [a door] on his left"."""
         lines = []
         if self.name:
             lines.append(f"The user's name is {self.name}.")
         if self.occupation:
             lines.append(f"Occupation: {self.occupation}.")
-        if self.environment:
+        if self.environment and include_environment:
             lines.append(f"Usually in: {self.environment}.")
         if self.preferences:
             lines.append(f"Preferences: {self.preferences}.")

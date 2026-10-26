@@ -11,10 +11,9 @@ part is slow or crashes.
 
 Results so far (details in [RESULTS.md](RESULTS.md)):
 - **Answers start about 0.6 seconds** after you let go of the button, on the Jetson and on a Mac.
-- **Model:** default is now **Qwen3.5-2B** (Alibaba, Feb 2026): smaller than the tested
-  Qwen2.5-VL-3B and better on Qwen's published benchmarks, **but not yet tested on our photos**.
-  Qwen2.5-VL-3B (tested, chosen over Gemma 3 4B and SmolVLM2 because it didn't make things up)
-  is one command away: `MODEL=qwen2.5-vl-3b`.
+- **Model: Qwen3.5-2B** (Alibaba, Feb 2026). On the same photos on a Mac it was ~2x faster
+  than Qwen2.5-VL-3B on new photos and read text much better. The earlier pick, Qwen2.5-VL-3B
+  (chosen over Gemma 3 4B and SmolVLM2), is one command away: `MODEL=qwen2.5-vl-3b`.
 - **Jetson cost:** about 15 W while answering, 3 W idle; about 5 GB of its 7.6 GB memory.
 - **Weak spot:** it can't judge distances. Those should come from the depth model.
 
