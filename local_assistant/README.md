@@ -6,8 +6,8 @@ the camera and answers out loud. It's separate from the obstacle warnings (V0.2)
 running even if this part is slow or crashes.
 
 **Where it stands (Oct 26 2026):** model Qwen3.5-2B; first words about 1.8 s after a
-question (about 0.6 s when the photo is read while you talk); 25 of 35 test-photo questions
-fully right and only 2 wrong across two photo sets; no unsafe claim reached the user. Details: [docs/RESULTS.md](docs/RESULTS.md).
+question (about 0.6 s when the photo is read while you talk); 28 of 35 test-photo questions
+fully right and none wrong across two photo sets (with the object detector); no unsafe claim reached the user. Details: [docs/RESULTS.md](docs/RESULTS.md).
 
 ## What's in this folder
 

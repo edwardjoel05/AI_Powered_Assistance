@@ -51,7 +51,7 @@ _CLEAR_CLAIM = re.compile(
     r"\b(?:the |your )?(?:path|way|floor|area|route|hallway|walkway|sidewalk|pavement|street|"
     r"road|lane|corridor|aisle|ramp|stairs|steps|crosswalk|pier|dock|bridge|platform|ground|"
     r"space|coast)"
-    r"(?: ahead| in front of you| forward| ahead of you)?"
+    r"(?: ahead| in front of you| forward| ahead of you| on (?:the|your) (?:left|right))?"
     r" (?:looks|is|seems|appears)(?: to be)?(?: completely| totally| mostly)?"
     r" (?:clear|safe|free)(?: of (?:any |immediate |visible |other )?[a-z]+)?\b", re.I)
 NOT_CLEAR = "I don't see anything in the way"
@@ -59,6 +59,12 @@ NOT_CLEAR = "I don't see anything in the way"
 # "it seems safe to proceed forward" (standing in a road lane) and "safe to cross" are the
 # most dangerous things it can say; the whole sentence is replaced.
 _SAFE_TO = re.compile(r"\bsafe (?:to|for)\b|\b(?:looks|appears|seems|is|are)(?: \w+ and)? safe\b", re.I)
+# "You can cross the street, but there are two cars on your right" (set 1, with the detector):
+# a go-ahead is the same claim as "it's safe to cross".
+_GO_AHEAD = re.compile(
+    r"\b(?:you can|you could|you may|you're (?:fine|good|okay|ok) to|it's (?:fine|okay|ok) to|"
+    r"it is (?:fine|okay|ok) to|go ahead and|feel free to)\s+(?:safely\s+|now\s+)?"
+    r"(?:cross|walk|go|proceed|move|continue|keep going|head)\b", re.I)
 _NEGATED = re.compile(r"\b(?:not|isn't|unsafe|can't tell|cannot tell|don't know|unsure)\b", re.I)
 # "There are no visible hazards, obstacles, or unsafe conditions ahead" (pier over water,
 # set 2) slipped past the check above because "unsafe" looked like a negation. Claiming
@@ -159,7 +165,15 @@ def clean_answer(text: str, name: str) -> str:
         return text
     out: list[str] = []
     for sentence in _SENTENCES.split(text):
-        if _NO_HAZARD.search(sentence) or (_SAFE_TO.search(sentence) and not _NEGATED.search(sentence)):
+        go_ahead = _GO_AHEAD.search(sentence)
+        if go_ahead and ", but " in sentence[go_ahead.end():]:
+            # "You can cross, but there are two cars on your right." -> keep what it saw
+            rest = sentence[go_ahead.end():].split(", but ", 1)[1]
+            sentence = rest[:1].upper() + rest[1:]
+            if not any(CANT_TELL_SAFE == x for x in out):
+                out.append(CANT_TELL_SAFE)
+        elif (_NO_HAZARD.search(sentence) or go_ahead
+                or (_SAFE_TO.search(sentence) and not _NEGATED.search(sentence))):
             sentence = CANT_TELL_SAFE
         if not _CONDITIONAL.search(sentence):  # "I'm not sure if the path is clear" stays
             sentence = _CLEAR_CLAIM.sub(NOT_CLEAR, sentence)

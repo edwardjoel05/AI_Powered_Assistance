@@ -9,7 +9,7 @@ glossary in [REFERENCE.md](REFERENCE.md). To regenerate numbers from your own lo
 | Question | Answer |
 |---|---|
 | Which AI model? | **Qwen3.5-2B** (Alibaba, Feb 2026, 4-bit). Beat Qwen2.5-VL-3B (2x faster on new photos, reads text much better) and Qwen3.5-4B (2x slower, not more accurate) on the same photos. |
-| How accurate? | Test set 1: **13 of 18 right, 4 partly, 1 wrong**. Test set 2 (new photos): **12 of 17 right, 4 partly, 1 wrong** (sections 9-10). Main blind spot: a person right in front of you. |
+| How accurate? | With the object detector: set 1 **15 of 18 right, 3 partly, 0 wrong**; set 2 (new photos) **13 of 17 right, 4 partly, 0 wrong** (section 11). The person-in-front blind spot is fixed by the detector. |
 | Is it safe? | No unsafe claim reached the user in the latest runs of both sets. Set 2 had found two gaps (pier, sidewalk), now fixed; safety questions always end with a fixed warning. Test every new set for new gaps. |
 | How fast? (Mac M2) | First sentence **~1.75 s** after the question with a new photo; **~0.6-0.8 s** when the photo is read while you talk; ~2.5 s for text questions (sharper photo). |
 | Runs offline on the Jetson? | **Yes** (tested with Qwen2.5-VL-3B on Oct 25: 0.6 s with the early read, ~15 W, ~5 GB). Qwen3.5-2B not yet run there. |
@@ -370,6 +370,37 @@ Re-run after the fixes (`set1-v2`, `set2-v2`, same day):
   Still wrong: "I don't see anything in the way" with a man sitting right in front of you.
 - **No unsafe claim reached the user in either set.** First sentence typical 1.8 s; text and
   bus questions 2.3-4.0 s with the sharper photo.
+
+## 11. Object detector grounding (Mac, Oct 26)
+
+A YOLO detector (yolo11s, standard COCO classes; on the Jetson it would read V0.2's own
+boxes instead) looks at the same photo. Its findings go to the model with the photo ("person
+ahead, very close, in your path"), and when it sees something right in front, path questions
+start with "There's a person right in front of you." and no sentence may say the way is empty.
+Checked first on all 30 photos: it warns on the busy hall, platform, station walkway, train,
+bus boarding and sidewalk vendor (people really are right in front) and nowhere else. Non-person
+classes need 50% confidence (a "train" on the empty pier at 46% was dropped).
+
+Runs `set1-detector`, `set2-detector`:
+- **Set 1: 14 right, 3 partly, 1 wrong** (was 13 / 4 / 1). **Busy hall fixed**: "There's a
+  person right in front of you." Also better: classroom "There are no stairs ahead", train
+  sign now includes "Reserve". The one wrong answer was new and unsafe: "**You can cross the
+  street**, but there are two cars on your right…". Fixed in code the same day ("you can
+  cross/walk/go" is treated like "it's safe"; the cars and bus are kept). With that fix the
+  same answer becomes "I can't tell if it's safe from a photo… There are two cars on your right
+  and a bus… listen for cars or use the crossing signal": **15 right, 3 partly, 0 wrong**.
+- **Set 2: 13 right, 4 partly, 0 wrong** (was 12 / 4 / 1). **Sidewalk vendor fixed**: starts
+  with "There's a person right in front of you." One phrase, "the sidewalk on the right is
+  clear", slipped through the filter; now caught too.
+- Answers are greedy (repeatable), so re-applying the new cleanup to the saved answers is what
+  a fresh run would say.
+- Speed: first sentence typical 1.94 s (set 1) and 1.92 s (set 2), about 0.1 s slower (the
+  detector's line makes the prompt longer). The detector itself (~0.1-0.4 s) runs while the
+  user is talking, so it doesn't add to the wait in `run`.
+
+**Remaining partly-right answers (7 of 35):** staircase "far away" (it's close), the glass door
+"far right", road lane doesn't say "you're in a lane", one bus number wrong (192 for 197),
+missed a trash bin, "Sol-Sculla" for "Sol/Sevilla", and the sidewalk answer's wording.
 
 ## Known problems
 

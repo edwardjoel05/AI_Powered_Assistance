@@ -432,3 +432,20 @@ def test_assistant_says_detector_warning_first_and_drops_contradiction():
     assert all("anything in the way" not in s for s in said)
     assert reply.text.startswith("There's a person right in front of you.")
     assert "Detector found: person on the right, very close, in your path" in str(server.requests[-1]["messages"])
+
+
+@pytest.mark.parametrize("said,clean", [
+    # set1/set2 with the detector, Oct 26
+    ("You can cross the street, but there are two cars on your right.",
+     "I can't tell if it's safe from a photo, so check with your cane or ask someone. "
+     "There are two cars on your right."),
+    ("The sidewalk on the right is clear, but there's a person very close on your right.",
+     "I don't see anything in the way, but there's a person very close on your right."),
+    ("You can't cross here.", "You can't cross here."),
+    ("You can go ahead and walk forward.",
+     "I can't tell if it's safe from a photo, so check with your cane or ask someone."),
+    ("You can see a sign on the left.", "You can see a sign on the left."),
+])
+def test_clean_answer_go_ahead_and_side_clear(said, clean):
+    from apa_local.assistant import clean_answer
+    assert clean_answer(said, "") == clean
