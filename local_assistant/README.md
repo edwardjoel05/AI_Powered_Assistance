@@ -11,8 +11,10 @@ part is slow or crashes.
 
 Results so far (details in [RESULTS.md](RESULTS.md)):
 - **Answers start about 0.6 seconds** after you let go of the button, on the Jetson and on a Mac.
-- **Model: Qwen2.5-VL-3B** (Alibaba), chosen out of three because it was the only one that
-  didn't make things up.
+- **Model:** default is now **Qwen3.5-2B** (Alibaba, Feb 2026): smaller than the tested
+  Qwen2.5-VL-3B and better on Qwen's published benchmarks, **but not yet tested on our photos**.
+  Qwen2.5-VL-3B (tested, chosen over Gemma 3 4B and SmolVLM2 because it didn't make things up)
+  is one command away: `MODEL=qwen2.5-vl-3b`.
 - **Jetson cost:** about 15 W while answering, 3 W idle; about 5 GB of its 7.6 GB memory.
 - **Weak spot:** it can't judge distances. Those should come from the depth model.
 
@@ -45,7 +47,8 @@ python3 -m venv .venv && source .venv/bin/activate
 brew install portaudio llama.cpp
 pip install -r requirements.txt
 ./scripts/download_models.sh          # speech-to-text model, ~150 MB
-./scripts/start_llm_server.sh         # in a second terminal; first run downloads the AI (~2.6 GB)
+./scripts/download_llm.sh             # the AI model, ~2 GB (default qwen3.5-2b)
+./scripts/start_llm_server.sh         # in a second terminal
 
 python -m apa_local check             # shows what works
 python -m apa_local run               # Enter, speak, Enter. Type q to quit.
@@ -66,8 +69,8 @@ Other ways to run it:
 Tested on the Orin Nano Super (8 GB), JetPack 6.2, on Oct 25 2026.
 
 1. **Build llama.cpp** (the program that runs the AI) with GPU support, about 45 minutes,
-   once. The exact commands are at the top of `scripts/start_llm_server.sh`, including the
-   `curl` lines that download the two model files into `~/models`.
+   once. The exact commands are at the top of `scripts/start_llm_server.sh`. Then download
+   a model with `./scripts/download_llm.sh` (uses curl, since that build can't download).
 2. **Copy the project** from a Mac if the Jetson can't log in to GitHub:
    `rsync -av --exclude '.venv' --exclude 'data' --exclude 'models' ~/AI_Powered_Assistance/ ted@192.168.55.1:~/AI_Powered_Assistance/`
 3. **Python:** in `local_assistant/`, run
@@ -83,6 +86,19 @@ Still to set up on the vest:
 - **Button:** `trigger.kind: gpio`, `trigger.gpio_pin: 15` (button to GND, plus a 10 kΩ pull-up to 3.3 V).
 - **Speaker volume:** if volume commands fail, run `amixer scontrols` and put the name it
   shows in `hardware.alsa_control`.
+
+## Switching AI models
+
+| Name | What it is | Download | Memory on disk |
+|---|---|---|---|
+| `qwen3.5-2b` (default) | Qwen3.5, Feb 2026, 2B | `./scripts/download_llm.sh` | 1.28 + 0.67 GB |
+| `qwen2.5-vl-3b` | Qwen2.5-VL, Jan 2025, 3B. **Tested Oct 25** | `./scripts/download_llm.sh qwen2.5-vl-3b` | 1.8 + 0.8 GB |
+| `qwen3-vl-2b` / `qwen3-vl-4b` | Qwen3-VL, Sep 2025 (official Qwen files) | `./scripts/download_llm.sh qwen3-vl-4b` | ~1.1 / ~2.5 GB + encoder |
+| `qwen3.5-4b` | Qwen3.5 4B, best published scores that fit | `./scripts/download_llm.sh qwen3.5-4b` | ~3 GB + encoder; tight next to V0.2 |
+
+Start a specific one with `MODEL=qwen3-vl-4b ./scripts/start_llm_server.sh`. Thinking mode
+is turned off for Qwen3.5 (it would add seconds). Compare them fairly with
+`bench --label <name>` and `replay --label <name>`, then `report`.
 
 ## Seeing your results
 
@@ -168,7 +184,7 @@ The files, if you want to open them in Excel or Numbers:
 
 | Term | Meaning |
 |---|---|
-| **Model** | The AI's learned "brain": a file of numbers. Ours is Qwen2.5-VL-3B (about 3 billion numbers, 1.8 GB) plus its image encoder (0.8 GB). |
+| **Model** | The AI's learned "brain": a file of numbers. Default: Qwen3.5-2B (about 2 billion numbers, 1.28 GB at 4-bit) plus its image encoder (0.67 GB). Tested earlier: Qwen2.5-VL-3B (1.8 GB + 0.8 GB). |
 | **llama.cpp / llama-server** | The free program that runs the model on the Mac or Jetson. `llama-server` runs it as a local service on port 8080 that the assistant talks to (nothing leaves the device). |
 | **Token** | A word piece; the AI reads and writes in tokens. Roughly 3/4 of a word. A photo is several hundred tokens. |
 | **Image reading** (`image_reading_s`) | Time the AI spends taking in the photo and question before it can answer. The slow part. |
@@ -196,7 +212,9 @@ speak ─► let go ─► speech-to-text ─► command? ─yes─► volume / 
                                                                                at a time
 ```
 
-The AI gets the user's earlier *questions* but not its own earlier answers; with its answers
+The photo goes to the AI as its own message and the question as the next one, so the photo
+can be read before the question exists (see `prompt.py`; Qwen3.5 needs this layout to reuse
+the pre-read photo). The AI gets the user's earlier *questions* but not its own earlier answers; with its answers
 it repeated old claims (a door "10 feet away" while standing at it). Answers are capped at
 two sentences. Without a camera it's told it can't see, and must never call anything clear
 or safe.
@@ -223,6 +241,7 @@ Code (`apa_local/`):
 Done and measured:
 - Works fully offline on a Mac (M2) and on the Jetson Orin Nano Super.
 - Three models compared on the same photo, answers checked by hand; Qwen2.5-VL-3B chosen.
+  Default since Oct 26: Qwen3.5-2B, on published benchmarks; needs our own bench/replay check.
 - Answers start ~0.6 s after release on both machines; Jetson ~15 W, ~5 GB memory.
 - Speech-to-text, voice commands, setup with name confirmation, memory notes, fail-safe.
 
@@ -231,4 +250,5 @@ Not done yet:
 - Distances: the AI guesses ("3 steps" both across the room and at the door). Plan: stop it
   giving numbers now; later pass V0.2's measured depth to it.
 - On the vest: mic, speaker, button, the 3-line camera-sharing change in V0.2.
-- Try newer models (Qwen3-VL 2B/4B) with the same tests.
+- Test Qwen3.5-2B (new default) and optionally Qwen3-VL 2B/4B and Qwen3.5-4B with `bench`
+  and `replay` on the same photos; switch back with `MODEL=qwen2.5-vl-3b` if it's worse.

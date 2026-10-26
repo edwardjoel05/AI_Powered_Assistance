@@ -6,13 +6,26 @@ from apa_local.prompt import PromptBudget, Turn, build_messages, estimate_tokens
 NOW = datetime(2026, 10, 27, 9, 5)
 
 
-def test_image_and_question_in_last_message():
+def test_photo_then_question_as_separate_messages():
     msgs, est = build_messages("What's ahead?", "AAAA", None, [], PromptBudget(), NOW)
-    assert msgs[0]["role"] == "system"
-    last = msgs[-1]["content"]
-    assert last[0]["type"] == "image_url" and last[0]["image_url"]["url"].startswith("data:image/jpeg;base64,AAAA")
-    assert last[1]["text"] == "What's ahead?"
+    assert [m["role"] for m in msgs] == ["system", "user", "user"]
+    photo = msgs[1]["content"]
+    assert photo[0]["type"] == "image_url" and photo[0]["image_url"]["url"].startswith("data:image/jpeg;base64,AAAA")
+    assert "camera frame" in photo[1]["text"]
+    assert msgs[2]["content"] == "What's ahead?"
     assert est > 300  # includes the image estimate
+
+
+def test_prewarm_differs_only_in_the_last_message():
+    # llama-server can roll a Qwen3.5 (recurrent) model back only to a checkpoint, which it
+    # saves at the start of the last user message, so everything before it must match.
+    warm, _ = build_messages("", "IMG", UserProfile(name="Ted"), [Turn("Is there a chair?", "x")],
+                             PromptBudget(), NOW)
+    real, _ = build_messages("Which side?", "IMG", UserProfile(name="Ted"), [Turn("Is there a chair?", "x")],
+                             PromptBudget(), NOW)
+    assert warm[:-1] == real[:-1]
+    assert warm[-1] == {"role": "user", "content": "(listening)"}
+    assert real[-1] == {"role": "user", "content": "Which side?"}
 
 
 def test_no_image_forbids_describing_surroundings():
@@ -44,7 +57,9 @@ def test_history_trimmed_to_budget_oldest_first():
     assert not any("question 0 " in t for t in texts)  # oldest dropped
     roles = [m["role"] for m in msgs]
     assert roles[0] == "system" and roles[-1] == "user"
-    for a, b in zip(roles[1:-1:2], roles[2:-1:2]):
+    # turns, then the photo message, then the question
+    assert roles[-2:] == ["user", "user"]
+    for a, b in zip(roles[1:-2:2], roles[2:-2:2]):
         assert (a, b) == ("user", "assistant")
 
 
@@ -65,7 +80,7 @@ def test_questions_only_history_trimmed_and_in_system_prompt():
     budget = PromptBudget(context_tokens=2048, reply_tokens=120, image_tokens=300)
     msgs, est = build_messages("now?", "IMG", None, history, budget, NOW)
     assert est <= budget.available
-    assert [m["role"] for m in msgs] == ["system", "user"]
+    assert [m["role"] for m in msgs] == ["system", "user", "user"]
     assert "question 19" in msgs[0]["content"] and "question 0 " not in msgs[0]["content"]
     assert "answer" not in msgs[0]["content"].split("earlier questions")[1].split(":")[1]
 

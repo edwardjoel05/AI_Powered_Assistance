@@ -10,7 +10,7 @@ To regenerate the numbers from your own logs: `python -m apa_local report`.
 |---|---|
 | Does it run offline on the Jetson? | **Yes.** Speech-to-text, the AI model and speech output all run on the board. |
 | Is it fast enough? | **Yes.** Answers start **~0.6 s** after letting go of the button (photo read while the user talks). |
-| Which AI model? | **Qwen2.5-VL-3B** (Alibaba, 4-bit). Of three tested, the only one that didn't invent objects. |
+| Which AI model? | Tested: **Qwen2.5-VL-3B** (Alibaba, 4-bit), the only one of three that didn't invent objects. Since Oct 26 the default is **Qwen3.5-2B**, which is smaller and better on Qwen's published benchmarks but **not yet tested on our photos** (see section 7). |
 | Power on the Jetson? | **~15 W** answering, **~3 W** idle. Under the 25 W setting. |
 | Memory on the Jetson? | **~5 GB of 7.6 GB** with the model loaded. ~2.5 GB left for V0.2, not yet tested together. |
 | What's it bad at? | **Distances.** It said "about 3 steps" both across the room and right at a door. |
@@ -143,6 +143,40 @@ Tested on clips of real meeting audio:
 
 On the Mac, speech-to-text for spoken questions took 0.16-0.58 s (typical 0.21 s).
 
+## 7. Newer Qwen models: published benchmarks (not our tests)
+
+Alibaba's own numbers (out of 100, higher is better). Qwen3.5 0.8B/2B in non-thinking mode;
+the Qwen3.5-4B card doesn't say which mode. Qwen2.5-VL-3B's MMBench and RefCOCO come from
+slightly different test versions.
+
+| Benchmark | Qwen2.5-VL 3B (tested) | Qwen3-VL 2B | Qwen3-VL 4B | Qwen3.5 0.8B | **Qwen3.5 2B (default)** | Qwen3.5 4B |
+|---|---|---|---|---|---|---|
+| RealWorldQA (real photos) | 65.4 | 69.5 | 73.2 | 61.6 | 71.2 | 79.5 |
+| OCRBench (reading text) | 79.7 | 79.2 | 80.8 | 79.1 | 85.4 | 85.0 |
+| RefCOCO (finding objects) | 89.1 | 84.8 | 88.2 | 77.8 | 84.3 | 88.1 |
+| EmbSpatialBench (spatial) | – | 75.9 | 80.7 | 54.6 | 66.4 | 81.3 |
+| RefSpatialBench (hard spatial) | – | 28.9 | 45.3 | 21.7 | 30.0 | 54.6 |
+| CountBench (counting) | – | 84.1 | 89.4 | 68.6 | 86.8 | 96.3 |
+| MMBench v1.1 (general) | 77.4 | 81.9 | 86.7 | 68.0 | 81.3 | 89.4 |
+
+Sources: Qwen3.5-2B and Qwen3.5-4B model cards on Hugging Face; Qwen2.5-VL technical report.
+Model files: Qwen3.5-2B from `unsloth/Qwen3.5-2B-GGUF` (Q4_K_M 1.28 GB, mmproj-F16 0.67 GB).
+llama.cpp support was checked in the source of the build on the Jetson (commit d854d98):
+Qwen3.5 and Qwen3-VL image input are supported and Qwen3.5's new attention runs on the GPU.
+
+Why Qwen3.5-2B as default: it beats the tested model on real-world photos and reading text,
+is ~0.65 GB smaller (more room next to An's ~1.35 GB object detection), and has full llama.cpp
+support. Spatial scores stay low for every model, so distances still need the depth model.
+Reading the photo early with Qwen3.5: its recurrent layers can't be rewound to any point, only
+to checkpoints llama-server saves (by default at the start of the last user message). So since
+Oct 26 the photo is sent as its own message and the question as the next, putting the photo
+before that checkpoint. Check on the Jetson: `bench --prewarm` should show ~10-20 tokens read
+for "image read early"; if it shows ~500, the photo is being re-read and the trick isn't working.
+
+**To do:** run `bench --prewarm` and `replay` with `--label qwen3.5-2b` on the same photos and
+compare answers by hand; go back to `MODEL=qwen2.5-vl-3b` if it invents objects or is slower.
+The photo/question split also changes the prompt for Qwen2.5-VL slightly, so recheck it too.
+
 ## Known problems
 
 | Problem | Status |
@@ -158,4 +192,4 @@ On the Mac, speech-to-text for spoken questions took 0.16-0.58 s (typical 0.21 s
 - Speech-to-text speed on the Jetson.
 - Full spoken loop on the vest: mic, speaker, button.
 - MAXN SUPER power mode (probably small gains, since it only drew ~15 W at the 25 W setting).
-- Newer models (Qwen3-VL 2B/4B) with the same `bench` and `replay` tests.
+- Qwen3.5-2B (new default) on our photos with `bench` and `replay`; optionally Qwen3-VL 4B and Qwen3.5-4B.

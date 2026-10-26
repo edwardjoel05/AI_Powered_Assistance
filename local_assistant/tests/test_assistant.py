@@ -47,7 +47,7 @@ def test_question_goes_to_llm_with_image(setup):
     r = a.handle("Where is the door?", "IMG")
     assert r.source == "llm"
     assert spoken == ["There is a door ahead on your left."]  # spoken once, by streaming
-    assert "IMG" in str(llm.calls[0][-1])
+    assert "IMG" in str(llm.calls[0][-2]) and llm.calls[0][-1]["content"] == "Where is the door?"
 
 
 def test_commands_never_call_llm(setup):
@@ -176,7 +176,7 @@ def test_follow_up_gets_earlier_questions_not_answers(setup):
     a.handle("Is there a chair?", "IMG1")
     a.handle("Which side?", "IMG2")
     roles = [m["role"] for m in llm.calls[-1]]
-    assert roles == ["system", "user"]
+    assert roles == ["system", "user", "user"]  # system, photo, question
     system = llm.calls[-1][0]["content"]
     assert "Is there a chair?" in system
     assert "There is a door ahead on your left." not in system
@@ -201,7 +201,7 @@ def test_full_history_still_available():
     a = Assistant(llm=llm, hardware=FakeHardware(), profile=UserProfile(), history_answers=True)
     a.handle("Is there a chair?", "IMG1")
     a.handle("Which side?", "IMG2")
-    assert [m["role"] for m in llm.calls[-1]] == ["system", "user", "assistant", "user"]
+    assert [m["role"] for m in llm.calls[-1]] == ["system", "user", "assistant", "user", "user"]
 
 
 def test_empty_input(setup):
@@ -221,10 +221,10 @@ def test_status(setup):
 # ---- prewarm: read the image while the user is still talking ----------------------
 
 def _prefix(messages):
-    """Everything up to and including the image: what llama-server can reuse."""
-    head = json.dumps(messages[:-1])
-    image_part = messages[-1]["content"][0]
-    return head + json.dumps(image_part)
+    """Everything before the last message: what llama-server can reuse (for Qwen3.5 only up
+    to a checkpoint, which it saves at the start of the last user message)."""
+    assert messages[-1]["role"] == "user" and isinstance(messages[-1]["content"], str)
+    return json.dumps(messages[:-1])
 
 
 def test_prewarm_sends_same_prefix_as_the_real_question():
@@ -238,8 +238,9 @@ def test_prewarm_sends_same_prefix_as_the_real_question():
     assert llm.max_tokens_seen[0] == 1  # prewarm asks for a single token
     # The minute changed between press and release, but the prompt must not.
     assert _prefix(warm) == _prefix(real)
-    assert real[-1]["content"][1]["text"] == "Where is the door?"
-    assert warm[-1]["content"][1]["text"] == ""
+    assert "IMG" in _prefix(warm)  # the photo is inside the reusable part
+    assert real[-1]["content"] == "Where is the door?"
+    assert warm[-1]["content"] == "(listening)"
 
 
 def test_prewarm_prefix_includes_history():

@@ -47,6 +47,10 @@ TEXT_ONLY_PROMPT = (
 )
 
 
+PHOTO_CAPTION = "This is the current camera frame from the user's chest."
+PREWARM_PLACEHOLDER = "(listening)"  # stands in for the question while the photo is read early
+
+
 def estimate_tokens(text: str) -> int:
     """Rough count (English averages ~4 characters per token). Errs on the high side."""
     return len(text) // 3 + 1
@@ -120,11 +124,14 @@ def build_messages(question: str, image_b64: str | None, profile: UserProfile | 
         messages.append({"role": "user", "content": turn.question})
         messages.append({"role": "assistant", "content": turn.answer})
     if image_b64:
-        content: str | list[dict] = [
+        # The photo is its own message and the question comes in the next one. The photo is
+        # sent early (Assistant.prewarm) with a placeholder question; the server can then reuse
+        # everything up to the start of the last message. Models with recurrent layers
+        # (Qwen3.5) can only rewind to saved checkpoints, and llama-server saves one at the
+        # start of the last user message, so the photo must come before that point, not in it.
+        messages.append({"role": "user", "content": [
             {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}},
-            {"type": "text", "text": user_text},
-        ]
-    else:
-        content = user_text
-    messages.append({"role": "user", "content": content})
+            {"type": "text", "text": PHOTO_CAPTION},
+        ]})
+    messages.append({"role": "user", "content": user_text or PREWARM_PLACEHOLDER})
     return messages, used

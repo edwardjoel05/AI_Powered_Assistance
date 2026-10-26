@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Starts llama.cpp's llama-server with a small vision-language model.
+# Starts llama.cpp's llama-server with a vision-language model.
 #
-#   ./scripts/start_llm_server.sh                      # default model below
-#   MODEL=ggml-org/SmolVLM2-2.2B-Instruct-GGUF ./scripts/start_llm_server.sh
+#   ./scripts/start_llm_server.sh                       # default model: qwen3.5-2b
+#   MODEL=qwen2.5-vl-3b ./scripts/start_llm_server.sh   # the model tested on Oct 25
 #
-# Model files: if the two .gguf files are already in MODEL_DIR (default ~/models), they
-# are used directly. Otherwise llama-server downloads MODEL from Hugging Face (needs
-# internet once and a build with HTTPS support; Homebrew's has it). After that everything
-# runs offline.
+# Models are presets (see scripts/models.sh). Download one first:
+#   ./scripts/download_llm.sh qwen3.5-2b
+# Files go to ~/models/<name>/ and everything runs offline after that.
 #
 # Install llama-server:
 #   Mac:    brew install llama.cpp
@@ -17,18 +16,16 @@
 #     cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=87 \
 #           -DCMAKE_CUDA_COMPILER=/usr/local/cuda/bin/nvcc
 #     cmake --build build --config Release -j 4 --target llama-server
-#   That build can't download over HTTPS, so fetch the model files with curl:
-#     mkdir -p ~/models && cd ~/models
-#     curl -L -C - -O https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf
-#     curl -L -C - -O https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf
 #
-# Models compared with `python -m apa_local bench` (Oct 25 2026, see RESULTS.md):
-#   ggml-org/Qwen2.5-VL-3B-Instruct-GGUF    default: most accurate, nothing invented;
-#                                            first sentence ~2.6 s on an M2 Mac, ~1.9 s on the Jetson
-#   ggml-org/SmolVLM2-2.2B-Instruct-GGUF   ~2.6 s on the Mac, one-word answers, invented a door
-#   ggml-org/gemma-3-4b-it-GGUF             ~6.6 s on the Mac, invented a door and a blue wall
+# Models compared so far (see RESULTS.md): qwen2.5-vl-3b beat SmolVLM2 and Gemma 3 4B on the
+# Mac; first sentence ~0.6 s on the Jetson with the photo read early. qwen3.5-2b scores
+# higher on Qwen's published benchmarks and is ~0.65 GB smaller; test it with bench/replay.
 set -euo pipefail
-MODEL="${MODEL:-ggml-org/Qwen2.5-VL-3B-Instruct-GGUF}"
+here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=models.sh
+source "$here/models.sh"
+
+MODEL="${MODEL:-$DEFAULT_MODEL}"
 MODEL_DIR="${MODEL_DIR:-$HOME/models}"
 CTX="${CTX:-4096}"          # keep equal to llm.context_tokens in config.yaml
 PORT="${PORT:-8080}"
@@ -46,15 +43,26 @@ if [ -z "$BIN" ]; then
   fi
 fi
 
-# Local files for this model? e.g. ggml-org/Qwen2.5-VL-3B-Instruct-GGUF ->
-#   Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf and mmproj-Qwen2.5-VL-3B-Instruct-*.gguf
-NAME="$(basename "$MODEL")"; NAME="${NAME%-GGUF}"
-WEIGHTS="$(ls "$MODEL_DIR/$NAME"-Q4_K_M.gguf 2>/dev/null | head -1 || true)"
-MMPROJ="$(ls "$MODEL_DIR/mmproj-$NAME"-*.gguf 2>/dev/null | head -1 || true)"
-
 COMMON=(-c "$CTX" -ngl 99 -np 1 --port "$PORT" --host 127.0.0.1)
-if [ -n "$WEIGHTS" ] && [ -n "$MMPROJ" ]; then
-  echo "Using local files: $WEIGHTS + $MMPROJ"
-  exec "$BIN" -m "$WEIGHTS" --mmproj "$MMPROJ" "${COMMON[@]}"
+
+# Older usage: MODEL=ggml-org/SomeModel-GGUF downloads straight from Hugging Face.
+if [[ "$MODEL" == */* ]]; then
+  exec "$BIN" -hf "$MODEL" "${COMMON[@]}"
 fi
-exec "$BIN" -hf "$MODEL" "${COMMON[@]}"
+
+if ! model_preset "$MODEL"; then
+  echo "Unknown model '$MODEL'. Choose one of: $(model_names)" >&2
+  exit 1
+fi
+find_local_files "$MODEL" "$MODEL_DIR"
+if [ -n "$WEIGHTS" ] && [ -n "$MMPROJ" ]; then
+  echo "Model: $MODEL  ($WEIGHTS + $MMPROJ)"
+  # ${arr[@]+...} keeps macOS bash 3.2 happy when the flags list is empty (set -u)
+  exec "$BIN" -m "$WEIGHTS" --mmproj "$MMPROJ" ${MODEL_FLAGS[@]+"${MODEL_FLAGS[@]}"} "${COMMON[@]}"
+fi
+if [ "$MODEL" = "qwen2.5-vl-3b" ]; then
+  # Homebrew's llama-server can download this one itself (as on the Mac on Oct 25).
+  exec "$BIN" -hf "$MODEL_REPO" "${COMMON[@]}"
+fi
+echo "Model '$MODEL' isn't downloaded yet. Run:  ./scripts/download_llm.sh $MODEL" >&2
+exit 1
