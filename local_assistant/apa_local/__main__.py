@@ -545,7 +545,7 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         # Each question stands alone (no earlier questions), so follow-ups like
         # "how far is it now?" lose their context; the frame is what's being compared.
         messages, _ = build_messages(r["question"], image, profile, [], budget,
-                                     detections=detection_prompt(seen))
+                                     detections="" if is_reading_question(r["question"]) else detection_prompt(seen))
         res = llm.chat(messages, cache_prompt=False)
         res.text = finish_answer(res.text, profile.name if profile else "", r["question"], seen)  # as `run` does
         firsts.append(res.first_sentence_s or 0)

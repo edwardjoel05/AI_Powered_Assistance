@@ -456,7 +456,31 @@ def test_clean_answer_go_ahead_and_side_clear(said, clean):
     "There are no visible obstacles, hazards, or edges in the immediate path ahead.",
     "There's no traffic coming.",
     "No obstacles in your way.",
+    "There are no people, vehicles, or obstacles visible in the immediate path ahead.",
 ])
 def test_no_obstacle_claims_are_replaced(said):
     from apa_local.assistant import CANT_TELL_SAFE, clean_answer
     assert clean_answer(said, "") == CANT_TELL_SAFE
+
+
+def test_reading_questions_get_no_detector_hint():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_llm import FakeServer
+
+    from apa_local.assistant import Assistant
+    from apa_local.detections import Seen
+    from apa_local.hardware import FakeHardware
+    from apa_local.llm import LocalLlm
+    from apa_local.profile import UserProfile
+
+    server = FakeServer(["Routes 97 and 154."])
+    try:
+        a = Assistant(LocalLlm(server.url), FakeHardware(), UserProfile())
+        a.handle("Which buses stop here?", "aW1n", [Seen("bus", 0.9, 0.0, 0.4, 0.2, 0.6)])
+        assert "Detector found" not in str(server.requests[-1]["messages"])
+        a.handle("Is anyone in my way?", "aW1n", [Seen("bus", 0.9, 0.0, 0.4, 0.2, 0.6)])
+        assert "Detector found" in str(server.requests[-1]["messages"])
+    finally:
+        server.close()

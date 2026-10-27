@@ -20,7 +20,7 @@ from .detections import Seen, path_warning, prompt_text
 from .hardware import Hardware
 from .llm import LlmResult, LlmUnavailable, LocalLlm
 from .profile import Onboarding, UserProfile
-from .prompt import PromptBudget, Turn, build_messages
+from .prompt import PromptBudget, Turn, build_messages, is_reading_question
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +72,8 @@ _NEGATED = re.compile(r"\b(?:not|isn't|unsafe|can't tell|cannot tell|don't know|
 # there's nothing dangerous is the same claim as "it's safe", so it's replaced too.
 _NO_HAZARD = re.compile(
     r"\b(?:no|without any|free of)\s+(?:visible\s+|obvious\s+|apparent\s+|immediate\s+|other\s+)?"
+    # a list may come first: "no people, vehicles, or obstacles visible" (Jetson, pier)
+    r"(?:[a-z]+,?\s+(?:or\s+|and\s+)?){0,3}?"
     r"(?:hazards?|dangers?|unsafe conditions|safety (?:issues|concerns|risks)|risks?|obstacles?|"
     r"obstructions?|edges?|drop-?offs?|traffic|vehicles|cars)\b"
     r"|\bnothing (?:dangerous|unsafe|hazardous)\b", re.I)
@@ -404,8 +406,12 @@ class Assistant:
         now = warmed[1] if warmed and image_b64 is not None and warmed[0] == image_b64 else self.now()
         self._prewarmed = None
         seen = seen if image_b64 is not None else None
+        # Text questions read the sign, not the scene: with the detector's "bus on the left,
+        # 2 cars" in the prompt, "Which buses stop here?" got "a white bus and a yellow taxi"
+        # instead of the route numbers (Jetson, set 2). The safety check below still uses `seen`.
+        hint = "" if is_reading_question(question) else prompt_text(seen)
         messages, est = build_messages(question, image_b64, self.profile, self._recent_history(),
-                                       self.budget, now, self.history_answers, prompt_text(seen))
+                                       self.budget, now, self.history_answers, hint)
         warning = path_warning(seen)
         lead = warning if warning and is_path_question(question) else ""
         try:
