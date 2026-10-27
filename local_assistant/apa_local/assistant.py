@@ -38,7 +38,9 @@ def strip_leading_name(text: str, name: str) -> str:
     if not name or not text:
         return text
     first = re.escape(name.split()[0])
-    m = re.match(rf"^\s*(?:{first}|{re.escape(name)})\s*[,:\-\u2014]\s*", text, re.I)
+    # "Hey Ted, I see a person…" (Mac demo rehearsal, Oct 27) as well as "Ted, …"
+    greeting = r"(?:(?:hey|hi|hello|okay|ok|alright|so|well|yes|sure)\s*,?\s+)?"
+    m = re.match(rf"^\s*{greeting}(?:{first}|{re.escape(name)})\s*[,:\-\u2014]\s*", text, re.I)
     if not m:
         return text
     rest = text[m.end():]

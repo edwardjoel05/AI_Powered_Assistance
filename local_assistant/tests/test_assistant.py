@@ -484,3 +484,13 @@ def test_reading_questions_get_no_detector_hint():
         assert "Detector found" in str(server.requests[-1]["messages"])
     finally:
         server.close()
+
+
+@pytest.mark.parametrize("said,clean", [
+    ("Hey Ted, I see a person right in front of you.", "I see a person right in front of you."),
+    ("Okay Ted, the door is ahead.", "The door is ahead."),
+    ("Hey there, the door is ahead.", "Hey there, the door is ahead."),
+])
+def test_strip_greeting_with_name(said, clean):
+    from apa_local.assistant import strip_leading_name
+    assert strip_leading_name(said, "Ted") == clean
