@@ -181,6 +181,82 @@ class YoloDetector:
         return out
 
 
+COCO_NAMES = (
+    "person bicycle car motorcycle airplane bus train truck boat|traffic light|fire hydrant|stop sign|"
+    "parking meter|bench bird cat dog horse sheep cow elephant bear zebra giraffe backpack umbrella "
+    "handbag tie suitcase frisbee skis snowboard|sports ball|kite|baseball bat|baseball glove|"
+    "skateboard surfboard|tennis racket|bottle|wine glass|cup fork knife spoon bowl banana apple "
+    "sandwich orange broccoli carrot|hot dog|pizza donut cake chair couch|potted plant|bed|"
+    "dining table|toilet tv laptop mouse remote keyboard|cell phone|microwave oven toaster sink "
+    "refrigerator book clock vase scissors|teddy bear|hair drier|toothbrush"
+)
+
+
+def _coco_names() -> list[str]:
+    names: list[str] = []
+    for chunk in COCO_NAMES.split("|"):
+        if chunk in ("traffic light", "fire hydrant", "stop sign", "parking meter", "sports ball", "baseball bat",
+                     "baseball glove", "tennis racket", "wine glass", "hot dog", "potted plant",
+                     "dining table", "cell phone", "teddy bear", "hair drier"):
+            names.append(chunk)
+        else:
+            names.extend(chunk.split())
+    assert len(names) == 80, len(names)
+    return names
+
+
+class OnnxDetector:
+    """The same YOLO model, exported to ONNX and run with OpenCV, so the Jetson needs no
+    PyTorch (which alone takes up to 1 GB of memory). Export once on a Mac with
+    `python scripts/export_detector.py`, then copy models/yolo11s.onnx over."""
+
+    def __init__(self, model: str = "models/yolo11s.onnx", min_confidence: float = 0.25,
+                 size: int = 640) -> None:
+        import cv2
+
+        if not Path(model).is_file():
+            raise FileNotFoundError(f"{model} not found (python scripts/export_detector.py on a Mac)")
+        self.net = cv2.dnn.readNetFromONNX(model)
+        self.min_confidence = min_confidence
+        self.size = size
+        self.names = _coco_names()
+
+    def detect(self, frame) -> list[Seen]:
+        import cv2
+        import numpy as np
+
+        if frame is None:
+            return []
+        h, w = frame.shape[:2]
+        scale = min(self.size / w, self.size / h)  # letterbox: keep the shape, pad the rest
+        nw, nh = round(w * scale), round(h * scale)
+        canvas = np.full((self.size, self.size, 3), 114, np.uint8)
+        top, left = (self.size - nh) // 2, (self.size - nw) // 2
+        canvas[top:top + nh, left:left + nw] = cv2.resize(frame, (nw, nh), interpolation=cv2.INTER_LINEAR)
+        blob = cv2.dnn.blobFromImage(canvas, 1 / 255.0, swapRB=True)
+        self.net.setInput(blob)
+        out = self.net.forward()[0].T  # (8400, 4 + classes): cx, cy, w, h, scores...
+        scores = out[:, 4:]
+        cls = scores.argmax(axis=1)
+        conf = scores[np.arange(len(cls)), cls]
+        keep = conf >= self.min_confidence
+        out, cls, conf = out[keep], cls[keep], conf[keep]
+        boxes = [[float(cx - bw / 2), float(cy - bh / 2), float(bw), float(bh)] for cx, cy, bw, bh in out[:, :4]]
+        # Per-class non-maximum suppression: shift each class far apart so boxes of different
+        # classes never suppress each other.
+        shifted = [[b[0] + c * 4096, b[1], b[2], b[3]] for b, c in zip(boxes, cls)]
+        idx = cv2.dnn.NMSBoxes(shifted, conf.tolist(), self.min_confidence, 0.45)
+        seen = []
+        for i in np.array(idx).flatten():
+            x, y, bw, bh = boxes[i]
+            x1 = max(0.0, (x - left) / scale) / w
+            y1 = max(0.0, (y - top) / scale) / h
+            x2 = min(float(w), (x + bw - left) / scale) / w
+            y2 = min(float(h), (y + bh - top) / scale) / h
+            seen.append(Seen(self.names[int(cls[i])], float(conf[i]), x1, y1, x2, y2))
+        return seen
+
+
 class SharedDetections:
     """Reads the boxes V0.2 shared (see detection_share.py). Old files are ignored so the
     model never hears about a scene from seconds ago."""
@@ -205,13 +281,20 @@ class SharedDetections:
 
 def create_detector(source: str, model: str = "yolo11s.pt", min_confidence: float = 0.25,
                     max_age_s: float = 1.0):
-    """source: "none", "yolo", or "file:/dev/shm/apa_detections.json". Never raises: without a
-    detector the assistant still works, just without this extra help."""
+    """source: "none", "yolo" (PyTorch YOLO; Mac), "onnx" (the same model through OpenCV, no
+    PyTorch; Jetson) or "file:/dev/shm/apa_detections.json" (V0.2's boxes). Never raises:
+    without a detector the assistant still works, just without this extra help."""
     source = (source or "none").strip()
     if source == "none":
         return None
     if source.startswith("file:"):
         return SharedDetections(source[5:], max_age_s)
+    if source == "onnx":
+        try:
+            return OnnxDetector(model, min_confidence)
+        except Exception as e:  # missing file, OpenCV too old, etc.
+            log.warning("object detector unavailable: %s", e)
+            return None
     if source == "yolo":
         try:
             return YoloDetector(model, min_confidence)

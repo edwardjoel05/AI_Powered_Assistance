@@ -1,3 +1,4 @@
 # Optional: the object detector for testing on a Mac (detection.source: yolo).
 # Pulls in PyTorch (~500 MB). Not needed on the Jetson, which reads V0.2's detections.
 ultralytics>=8.3
+onnx            # only for scripts/export_detector.py (makes the Jetson's models/yolo11s.onnx)

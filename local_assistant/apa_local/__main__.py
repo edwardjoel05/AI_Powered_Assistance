@@ -53,10 +53,26 @@ def make_llm(cfg: Config) -> LocalLlm:
 
 def make_detector(cfg: Config):
     d = cfg.detection
-    model = str(cfg.resolve(d.model)) if d.source == "yolo" else d.model
-    if d.source == "yolo":
-        cfg.resolve(d.model).parent.mkdir(parents=True, exist_ok=True)
-    return create_detector(d.source, model, d.min_confidence, d.max_age_s)
+    source = d.source
+    if source == "auto":
+        # Same config on every machine: PyTorch YOLO where it's installed (Mac), the ONNX
+        # export through OpenCV where that file exists (Jetson), otherwise no detector.
+        import importlib.util
+        if importlib.util.find_spec("ultralytics") is not None:
+            source = "yolo"
+        elif cfg.resolve(d.model).with_suffix(".onnx").is_file():
+            source = "onnx"
+        else:
+            log.info("no object detector here (see docs/REFERENCE.md)")
+            return None
+    model = d.model
+    if source in ("yolo", "onnx"):
+        path = cfg.resolve(d.model)
+        if source == "onnx":
+            path = path.with_suffix(".onnx")  # models/yolo11s.pt -> models/yolo11s.onnx
+        path.parent.mkdir(parents=True, exist_ok=True)
+        model = str(path)
+    return create_detector(source, model, d.min_confidence, d.max_age_s)
 
 
 def detect(detector, frame):
@@ -616,8 +632,11 @@ def cmd_check(cfg: Config, args: argparse.Namespace) -> None:
         line(None, "object detector", "off (detection.source: none)")
     else:
         det = make_detector(cfg)
-        line(det is not None, "object detector", cfg.detection.source
-             + ("" if det is not None else " (pip install -r requirements-detector.txt)"))
+        kind = type(det).__name__ if det is not None else ""
+        line(det is not None, "object detector",
+             {"YoloDetector": "YOLO (PyTorch)", "OnnxDetector": "YOLO (ONNX through OpenCV)",
+              "SharedDetections": "V0.2's shared detections"}.get(kind, "")
+             or "none: Mac: pip install -r requirements-detector.txt; Jetson: copy models/yolo11s.onnx")
     from .tts import pick_backend
     backend = pick_backend(cfg.tts.backend)
     line(backend != "log", "speech output", backend)

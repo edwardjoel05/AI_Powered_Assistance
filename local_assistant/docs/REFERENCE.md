@@ -39,7 +39,10 @@ Tested on the Orin Nano Super (8 GB), JetPack 6.2, on Oct 25 2026.
 4. **Start:** `./scripts/start_llm_server.sh` in one terminal, `python -m apa_local run` in another.
 
 Still to set up on the vest:
-- **Detections:** V0.2 already runs the object detector. Add the 3 lines shown in
+- **Object detector on the Jetson (testing):** on a Mac run `python scripts/export_detector.py`,
+  then `scp models/yolo11s.onnx ted@192.168.55.1:~/AI_Powered_Assistance/local_assistant/models/`.
+  With `detection.source: auto` the Jetson then runs it through OpenCV (no PyTorch needed).
+- **Detections from V0.2 (the vest):** V0.2 already runs the object detector. Add the 3 lines shown in
   `apa_local/detection_share.py` to `V0.2/src/main.py` and set
   `detection.source: "file:/dev/shm/apa_detections.json"` in `config.yaml`, so the assistant
   uses V0.2's boxes (and depth, if passed) instead of running its own YOLO.

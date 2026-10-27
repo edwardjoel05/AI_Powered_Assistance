@@ -94,3 +94,27 @@ def test_create_detector_never_raises():
     assert create_detector("none") is None
     assert create_detector("bogus") is None
     assert isinstance(create_detector("file:/tmp/x.json"), SharedDetections)
+
+
+def test_coco_names_and_onnx_missing_file():
+    from apa_local.detections import _coco_names
+    names = _coco_names()
+    assert len(names) == 80 and names[13] == "bench" and names[56] == "chair" and names[59] == "bed"
+    assert create_detector("onnx", "/nonexistent/yolo11s.onnx") is None
+
+
+def test_auto_detector_picks_onnx_when_only_the_file_exists(tmp_path, monkeypatch):
+    import importlib.util
+
+    import apa_local.__main__ as m
+    from apa_local.config import Config
+    cfg = Config()
+    cfg.detection.source = "auto"
+    cfg.detection.model = str(tmp_path / "yolo11s.pt")
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda n, *a: None if n == "ultralytics" else real(n, *a))
+    assert m.make_detector(cfg) is None                      # no file yet -> no detector
+    calls = []
+    monkeypatch.setattr(m, "create_detector", lambda src, model, *a: calls.append((src, model)) or "det")
+    (tmp_path / "yolo11s.onnx").write_bytes(b"x")
+    assert m.make_detector(cfg) == "det" and calls == [("onnx", str(tmp_path / "yolo11s.onnx"))]

@@ -25,7 +25,8 @@ camera:
   read_width: 960        # sharper photo for "read the sign"-type questions; 0 = off
 
 detection:
-  source: yolo           # Mac/tests: run YOLO here. Jetson with V0.2: "file:/dev/shm/apa_detections.json"
+  source: auto           # auto = YOLO via PyTorch if installed (Mac), else models/yolo11s.onnx via OpenCV
+                         # (Jetson), else none. With V0.2 sharing boxes: "file:/dev/shm/apa_detections.json"
   model: models/yolo11s.pt
   min_confidence: 0.25
 
