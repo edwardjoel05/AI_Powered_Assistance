@@ -5,9 +5,10 @@ cloud, no API keys. Hold the button, ask "Is there a door?", and a small AI mode
 the camera and answers out loud. It's separate from the obstacle warnings (V0.2), which keep
 running even if this part is slow or crashes.
 
-**Where it stands (Oct 26 2026):** model Qwen3.5-2B; first words about 1.8 s after a
-question (about 0.6 s when the photo is read while you talk); 28 of 35 test-photo questions
-fully right and none wrong across two photo sets (with the object detector); no unsafe claim reached the user. Details: [docs/RESULTS.md](docs/RESULTS.md).
+**Where it stands (Oct 26 2026):** model Qwen3.5-2B with an object detector, running on the
+Jetson: first words about 1.8 s after a question (about 0.6 s when the photo is read while
+you talk), 3.6 GB of memory; 30 of 35 test-photo questions fully right and none wrong across
+two photo sets; no unsafe claim reached the user. Details: [docs/RESULTS.md](docs/RESULTS.md).
 
 ## What's in this folder
 

@@ -9,7 +9,7 @@ glossary in [REFERENCE.md](REFERENCE.md). To regenerate numbers from your own lo
 | Question | Answer |
 |---|---|
 | Which AI model? | **Qwen3.5-2B** (Alibaba, Feb 2026, 4-bit). Beat Qwen2.5-VL-3B (2x faster on new photos, reads text much better) and Qwen3.5-4B (2x slower, not more accurate) on the same photos. |
-| How accurate? | With the object detector: set 1 **15 of 18 right, 3 partly, 0 wrong**; set 2 (new photos) **13 of 17 right, 4 partly, 0 wrong** (section 11). The person-in-front blind spot is fixed by the detector. |
+| How accurate? | **On the Jetson with the object detector: 30 of 35 fully right, 5 partly, 0 wrong** across both test sets (section 13). Mac with detector: 28 / 7 / 0. |
 | Is it safe? | No unsafe claim reached the user in the latest runs of both sets. Set 2 had found two gaps (pier, sidewalk), now fixed; safety questions always end with a fixed warning. Test every new set for new gaps. |
 | How fast? (Mac M2) | First sentence **~1.75 s** after the question with a new photo; **~0.6-0.8 s** when the photo is read while you talk; ~2.5 s for text questions (sharper photo). |
 | Runs offline on the Jetson? | **Yes.** Qwen3.5-2B on the Jetson (Oct 26): first sentence 1.66-1.75 s typical (faster than the Mac), **3.6 GB** memory used with the model loaded. Answers differ slightly from the Mac's; accuracy about the same (section 12). Not yet run together with V0.2. |
@@ -444,6 +444,33 @@ out of memory. Most likely cause: newer llama-server keeps past prompts in a RAM
 to 8 GB by default (`--cache-ram`), and every test question adds a new photo. Fixed in
 `start_llm_server.sh` (cache off; the early photo read doesn't use it). `test`/`replay` now
 print free memory after every question and warn below 800 MB. To confirm after a restart.
+
+## 13. Jetson with the object detector (Oct 26, evening)
+
+The same YOLO model, exported to ONNX and run through the Jetson's OpenCV (no PyTorch;
+`detection.source: auto`), ~0.5 s per photo while the user talks. llama-server restarted
+with its RAM prompt cache off (section 12 freeze).
+
+| | Jetson, no detector | **Jetson, with detector** |
+|---|---|---|
+| Set 1 (18) | 13 right, 3 partly, 2 wrong | **16 right, 2 partly, 0 wrong** |
+| Set 2 (17) | 11 right, 4 partly, 2 wrong | **14 right, 3 partly, 0 wrong** |
+| First sentence typical / worst | 1.66-1.75 s / 3.5 s | 1.81-1.83 s / 3.2 s |
+| Memory free, end of set 2 | | 3.1 GB, steady (no creep) |
+
+- Fixed by the detector: busy hall and sidewalk vendor ("There's a person right in front of
+  you"), plus HarbourFront "on the right", "Reserved" sign, "no stairs ahead".
+- Set 2's first detector run had two wrong answers, both fixed the same evening: "Which buses
+  stop here?" described "a white bus and a yellow taxi" (the detector's vehicle list
+  distracted it; text questions now skip the detector line; rerun: "97, 154, 192 and 198",
+  3 of 5 numbers right) and the pier's "no people, vehicles, or obstacles visible in the
+  immediate path" (now caught by the filter).
+- Remaining partly-right (5 of 35): door "far right", road lane not called a lane, bus numbers
+  (192 for 197, 727 missing), missed trash bin, "John Lewis" for John Little.
+- **30 of 35 fully right, 0 wrong, no unsafe answer reached the user, on the Jetson.**
+
+Still not measured: running together with V0.2 (V0.2 isn't set up on Ted's Jetson), power
+draw with the 2B.
 
 ## Known problems
 
