@@ -44,6 +44,13 @@ if [ -z "$BIN" ]; then
 fi
 
 COMMON=(-c "$CTX" -ngl 99 -np 1 --port "$PORT" --host 127.0.0.1)
+# Newer llama-server keeps old prompts in a RAM cache of up to 8 GB by default. On the
+# 8 GB Jetson that cache grew with every new photo until the board ran out of memory and
+# froze (Oct 26, after ~80 test questions). We don't use it: reading the photo early reuses
+# the slot's own memory, not this cache. Off unless CACHE_RAM_MB is set.
+if "$BIN" --help 2>&1 | grep -q -- "--cache-ram"; then
+  COMMON+=(--cache-ram "${CACHE_RAM_MB:-0}")
+fi
 
 # Older usage: MODEL=ggml-org/SomeModel-GGUF downloads straight from Hugging Face.
 if [[ "$MODEL" == */* ]]; then

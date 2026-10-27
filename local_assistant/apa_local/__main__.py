@@ -566,7 +566,10 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
             print(f"  detector: {detection_summary(seen) or 'nothing relevant'}")
         print(f"  {'should say' if graded else 'before'}: {r.get('answer', '')}")
         print(f"  now:    {res.text}")
-        print(f"  [{timing_line(res)}]")
+        free = memory_snapshot().get("memory_free_mb")  # Linux/Jetson only
+        print(f"  [{timing_line(res)}" + (f"; memory free {free} MB" if free else "") + "]")
+        if free and int(free) < 800:
+            print("  WARNING: memory is nearly full; stop and restart llama-server before it freezes")
     print(f"\nfirst sentence typical {statistics.median(firsts):.2f}s, worst {max(firsts):.2f}s "
           f"(new image each time). Rows appended to {out}")
 

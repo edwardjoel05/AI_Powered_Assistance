@@ -437,6 +437,14 @@ Takeaway: accuracy on the Jetson is about the same as the Mac, not identical; te
 for the presentation should come from the Jetson. Next: the detector on the Jetson, then
 running together with V0.2.
 
+**Jetson freeze (Oct 26, ~9 pm).** During the third test run of the evening (about 80
+questions in), answers slowed 5x (photo reading 5.75 s instead of ~1.1 s, writing 17 tok/s
+instead of 31) and then the Jetson stopped responding to SSH while still answering ping:
+out of memory. Most likely cause: newer llama-server keeps past prompts in a RAM cache of up
+to 8 GB by default (`--cache-ram`), and every test question adds a new photo. Fixed in
+`start_llm_server.sh` (cache off; the early photo read doesn't use it). `test`/`replay` now
+print free memory after every question and warn below 800 MB. To confirm after a restart.
+
 ## Known problems
 
 | Problem | Status |
