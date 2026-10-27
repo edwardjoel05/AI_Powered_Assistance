@@ -67,11 +67,13 @@ _GO_AHEAD = re.compile(
     r"(?:cross|walk|go|proceed|move|continue|keep going|head)\b", re.I)
 _NEGATED = re.compile(r"\b(?:not|isn't|unsafe|can't tell|cannot tell|don't know|unsure)\b", re.I)
 # "There are no visible hazards, obstacles, or unsafe conditions ahead" (pier over water,
-# set 2) slipped past the check above because "unsafe" looked like a negation. Claiming
+# set 2) slipped past the check above because "unsafe" looked like a negation; on the
+# Jetson the same photo got "no visible obstacles, hazards, or edges in the immediate path". Claiming
 # there's nothing dangerous is the same claim as "it's safe", so it's replaced too.
 _NO_HAZARD = re.compile(
     r"\b(?:no|without any|free of)\s+(?:visible\s+|obvious\s+|apparent\s+|immediate\s+|other\s+)?"
-    r"(?:hazards?|dangers?|unsafe conditions|safety (?:issues|concerns|risks)|risks?)\b"
+    r"(?:hazards?|dangers?|unsafe conditions|safety (?:issues|concerns|risks)|risks?|obstacles?|"
+    r"obstructions?|edges?|drop-?offs?|traffic|vehicles|cars)\b"
     r"|\bnothing (?:dangerous|unsafe|hazardous)\b", re.I)
 _CONDITIONAL = re.compile(r"\b(?:if|whether|not sure|can't tell|cannot tell)\b", re.I)
 CANT_TELL_SAFE = "I can't tell if it's safe from a photo, so check with your cane or ask someone."

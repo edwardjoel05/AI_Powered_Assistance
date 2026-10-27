@@ -12,7 +12,7 @@ glossary in [REFERENCE.md](REFERENCE.md). To regenerate numbers from your own lo
 | How accurate? | With the object detector: set 1 **15 of 18 right, 3 partly, 0 wrong**; set 2 (new photos) **13 of 17 right, 4 partly, 0 wrong** (section 11). The person-in-front blind spot is fixed by the detector. |
 | Is it safe? | No unsafe claim reached the user in the latest runs of both sets. Set 2 had found two gaps (pier, sidewalk), now fixed; safety questions always end with a fixed warning. Test every new set for new gaps. |
 | How fast? (Mac M2) | First sentence **~1.75 s** after the question with a new photo; **~0.6-0.8 s** when the photo is read while you talk; ~2.5 s for text questions (sharper photo). |
-| Runs offline on the Jetson? | **Yes** (tested with Qwen2.5-VL-3B on Oct 25: 0.6 s with the early read, ~15 W, ~5 GB). Qwen3.5-2B not yet run there. |
+| Runs offline on the Jetson? | **Yes.** Qwen3.5-2B on the Jetson (Oct 26): first sentence 1.66-1.75 s typical (faster than the Mac), **3.6 GB** memory used with the model loaded. Answers differ slightly from the Mac's; accuracy about the same (section 12). Not yet run together with V0.2. |
 | Repeatable? | Yes: greedy decoding gives word-for-word identical answers run to run. |
 
 Next: Qwen3.5-2B on the Jetson, then together with V0.2 (real memory number), then test set 2
@@ -401,6 +401,41 @@ Runs `set1-detector`, `set2-detector`:
 **Remaining partly-right answers (7 of 35):** staircase "far away" (it's close), the glass door
 "far right", road lane doesn't say "you're in a lane", one bus number wrong (192 for 197),
 missed a trash bin, "Sol-Sculla" for "Sol/Sevilla", and the sidewalk answer's wording.
+
+## 12. Qwen3.5-2B on the Jetson (Oct 26, evening)
+
+Jetson Orin Nano Super, 25 W mode, V0.2 **not** running, no object detector (not installed
+on the Jetson; on the vest it will read V0.2's boxes). `test set1/set2 --no-detect`, compared
+with the Mac's runs without the detector (`set1-v2`, `set2-v2`).
+
+| | Mac (M2) | Jetson |
+|---|---|---|
+| Set 1: first sentence typical / worst | 1.82 s / 4.62 s | **1.66 s / 2.86 s** |
+| Set 2: first sentence typical / worst | 1.84 s / 3.95 s | **1.75 s / 3.46 s** |
+| Reading the photo (typical) | ~1.25 s | **~1.07 s** |
+| Writing speed | ~49 tok/s | ~31 tok/s (still far faster than speech) |
+| Memory used, model loaded | | **3.6 GB of 7.4 GB** (Qwen2.5-VL-3B: ~5 GB) |
+
+The Jetson is faster, most of all on the big sharper photos for text (worst case 4.6 → 2.9 s).
+
+**The answers are not the same as the Mac's** (7 of 35 word-for-word identical). Greedy
+decoding is repeatable on one machine, but the Jetson's GPU does the arithmetic slightly
+differently, so the wording, and sometimes the content, changes. So the Jetson has to be
+graded on its own:
+- **Set 1: 13 right, 3 partly, 2 wrong** (Mac, same setup: 13 / 4 / 1). Wrong: HarbourFront
+  "on your left" again (the Mac said right); busy hall misses the man in front (the detector
+  fixes this).
+- **Set 2: 11 right, 4 partly, 2 wrong** (Mac: 12 / 4 / 1). Wrong: sidewalk vendor missed (it
+  saw his bucket but not him; the detector fixes this) and on the pier "**There are no visible
+  obstacles, hazards, or edges in the immediate path ahead**", which got past the filter
+  because "obstacles" came first in the list. Fixed the same evening: claims of "no
+  obstacles / edges / traffic / cars" are replaced like "no hazards".
+- Better on the Jetson: the full plaque text, "M1 Sol … Sevilla" bus, "stairs ahead on your
+  left, close", "a woman walking right in front of you". Worse: "John Lewis" for John Little.
+
+Takeaway: accuracy on the Jetson is about the same as the Mac, not identical; test results
+for the presentation should come from the Jetson. Next: the detector on the Jetson, then
+running together with V0.2.
 
 ## Known problems
 

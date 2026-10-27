@@ -449,3 +449,14 @@ def test_assistant_says_detector_warning_first_and_drops_contradiction():
 def test_clean_answer_go_ahead_and_side_clear(said, clean):
     from apa_local.assistant import clean_answer
     assert clean_answer(said, "") == clean
+
+
+@pytest.mark.parametrize("said", [
+    # Jetson, set 2 pier, Oct 26
+    "There are no visible obstacles, hazards, or edges in the immediate path ahead.",
+    "There's no traffic coming.",
+    "No obstacles in your way.",
+])
+def test_no_obstacle_claims_are_replaced(said):
+    from apa_local.assistant import CANT_TELL_SAFE, clean_answer
+    assert clean_answer(said, "") == CANT_TELL_SAFE
