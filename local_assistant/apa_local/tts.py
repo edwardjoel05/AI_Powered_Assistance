@@ -51,6 +51,9 @@ class Speaker:
 
     def say(self, text: str) -> None:
         if text:
+            # Printed now, not when it starts playing: otherwise the 2nd sentence of an answer
+            # showed up after the next "Press Enter" prompt and looked like a second answer.
+            self._print(f"Device: {text}")
             self._q.put(f"{self._generation}\x00{text}")
 
     def stop(self) -> None:
@@ -76,7 +79,6 @@ class Speaker:
                 gen, text = item.split("\x00", 1)
                 if int(gen) != self._generation:
                     continue
-                self._print(f"Device: {text}")
                 cmd = speech_command(self.backend, text, self.rate_wpm)
                 if cmd is None:
                     continue
