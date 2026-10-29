@@ -519,6 +519,20 @@ same sets with the detector (`lfm3-tune1-set1/2`):
   Qwen stays 28 / 7 / 0.
 - Speed: first sentence typical 1.59 s (set 1), 1.76 s (set 2).
 
+### LFM3 and reading the photo early (Mac, Oct 29)
+
+`bench --runs 5 --prewarm` on the selfie photo:
+
+| Photo read while the user talks | Qwen3.5-2B | LFM3 (default) | **LFM3 + `--swa-full`** |
+|---|---|---|---|
+| New tokens left at release | 16-24 | 516 of ~714 | **16-22** |
+| First sentence typical (range) | 0.62 s (0.43-1.02) | 1.30 s (1.13-1.53) | **0.44 s (0.28-0.76)** |
+
+LFM3's sliding-window attention layers had their cache trimmed by default, so after release
+it read the photo again; `--swa-full` keeps the full window (a little more memory at 4K
+context) and the early read works. With it, LFM3 starts answering **faster than Qwen** both
+with a new photo (1.5 s vs 1.9 s) and with the photo read early (0.44 s vs 0.62 s).
+
 ## Known problems
 
 | Problem | Status |
