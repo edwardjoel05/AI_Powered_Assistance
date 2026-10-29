@@ -503,6 +503,22 @@ Both with the object detector, `test set1/set2` (labels `lfm3b-set1/2`, `set1/2-
 smaller, better at reading text and sides; worth re-testing as it matures. Not yet on the
 Jetson (needs a llama.cpp rebuild, b11960+).
 
+### LFM3 tuning, round 1 (`lfm3` branch, Oct 29)
+
+Three prompt lines ("always say what you actually see, not just yes or no", "glass doors are
+doors", "when a sign lists several things, like bus routes, read all of them"), run on the
+same sets with the detector (`lfm3-tune1-set1/2`):
+
+- Set 1: **16 right, 1 partly, 1 wrong**; set 2: **12 / 4 / 1** (total 28 / 5 / 2; before
+  tuning 26 / 5 / 4). Glass office doors found ("There are glass doors ahead"); hallway now
+  mentions the person ahead. Still wrong: walkway exit "straight ahead" (it's left) and the bus
+  stop's routes (reads only the stop number 20029).
+- Three answers were only the safety warning (the model claimed the path was clear and the
+  filter removed it). New for both models: when that happens, the device says what the detector
+  saw ("I can see 3 people ahead, farther away."). With that, LFM3 would be **30 / 3 / 2**,
+  Qwen stays 28 / 7 / 0.
+- Speed: first sentence typical 1.59 s (set 1), 1.76 s (set 2).
+
 ## Known problems
 
 | Problem | Status |
