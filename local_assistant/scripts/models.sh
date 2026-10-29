@@ -25,8 +25,10 @@ model_preset() {
     qwen3-vl-2b)   MODEL_REPO="Qwen/Qwen3-VL-2B-Instruct-GGUF"; MODEL_FLAGS=("${QWEN_VL_SAMPLING[@]}") ;;
     qwen3-vl-4b)   MODEL_REPO="Qwen/Qwen3-VL-4B-Instruct-GGUF"; MODEL_FLAGS=("${QWEN_VL_SAMPLING[@]}") ;;
     qwen2.5-vl-3b) MODEL_REPO="ggml-org/Qwen2.5-VL-3B-Instruct-GGUF" ;;
-    # Liquid's card recommends repeat penalty 1.1 (the assistant sends temperature 0 itself)
-    lfm3-vl-2b)    MODEL_REPO="LiquidAI/LFM3-VL-2B-GGUF"; MODEL_FLAGS=(--repeat-penalty 1.1) ;;
+    # Liquid's card recommends repeat penalty 1.1 (the assistant sends temperature 0 itself).
+    # LFM3 reasons before answering by default; without --reasoning off its whole 120-token
+    # budget went to hidden thinking and most answers came back empty (Mac, Oct 29).
+    lfm3-vl-2b)    MODEL_REPO="LiquidAI/LFM3-VL-2B-GGUF"; MODEL_FLAGS=(--reasoning off --repeat-penalty 1.1) ;;
     *) return 1 ;;
   esac
 }

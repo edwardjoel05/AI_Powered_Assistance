@@ -8,12 +8,15 @@ so nothing extra has to be built on the Jetson.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Callable, Iterable, Iterator
+
+log = logging.getLogger(__name__)
 
 # A sentence ends at . ! or ? (optionally followed by a closing quote or bracket) and then
 # whitespace. Without the quote case, 'says "Ted's Hoot Beer." There's also...' counted as
@@ -135,6 +138,7 @@ class LocalLlm:
         first: list[float] = []
         timings: dict = {}
         usage: dict = {}
+        reasoning: list[int] = [0]  # hidden "thinking" pieces the server sent separately
 
         def sentence_cb(s: str) -> None:
             if not first:
@@ -151,7 +155,10 @@ class LocalLlm:
                         if event.get("usage"):
                             usage.update(event["usage"])
                         for choice in event.get("choices") or []:
-                            yield (choice.get("delta") or {}).get("content") or ""
+                            delta = choice.get("delta") or {}
+                            if delta.get("reasoning_content"):
+                                reasoning[0] += 1
+                            yield delta.get("content") or ""
                 text = stream_sentences(deltas(), sentence_cb, self.max_sentences)
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", errors="replace")[:300]
@@ -159,6 +166,10 @@ class LocalLlm:
         except (urllib.error.URLError, OSError, TimeoutError) as e:
             raise LlmUnavailable(f"LLM server not reachable at {self.base_url}: {e}") from e
 
+        if reasoning[0] and not text.strip():
+            # LFM3 on Oct 29: every answer empty because the model spent max_tokens thinking.
+            log.warning("the model only 'thought' and gave no answer; start llama-server with "
+                        "--reasoning off (scripts/models.sh does this for known models)")
         return LlmResult(
             text=text,
             first_sentence_s=first[0] if first else None,

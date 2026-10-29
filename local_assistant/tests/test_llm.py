@@ -159,3 +159,34 @@ def test_token_count_blank_when_timings_missing():
         assert r.prompt_tokens == 19
     finally:
         s.close()
+
+
+def test_warns_when_model_only_thinks(caplog):
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from apa_local.llm import LocalLlm
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for piece in ["Let me", " look at", " the image"]:
+                ev = {"choices": [{"delta": {"reasoning_content": piece}}]}
+                self.wfile.write(f"data: {json.dumps(ev)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with caplog.at_level("WARNING"):
+            r = LocalLlm(f"http://127.0.0.1:{srv.server_port}/v1").chat([{"role": "user", "content": "x"}])
+        assert r.text == "" and "--reasoning off" in caplog.text
+    finally:
+        srv.shutdown()
