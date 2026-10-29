@@ -13,7 +13,7 @@
 # (it would add seconds). Sampling flags follow Qwen's model cards for image questions; the
 # assistant still sends its own temperature (0, see config.yaml).
 
-DEFAULT_MODEL="qwen3.5-2b"
+DEFAULT_MODEL="lfm3-vl-2b"  # lfm3 branch; qwen3.5-2b on local-llm
 QWEN_VL_SAMPLING=(--top-k 20 --top-p 0.8)  # no presence penalty: it hurt short answers (docs/RESULTS.md)
 
 # Sets MODEL_REPO and MODEL_FLAGS (array) for preset $1. Returns 1 for unknown names.

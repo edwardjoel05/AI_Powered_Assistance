@@ -57,7 +57,7 @@ def run(script, env, *args):
 @needs_bash
 def test_download_default_picks_q4km_and_f16_encoder(fakes):
     env, tmp, log = fakes
-    r = run("download_llm.sh", env)
+    r = run("download_llm.sh", env, "qwen3.5-2b")
     assert r.returncode == 0, r.stderr
     got = sorted(p.name for p in (tmp / "models" / "qwen3.5-2b").iterdir())
     assert got == ["Qwen3.5-2B-Q4_K_M.gguf", "mmproj-F16.gguf"]
@@ -70,7 +70,8 @@ def test_download_default_picks_q4km_and_f16_encoder(fakes):
 def test_start_uses_downloaded_files_with_thinking_off(fakes):
     env, tmp, _ = fakes
     run("download_llm.sh", env, "qwen3.5-2b")
-    r = run("start_llm_server.sh", env)
+    r = subprocess.run(["bash", str(SCRIPTS / "start_llm_server.sh")],
+                       env=dict(env, MODEL="qwen3.5-2b"), capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert "Qwen3.5-2B-Q4_K_M.gguf --mmproj" in r.stdout and "mmproj-F16.gguf" in r.stdout
     assert "--reasoning off" in r.stdout and "--top-k 20" in r.stdout and "-c 4096" in r.stdout
