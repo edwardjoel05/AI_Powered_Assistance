@@ -131,3 +131,20 @@ def test_no_one_in_path_is_corrected_by_a_person_seen_ahead():
     tiny = Seen("person", 0.8, 0.48, 0.45, 0.50, 0.52)
     assert finish_answer("No, there is no one directly in your path.", "", "Is anyone in my way?",
                          [tiny]).startswith("No, there is no one")
+
+
+def test_detector_description_when_filter_left_only_warnings():
+    from apa_local.assistant import CANT_TELL_SAFE
+    from apa_local.detections import describe
+    far = [Seen("person", 0.8, 0.40, 0.45, 0.44, 0.55), Seen("person", 0.8, 0.50, 0.45, 0.54, 0.55),
+           Seen("bench", 0.9, 0.40, 0.50, 0.60, 0.85)]
+    assert describe(far) == "I can see 2 people ahead, farther away, and a bench ahead, close."
+    # ramp, LFM3: the model said the path was safe; only the warning was left
+    out = finish_answer("The path ahead is clear and safe to walk.", "", "Is the path ahead clear?", far)
+    assert out.startswith("I can see 2 people ahead") and out.endswith(CANT_TELL_SAFE)
+    # a real description is left alone
+    out = finish_answer("A wooden ramp goes ahead with railings.", "", "Is the path ahead clear?", far)
+    assert "I can see" not in out
+    # with a path warning, no extra description (it would repeat the warning)
+    out = finish_answer("No obstacles here.", "", "Is the sidewalk clear?", [VENDOR])
+    assert out.startswith("There's a person right in front of you.") and "I can see" not in out

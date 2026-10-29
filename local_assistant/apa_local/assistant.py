@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from .commands import HELP_TEXT, Command, Kind, parse
-from .detections import Seen, path_warning, person_nearby, prompt_text
+from .detections import Seen, describe, path_warning, person_nearby, prompt_text
 from .hardware import Hardware
 from .llm import LlmResult, LlmUnavailable, LocalLlm
 from .profile import Onboarding, UserProfile
@@ -151,6 +151,12 @@ def is_path_question(question: str) -> bool:
     return bool(_PATH_QUESTION.search(question or ""))
 
 
+def informative(text: str, warning: str = "") -> bool:
+    """True if the answer says anything beyond the fixed warnings."""
+    fixed = {CANT_TELL_SAFE, CROSSING_NOTE, warning}
+    return any(x.strip() and x.strip() not in fixed for x in _SENTENCES.split(text or ""))
+
+
 def finish_answer(text: str, name: str, question: str, seen: list[Seen] | None = None) -> str:
     """clean_answer, the detector's path warning and the fixed safety note: exactly what the
     device would say."""
@@ -161,6 +167,13 @@ def finish_answer(text: str, name: str, question: str, seen: list[Seen] | None =
         text = " ".join(dict.fromkeys(s for s in kept if s))
         if is_path_question(question) and warning not in text:
             text = f"{warning} {text}".strip()
+    described = "" if warning else describe(seen)  # a path warning already says the key thing
+    if described and not informative(text, warning):
+        # Everything the model said was unsafe and got replaced: say what the detector saw
+        # (ramp, people by a bus, sidewalk vendor; LFM3 and Qwen, Oct 29).
+        parts = [x for x in _SENTENCES.split(text) if x]
+        at = 1 if parts and parts[0] == warning else 0
+        text = " ".join(parts[:at] + [described] + parts[at:])
     return f"{text} {safety_note(question, text)}".strip()
 
 
@@ -436,6 +449,10 @@ class Assistant:
                 body = " ".join(x for x in (drop_contradictions(s, warning, nearby)
                                             for s in _SENTENCES.split(body)) if x)
             result.text = f"{lead} {body}".strip()
+            described = "" if warning else describe(seen)
+            if described and not informative(result.text, warning):
+                self.speak(described)
+                result.text = f"{result.text} {described}".strip()
             note = safety_note(question, result.text)
             if note:
                 self.speak(note)
