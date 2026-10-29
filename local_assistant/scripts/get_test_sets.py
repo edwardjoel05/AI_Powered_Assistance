@@ -1,4 +1,4 @@
-"""Download the test photos for test_sets/set1 and test_sets/set2, at most 1280 px wide.
+"""Download the test photos for test_sets/set1, set2 and unseen, at most 1280 px wide.
 
     python scripts/get_test_sets.py              # both sets
     python scripts/get_test_sets.py set2         # one set
@@ -59,6 +59,25 @@ SETS = {
         "14_train_platform.jpg": ICDAR + "img_5.jpg",
         "15_sidewalk_vendor.jpg": DA1 + "demo3.png",
     },
+    # Held out: never tune on these (see test_sets/README.md). Written Oct 29 2026 before any
+    # model saw them. ("url", keep_top) keeps only the top fraction of the photo.
+    "unseen": {
+        "01_boardwalk_path.jpg": RAW + "THUDM/CogVLM/main/openai_demo/demo.jpg",
+        "02_people_walking_toward.jpg": RAW + "pytorch/vision/main/gallery/assets/FudanPed00054.png",
+        "03_highway.jpg": RAW + "IDEA-Research/Grounded-Segment-Anything/main/assets/car/frame_0001.png",
+        "04_seafront_street_car.jpg": RAW + "nianticlabs/monodepth2/master/assets/test_image.jpg",
+        "05_parked_classic_cars.jpg": RAW + "facebookresearch/sam2/main/notebooks/images/cars.jpg",
+        "06_skateboarder_ahead.jpg": RAW + "pytorch/vision/main/gallery/assets/person1.jpg",
+        "07_living_room.jpg": RAW + "IDEA-Research/Grounded-Segment-Anything/main/assets/demo9.jpg",
+        "08_colorful_stools.jpg": RAW + "IDEA-Research/Grounded-Segment-Anything/main/assets/demo3.jpg",
+        "09_lobby_reception.jpg": ICDAR + "img_3.jpg",
+        "10_sidewalk_bikes_dusk.jpg": DA2 + "demo16.jpg",
+        "11_market_and_speed_signs.jpg": (RAW + "JaidedAI/EasyOCR/master/examples/example3.png", 0.72),
+        "12_boarding_pass.jpg": RAW + "PaddlePaddle/PaddleOCR/main/deploy/ios_demo/PaddleOCRDemo/Resources/SampleImages/general_ocr_002.jpg",
+        "13_restaurant_receipt.jpg": RAW + "open-mmlab/mmocr/main/demo/demo_kie.jpeg",
+        "14_drink_bottle.jpg": QWEN + "ocr/ocr_example1.jpg",
+        "15_parked_pickup_truck.jpg": RAW + "facebookresearch/segment-anything/main/notebooks/images/truck.jpg",
+    },
 }
 WIDTH = 1280
 
@@ -66,7 +85,8 @@ WIDTH = 1280
 def download_set(name: str, force: bool) -> None:
     out = Path(__file__).resolve().parents[1] / "test_sets" / name
     out.mkdir(parents=True, exist_ok=True)
-    for photo, url in SETS[name].items():
+    for photo, source in SETS[name].items():
+        url, keep_top = source if isinstance(source, tuple) else (source, 1.0)
         dest = out / photo
         if dest.exists() and not force:
             continue
@@ -75,6 +95,8 @@ def download_set(name: str, force: bool) -> None:
         except OSError as e:
             sys.exit(f"couldn't download {url}: {e}")
         img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        if keep_top < 1.0:  # e.g. drop the OCR results printed under a sample photo
+            img = img[: int(img.shape[0] * keep_top)]
         h, w = img.shape[:2]
         if w > WIDTH:  # keep the shape, average pixels
             img = cv2.resize(img, (WIDTH, round(h * WIDTH / w)), interpolation=cv2.INTER_AREA)
