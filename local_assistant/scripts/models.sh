@@ -28,7 +28,10 @@ model_preset() {
     # Liquid's card recommends repeat penalty 1.1 (the assistant sends temperature 0 itself).
     # LFM3 reasons before answering by default; without --reasoning off its whole 120-token
     # budget went to hidden thinking and most answers came back empty (Mac, Oct 29).
-    lfm3-vl-2b)    MODEL_REPO="LiquidAI/LFM3-VL-2B-GGUF"; MODEL_FLAGS=(--reasoning off --repeat-penalty 1.1) ;;
+    # --swa-full: LFM3 has sliding-window attention layers; by default llama.cpp trims their
+    # cache, which stopped the early photo read from being reused (516 of 714 tokens read
+    # again after release, Mac Oct 29). Keeping the full window costs a little memory at 4K.
+    lfm3-vl-2b)    MODEL_REPO="LiquidAI/LFM3-VL-2B-GGUF"; MODEL_FLAGS=(--reasoning off --repeat-penalty 1.1 --swa-full) ;;
     *) return 1 ;;
   esac
 }
