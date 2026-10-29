@@ -6,10 +6,12 @@
 #   qwen3-vl-2b     Qwen/Qwen3-VL-2B-Instruct-GGUF          official Qwen files
 #   qwen3-vl-4b     Qwen/Qwen3-VL-4B-Instruct-GGUF          official Qwen files
 #   qwen2.5-vl-3b   ggml-org/Qwen2.5-VL-3B-Instruct-GGUF    tested Oct 25 (docs/RESULTS.md); fallback
+#   lfm3-vl-2b      LiquidAI/LFM3-VL-2B-GGUF                Liquid AI, Oct 2026. 1.10 GB + 0.38 GB encoder.
+#                                                           Needs llama.cpp b11960 (Oct 28 2026) or newer.
 #
 # Qwen3.5 thinks before answering by default in some sizes; --reasoning off turns that off
 # (it would add seconds). Sampling flags follow Qwen's model cards for image questions; the
-# assistant still sends its own temperature (0.3, see config.yaml).
+# assistant still sends its own temperature (0, see config.yaml).
 
 DEFAULT_MODEL="qwen3.5-2b"
 QWEN_VL_SAMPLING=(--top-k 20 --top-p 0.8)  # no presence penalty: it hurt short answers (docs/RESULTS.md)
@@ -23,11 +25,13 @@ model_preset() {
     qwen3-vl-2b)   MODEL_REPO="Qwen/Qwen3-VL-2B-Instruct-GGUF"; MODEL_FLAGS=("${QWEN_VL_SAMPLING[@]}") ;;
     qwen3-vl-4b)   MODEL_REPO="Qwen/Qwen3-VL-4B-Instruct-GGUF"; MODEL_FLAGS=("${QWEN_VL_SAMPLING[@]}") ;;
     qwen2.5-vl-3b) MODEL_REPO="ggml-org/Qwen2.5-VL-3B-Instruct-GGUF" ;;
+    # Liquid's card recommends repeat penalty 1.1 (the assistant sends temperature 0 itself)
+    lfm3-vl-2b)    MODEL_REPO="LiquidAI/LFM3-VL-2B-GGUF"; MODEL_FLAGS=(--repeat-penalty 1.1) ;;
     *) return 1 ;;
   esac
 }
 
-model_names() { echo "qwen3.5-2b qwen3.5-4b qwen3-vl-2b qwen3-vl-4b qwen2.5-vl-3b"; }
+model_names() { echo "qwen3.5-2b qwen3.5-4b qwen3-vl-2b qwen3-vl-4b qwen2.5-vl-3b lfm3-vl-2b"; }
 
 # Picks the files a preset needs from a list of file names on stdin (one per line):
 # the Q4_K_M language model and the image encoder (F16 preferred, then Q8_0, then any).

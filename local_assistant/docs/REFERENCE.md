@@ -60,6 +60,7 @@ Still to set up on the vest:
 | `qwen3.5-2b` (default) | Qwen3.5, Feb 2026, 2B. Tested Oct 26, best so far | `./scripts/download_llm.sh` | 1.28 + 0.67 GB |
 | `qwen3.5-4b` | Qwen3.5 4B. Tested Oct 26: ~2x slower, not more accurate; too big next to V0.2 | `./scripts/download_llm.sh qwen3.5-4b` | ~2.7 + 0.67 GB |
 | `qwen2.5-vl-3b` | Qwen2.5-VL, Jan 2025, 3B. Tested Oct 25; the fallback | `./scripts/download_llm.sh qwen2.5-vl-3b` | 1.8 + 0.8 GB |
+| `lfm3-vl-2b` | Liquid AI LFM3-VL-2B, Oct 2026. Liquid reports it ahead of Qwen3.5-2B (avg 71.4 vs 64.0). Needs llama.cpp b11960+ (Oct 28 2026) | `./scripts/download_llm.sh lfm3-vl-2b` | 1.10 + 0.38 GB |
 | `qwen3-vl-2b` / `qwen3-vl-4b` | Qwen3-VL, Sep 2025 (official Qwen files). Not tested | `./scripts/download_llm.sh qwen3-vl-4b` | ~1.1 / ~2.5 GB + encoder |
 
 Start a specific one with `MODEL=<name> ./scripts/start_llm_server.sh`. Thinking mode is off
