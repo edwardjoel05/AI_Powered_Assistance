@@ -143,6 +143,20 @@ def prompt_text(seen: list[Seen] | None) -> str:
             f"don't read the list out. Detector found: {found}.")
 
 
+def person_nearby(seen: list[Seen] | None) -> str:
+    """"There's a person ahead, close." for the nearest person the detector saw ahead (not
+    beside or far away), else "". Used to correct "there's no one in your path" (LFM3 said
+    that twice with a man a few steps ahead, Oct 29)."""
+    if not seen:
+        return ""
+    near = [s for s in relevant(seen) if s.label == "person" and s.x1 < 0.65 and s.x2 > 0.35
+            and closeness(s) != "farther away"]
+    if not near:
+        return ""
+    s = max(near, key=lambda s: s.height)
+    return f"There's a person {position(s)}, {closeness(s)}."
+
+
 def path_warning(seen: list[Seen] | None) -> str:
     """"There's a person right in front of you." when the detector saw something in the
     user's path, else ""."""

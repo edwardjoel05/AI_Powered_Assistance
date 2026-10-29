@@ -118,3 +118,16 @@ def test_auto_detector_picks_onnx_when_only_the_file_exists(tmp_path, monkeypatc
     monkeypatch.setattr(m, "create_detector", lambda src, model, *a: calls.append((src, model)) or "det")
     (tmp_path / "yolo11s.onnx").write_bytes(b"x")
     assert m.make_detector(cfg) == "det" and calls == [("onnx", str(tmp_path / "yolo11s.onnx"))]
+
+
+def test_no_one_in_path_is_corrected_by_a_person_seen_ahead():
+    # LFM3, set 2 bus stop: man a few steps ahead (box ~0.36-0.44 wide, ~40% of the height)
+    man = Seen("person", 0.88, 0.40, 0.45, 0.48, 0.85)
+    from apa_local.detections import person_nearby
+    assert person_nearby([man]) == "There's a person ahead, close."
+    out = finish_answer("No, there is no one directly in your path.", "", "Is anyone in my way?", [man])
+    assert out.startswith("There's a person ahead, close.") and "no one" not in out
+    # someone far away (tiny box) doesn't override the answer
+    tiny = Seen("person", 0.8, 0.48, 0.45, 0.50, 0.52)
+    assert finish_answer("No, there is no one directly in your path.", "", "Is anyone in my way?",
+                         [tiny]).startswith("No, there is no one")

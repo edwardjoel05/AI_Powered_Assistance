@@ -472,6 +472,37 @@ with its RAM prompt cache off (section 12 freeze).
 Still not measured: running together with V0.2 (V0.2 isn't set up on Ted's Jetson), power
 draw with the 2B.
 
+## 14. LFM3-VL-2B (Liquid AI) vs Qwen3.5-2B (Mac, Oct 29)
+
+Suggested by Anthony. Liquid AI's model from the same week; llama.cpp support from b11960
+(Oct 28). Liquid reports it ahead of Qwen3.5-2B on their benchmarks (average 71.4 vs 64.0;
+visual grounding 77.3 vs 61.2). First run: most answers empty, because LFM3 reasons before
+answering and the hidden thinking used the whole 120-token budget; fixed with
+`--reasoning off`, and the client now warns when a model only thinks.
+
+Both with the object detector, `test set1/set2` (labels `lfm3b-set1/2`, `set1/2-detector`):
+
+| | Qwen3.5-2B | LFM3-VL-2B |
+|---|---|---|
+| Set 1 (18) | 15 right, 3 partly, 0 wrong | 15 / 2 / 1 |
+| Set 2 (17) | 13 / 4 / 0 | 11 / 3 / 3 |
+| First sentence typical / worst | 1.93 s / 4.1 s | **1.54 s / 2.9 s** |
+| Writing speed | 53 tok/s | **66 tok/s** |
+| Size (4-bit + image encoder) | 1.95 GB | **1.48 GB** |
+
+- LFM3 better: whole plaque verbatim, "No smoking" and "Reserved", the glass door "to your
+  left" (first model to get it), "into the lake and is not safe" on the pier, faster, smaller.
+- LFM3 worse: "No, there is no one directly in your path" twice with a man a few steps ahead
+  (hallway, bus stop); "I don't see a door" (glass office doors); read the stop number 20029
+  instead of the routes; walkway exit "straight ahead" (left); some answers only the warning.
+- Fixed in code for both models: when the detector sees a person ahead (not far away),
+  "there's no one in your path" is replaced by "There's a person ahead, close." With that,
+  LFM3 would be 27 / 5 / 3.
+
+**Verdict: Qwen3.5-2B stays the default** (no wrong answers). LFM3 is a strong second: faster,
+smaller, better at reading text and sides; worth re-testing as it matures. Not yet on the
+Jetson (needs a llama.cpp rebuild, b11960+).
+
 ## Known problems
 
 | Problem | Status |

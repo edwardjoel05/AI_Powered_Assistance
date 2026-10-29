@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from .commands import HELP_TEXT, Command, Kind, parse
-from .detections import Seen, path_warning, prompt_text
+from .detections import Seen, path_warning, person_nearby, prompt_text
 from .hardware import Hardware
 from .llm import LlmResult, LlmUnavailable, LocalLlm
 from .profile import Onboarding, UserProfile
@@ -129,15 +129,20 @@ _DENIES = re.compile(
     r"no people|nothing (?:is )?in (?:the|your) way|no (?:visible )?obstacles)\b", re.I)
 
 
-def drop_contradictions(sentence: str, warning: str) -> str:
-    """With a detector warning in force: remove "I don't see anything in the way" claims."""
-    if not warning or not sentence:
+def drop_contradictions(sentence: str, warning: str, nearby: str = "") -> str:
+    """With a detector warning in force: remove "I don't see anything in the way" claims.
+    With a person seen ahead (`nearby`): "there's no one in your path" becomes that person."""
+    if not sentence or not (warning or nearby):
+        return sentence
+    if _DENIES.search(sentence):
+        return "" if warning else nearby
+    if not warning:
         return sentence
     lead = NOT_CLEAR + ", but "
     if sentence.startswith(lead):
         rest = sentence[len(lead):]
         return rest[:1].upper() + rest[1:]
-    if NOT_CLEAR in sentence or _DENIES.search(sentence):
+    if NOT_CLEAR in sentence:
         return ""
     return sentence
 
@@ -150,10 +155,10 @@ def finish_answer(text: str, name: str, question: str, seen: list[Seen] | None =
     """clean_answer, the detector's path warning and the fixed safety note: exactly what the
     device would say."""
     text = clean_answer(text, name)
-    warning = path_warning(seen)
-    if warning:
-        kept = [drop_contradictions(s, warning) for s in _SENTENCES.split(text)]
-        text = " ".join(s for s in kept if s)
+    warning, nearby = path_warning(seen), person_nearby(seen)
+    if warning or nearby:
+        kept = [drop_contradictions(s, warning, nearby) for s in _SENTENCES.split(text)]
+        text = " ".join(dict.fromkeys(s for s in kept if s))
         if is_path_question(question) and warning not in text:
             text = f"{warning} {text}".strip()
     return f"{text} {safety_note(question, text)}".strip()
@@ -414,21 +419,21 @@ class Assistant:
         hint = "" if is_reading_question(question) else prompt_text(seen)
         messages, est = build_messages(question, image_b64, self.profile, self._recent_history(),
                                        self.budget, now, self.history_answers, hint)
-        warning = path_warning(seen)
+        warning, nearby = path_warning(seen), person_nearby(seen)
         lead = warning if warning and is_path_question(question) else ""
         try:
             if lead:  # the most important thing, said before the model even starts
                 self.speak(lead)
 
             def speak_clean(sentence: str) -> None:
-                sentence = drop_contradictions(clean_answer(sentence, self.profile.name), warning)
+                sentence = drop_contradictions(clean_answer(sentence, self.profile.name), warning, nearby)
                 if sentence:
                     self.speak(sentence)
 
             result = self.llm.chat(messages, on_sentence=speak_clean)
             body = clean_answer(result.text, self.profile.name)
-            if warning:
-                body = " ".join(x for x in (drop_contradictions(s, warning)
+            if warning or nearby:
+                body = " ".join(x for x in (drop_contradictions(s, warning, nearby)
                                             for s in _SENTENCES.split(body)) if x)
             result.text = f"{lead} {body}".strip()
             note = safety_note(question, result.text)
