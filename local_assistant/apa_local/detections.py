@@ -130,6 +130,27 @@ def summary(seen: list[Seen], max_items: int = 6) -> str:
     return "; ".join(parts)
 
 
+def describe(seen: list[Seen] | None, max_items: int = 3) -> str:
+    """A spoken fallback, "I can see 3 people ahead, farther away, and a bench ahead, close.",
+    for when the safety filter removed everything the model said (it claimed "the path is
+    clear" and nothing else), so the user still hears what's there."""
+    if not seen:
+        return ""
+    groups: dict[tuple[str, str, str], int] = {}
+    for s in relevant(seen):
+        key = (NAMES.get(s.label, s.label), position(s), closeness(s))
+        groups[key] = groups.get(key, 0) + 1
+    parts = []
+    for (label, pos, near), n in list(groups.items())[:max_items]:
+        article = "an" if label[0] in "aeiou" else "a"
+        name = f"{article} {label}" if n == 1 else f"{n} {PLURAL.get(label, label + 's')}"
+        parts.append(f"{name} {pos}, {near}")
+    if not parts:
+        return ""
+    joined = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + ", and " + parts[-1]
+    return f"I can see {joined}."
+
+
 def prompt_text(seen: list[Seen] | None) -> str:
     """The line added to the photo message, or "" when there's nothing to add."""
     if seen is None:
