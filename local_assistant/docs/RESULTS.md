@@ -8,16 +8,16 @@ glossary in [REFERENCE.md](REFERENCE.md). To regenerate numbers from your own lo
 
 | Question | Answer |
 |---|---|
-| Which AI model? | Two candidates, both 4-bit with the object detector. **Qwen3.5-2B** (Alibaba, Feb 2026): the default on `main`/`local-llm`; beat Qwen2.5-VL-3B and Qwen3.5-4B. **LFM3-VL-2B** (Liquid AI, Oct 2026): the default on the `lfm3` branch; faster and smaller, more accurate on the held-out set on the Mac (section 15), slightly less accurate than Qwen on the Jetson's two tuned sets (section 16). |
+| Which AI model? | Two candidates, both 4-bit with the object detector. **Qwen3.5-2B** (Alibaba, Feb 2026): the default on `main`/`local-llm`; beat Qwen2.5-VL-3B and Qwen3.5-4B. **LFM3-VL-2B** (Liquid AI, Oct 2026): the default on the `lfm3` branch; faster and smaller, clearly more accurate on the held-out set on both the Mac and the Jetson (sections 15-16), slightly less accurate than Qwen on the two tuned sets on the Jetson (section 16). |
 | How accurate? (Jetson, sets 1+2, 35 questions) | **Qwen: 30 fully right, 5 partly, 0 wrong** (section 13). **LFM3: 27 / 6 / 2** (section 16); both wrong answers are reading/direction mistakes, not safety claims. |
-| On photos never tuned on? (unseen set, 17) | Mac: LFM3 13 / 3 / 1, Qwen 9 / 8 / 0 (section 15). Jetson: LFM3 13 / 4 / 0; Qwen not yet run there. |
+| On photos never tuned on? (unseen set, 17) | **Jetson: LFM3 13 / 4 / 0, Qwen 8 / 9 / 0** (section 16). Mac: LFM3 13 / 3 / 1, Qwen 9 / 8 / 0 (section 15). |
 | Is it safe? | No unsafe claim reached the user in the latest Jetson runs of any set, for either model. Earlier gaps (pier, sidewalk, boardwalk) were fixed in the filter; safety questions always end with a fixed warning. Test every new set for new gaps. |
 | How fast? (Jetson, new photo each question) | First sentence typical / worst: **LFM3 1.36-1.39 s / 2.13 s**, Qwen 1.81-1.83 s / 3.2 s. With the photo read while you talk (Mac): LFM3 0.44 s, Qwen 0.62 s; not yet measured on the Jetson. |
 | Memory on the Jetson? | Qwen: 3.1 GB free at the end of set 2. LFM3: 3.5 GB free after 52 questions, steady. Not yet run together with V0.2. |
 | Repeatable? | Yes on one machine (greedy decoding). The Jetson's answers differ slightly from the Mac's, so the Jetson is graded on its own. |
 
-Next: Qwen on the unseen set on the Jetson, LFM3's early photo read on the Jetson, then
-together with V0.2 (real memory number) and photos from the vest camera.
+Next: LFM3's early photo read on the Jetson, then together with V0.2 (real memory number)
+and photos from the vest camera.
 
 ---
 
@@ -577,7 +577,8 @@ between. (The Jetson's clock is set to Oct 26 with no internet to correct it, so
 |---|---|---|---|
 | Set 1 (18) | 16 right, 2 partly, 0 wrong | 14 / 3 / 1 | 16 / 1 / 1 |
 | Set 2 (17) | 14 / 3 / 0 | 13 / 3 / 1 | 12 / 4 / 1 |
-| Unseen (17) | not run | **13 / 4 / 0** | 13 / 3 / 1 (unsafe) |
+| Unseen (17) | 8 / 9 / 0 (Oct 31, see below) | **13 / 4 / 0** | 13 / 3 / 1 (unsafe) |
+| Unseen: first sentence typical / worst | 1.77 s / 3.04 s | **1.39 s / 2.11 s** | 1.55 s / 2.96 s |
 | First sentence typical / worst | 1.81-1.83 s / 3.2 s | **1.36-1.39 s / 2.13 s** | 1.55-1.76 s / 2.96 s |
 | Writing speed | ~31 tok/s | **~34 tok/s** | 66 tok/s |
 | Memory free during tests | 3.1 GB at end of set 2 | **3.77 GB at the start → 3.52 GB after 52 questions** | |
@@ -604,12 +605,30 @@ between. (The Jetson's clock is set to Oct 26 with no internet to correct it, so
   receipt with card.
 - **No unsafe answer reached the user in any of the three sets.**
 
-**Takeaway:** on the Jetson, LFM3 is about 0.45 s faster to the first sentence than Qwen (1.4 vs
-1.8 s), its worst case is 1 s better, and it leaves about 0.4 GB more memory free. On the two
-tuned sets it is a little less accurate than Qwen on the Jetson (27 / 6 / 2 vs 30 / 5 / 0).
-Both wrong answers are reading or direction mistakes it also made on the Mac. On the held-out
-set it matched its Mac score with no unsafe answer. Not yet measured on the Jetson: Qwen on the
-unseen set (needed for a fair comparison there) and LFM3 with the photo read early
+**Qwen on the unseen set, Jetson (Oct 31).** For a matching comparison, Qwen ran with its own
+branch's code (`origin/local-llm`, 9793149, which includes the boardwalk catch-all), copied to
+`~/AI_Powered_Assistance_local-llm` on the Jetson; LFM3 server stopped first. Same llama.cpp
+build as the LFM3 run (section 13's Qwen numbers came from the older build). Label
+`jetson-qwen`; its rows are in that folder's `data/replay.csv`.
+- **8 right, 9 partly, 0 wrong** (Mac: 9 / 8 / 0). No unsafe answer.
+- Qwen better: seafront crossing (mentions "a car ahead of you, close by"; LFM3 didn't), drink
+  named ("Latin Biorhythm Mate", though "made with real fruit and vegetables" is invented).
+- LFM3 better: highway (Qwen gives only the warnings and "cars ahead in your lane", never says
+  it's a highway or no), people walking toward you (Qwen finds 2 of 3), skateboarder (Qwen:
+  "very close in front of you on your left side", no skateboard), lobby (Qwen puts the counter
+  "right in front of you"; it's on the left), sidewalk with bikes (Qwen again "I don't see
+  anything in the way, but there are two people and a bicycle close in front of you"), speed
+  limit (Qwen reads only 50, not 40).
+- Both partly: boardwalk (only the warning, or "nothing in the way" plus the warning) and the
+  boarding pass reversed ("from Fuzhou to Taiyuan").
+- Memory free 3.30 → 3.15 GB over 17 questions (LFM3: 3.57 → 3.52 GB).
+
+**Takeaway:** on the Jetson, LFM3 gets to the first sentence about 0.4 s sooner than Qwen
+(1.4 vs 1.8 s), its worst case is about 1 s better, and it leaves about 0.4 GB more memory free.
+On the two tuned sets it is a little less accurate than Qwen (27 / 6 / 2 vs 30 / 5 / 0); both
+wrong answers are reading or direction mistakes it also made on the Mac. **On the held-out set
+it is clearly ahead: 13 / 4 / 0 vs Qwen's 8 / 9 / 0**, the same gap as on the Mac, and neither
+model said anything unsafe. Not yet measured on the Jetson: LFM3 with the photo read early
 (`bench --prewarm`).
 
 ## Known problems
