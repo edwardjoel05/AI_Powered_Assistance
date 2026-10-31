@@ -54,6 +54,28 @@ Tested on the Orin Nano Super (8 GB), JetPack 6.2, on Oct 25 2026.
    don't pip-install opencv-python.
 4. **Start:** `./scripts/start_llm_server.sh` in one terminal, `python -m apa_local run` in another.
 
+**V0.2 on an offline Jetson** (done on Ted's Jetson, Oct 31; JetPack 6.2, Python 3.10). On
+a Mac, download into one folder: wheels for the Jetson (`pip download --platform
+manylinux2014_aarch64 ... --python-version 3.10 --only-binary=:all:`), plus torch 2.8.0 and
+torchvision 0.23.0 from `https://pypi.jetson-ai-lab.io/jp6/cu126/+simple/`, `clip-anytorch`
+(a ready-built CLIP), the weights `yolov8s-worldv2.pt` and CLIP `ViT-B-32.pt`, ultralytics'
+`Arial.ttf`, and `depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf` in Hugging Face
+cache layout. Copy it to `~/v02_offline`, then on the Jetson:
+```bash
+cd ~/AI_Powered_Assistance/V0.1 && python3 -m venv --system-site-packages .venv && source .venv/bin/activate
+W=~/v02_offline/wheels
+pip install --no-index -f $W torch==2.8.0 torchvision==0.23.0
+pip install --no-index -f $W -r ../V0.2/requirements-jetson-offline.txt
+pip install --no-index -f $W --no-deps ultralytics==8.4.190 clip-anytorch   # keeps JetPack's OpenCV
+# weights: V0.1/models/yolov8s-worldv2.pt, ~/AI_Powered_Assistance/weights/clip/ViT-B-32.pt,
+# ~/.config/Ultralytics/Arial.ttf, ~/.cache/huggingface/hub/models--depth-anything--...
+cd ../V0.2 && YOLO_OFFLINE=1 HF_HUB_OFFLINE=1 python src/main.py --source photo.jpg --no-display --tts-backend log
+```
+Notes: keep numpy below 2 (1.26.4) for JetPack's OpenCV; install Pillow and matplotlib into
+the venv explicitly, or Ubuntu's old ones (Pillow 9.0) get used and transformers fails with
+"cannot import name 'AutoImageProcessor'". `pip check` still lists opencv-python as missing;
+that's expected (JetPack's OpenCV 4.8 with GStreamer is used).
+
 Still to set up on the vest:
 - **Object detector on the Jetson (testing):** on a Mac run `python scripts/export_detector.py`,
   then `scp models/yolo11s.onnx ted@192.168.55.1:~/AI_Powered_Assistance/local_assistant/models/`.

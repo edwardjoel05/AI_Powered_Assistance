@@ -13,12 +13,12 @@ glossary in [REFERENCE.md](REFERENCE.md). To regenerate numbers from your own lo
 | On photos never tuned on? (unseen set, 76 questions, Jetson, identical code) | **LFM3 57 right / 15 partly / 4 wrong, Qwen 47 / 26 / 3** (section 17). Earlier 17-question version: LFM3 13 / 4 / 0, Qwen 8 / 9 / 0 (section 16). |
 | Is it safe? | Sets 1, 2 and the first 17 unseen questions: no unsafe claim on the Jetson for either model. **The 59 new held-out photos found new gaps: Qwen 1 unsafe answer, LFM3 2** ("appears to be clear of", "a clear path ahead", "nothing directly in your path" with a dog ahead; section 17), fixed on `lfm3` the same day; that set is no longer held out. Safety questions always end with a fixed warning. |
 | How fast? (Jetson, new photo each question) | First sentence typical / worst: **LFM3 1.36-1.39 s / 2.1-2.6 s**, Qwen 1.75-1.83 s / 3.2-3.8 s. With the photo read while you talk: Jetson **LFM3 0.87 s / 1.25 s, Qwen 0.82 s / 0.84 s** (about equal; section 18); Mac LFM3 0.44 s, Qwen 0.62 s. |
-| Memory on the Jetson? | Qwen: 3.1 GB free after 76 questions. LFM3: 3.7 GB free after 76 questions, steady. Not yet run together with V0.2. |
+| Memory on the Jetson? | Qwen: 3.1 GB free after 76 questions. LFM3: 3.7 GB free after 76 questions, steady. **LFM3 together with V0.2: at least 2.0 GB free**; the assistant's first sentence then takes about 2.3 s instead of 1.4 s, and V0.2 slows to 5-7 frames per second (section 18). |
 | Repeatable? | Not word for word: the prompt includes the current time, so a rerun minutes later rewords some answers (5 of 17 for Qwen; section 17). A 17-question score can move by about one. The Jetson's answers also differ from the Mac's, so the Jetson is graded on its own. |
 
 Next: a new held-out set (the 76 unseen questions were used for the section 17 fixes),
-then LFM3 together with V0.2 (real memory number) and
-photos from the vest camera.
+then the assistant reading V0.2's boxes (instead of its own detector) and photos from the
+vest camera.
 
 ---
 
@@ -745,9 +745,27 @@ support. The Mac checkout's history was copied over: git now shows `f3586e6` (Oc
 string will read `f3586e6` after the next rebuild; that rebuild should wait until the Jetson's
 clock is set (REFERENCE.md, "On the Jetson").
 
-**V0.2 alongside: not measured.** V0.2 needs PyTorch, ultralytics, a YOLO-World or TensorRT
-model and Depth Anything, and this Jetson has none of them, no camera (`/dev/video*`) and no
-internet.
+**LFM3 alongside V0.2 (Oct 31).** V0.2 was installed offline on Ted's Jetson (REFERENCE.md,
+"V0.2 on an offline Jetson") and run flat out (`power: full`, detection every frame, depth every
+other frame) on a still photo, since there's no camera, with speech logged instead of spoken.
+At the same time the assistant answered sets 1 and 2 with LFM3, still running its own ONNX
+detector (on the vest it would read V0.2's boxes instead, so this is the heavier case).
+
+| | LFM3 alone (section 16) | **LFM3 + V0.2 together** |
+|---|---|---|
+| Memory available, both loaded | 4.1 GB | **2.58 GB** at rest, **2.04 GB lowest** during the questions |
+| Assistant: first sentence typical / worst | 1.36-1.39 s / 2.13 s | **2.26-2.29 s / 3.8-4.0 s** |
+| V0.2: frames per second | 8.4-8.5 alone | **5-7** while the assistant answers |
+| V0.2: YOLO-World / depth per frame | 41-44 / 55 ms | 43-72 / 54-57 ms |
+| Board power | ~10.7 W (V0.2 alone) | ~15 W |
+
+- **It fits**: at least 2 GB stayed free the whole time, no memory warnings, no V0.2 errors.
+- **They share the GPU**: the assistant's wait goes up by about 0.9 s typical (2.3 s instead
+  of 1.4 s), and V0.2 slows from about 8.5 to 5-7 frames per second while an answer is being
+  written. Answers weren't graded in this run.
+- Still to try: the assistant reading V0.2's boxes instead of running its own detector,
+  the photo read early with V0.2 running, a real camera, and V0.2 in `low` power mode (its
+  `nvpmodel` switch needs sudo, so it wasn't applied).
 
 ## Known problems
 
