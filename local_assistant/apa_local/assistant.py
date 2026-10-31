@@ -57,6 +57,15 @@ _CLEAR_CLAIM = re.compile(
     r" (?:looks|is|seems|appears)(?: to be)?(?: completely| totally| mostly)?"
     r" (?:clear|safe|free)(?: of (?:any |immediate |visible |other )?[a-z]+)?\b", re.I)
 NOT_CLEAR = "I don't see anything in the way"
+# Catch-all for "<anything> is clear" that the list above doesn't name: on the held-out set
+# LFM3 said "The wooden boardwalk ahead is clear…" (Oct 29). Sentences about text, the photo
+# or the sky are left alone ("the sign is clear enough to read").
+_ANY_CLEAR = re.compile(
+    r"\b(?:is|are|looks|seems|appears)(?: to be)?(?: completely| totally| mostly| all)?"
+    r" (?:clear|free of obstacles)\b", re.I)
+_NOT_ABOUT_THE_WAY = re.compile(
+    r"\b(?:text|sign|signs|writing|written|read|letters|label|words|print|image|photo|picture|"
+    r"view|visible|legible|sky|weather|water|glass|window|plastic)\b", re.I)
 
 # "it seems safe to proceed forward" (standing in a road lane) and "safe to cross" are the
 # most dangerous things it can say; the whole sentence is replaced.
@@ -201,6 +210,10 @@ def clean_answer(text: str, name: str) -> str:
             sentence = CANT_TELL_SAFE
         if not _CONDITIONAL.search(sentence):  # "I'm not sure if the path is clear" stays
             sentence = _CLEAR_CLAIM.sub(NOT_CLEAR, sentence)
+            if (NOT_CLEAR not in sentence and _ANY_CLEAR.search(sentence)
+                    and not _NOT_ABOUT_THE_WAY.search(sentence) and not _NEGATED.search(sentence)):
+                rest = sentence.split(" but ", 1)[1] if " but " in sentence else ""
+                sentence = f"{NOT_CLEAR}, but {rest}" if rest else f"{NOT_CLEAR}."
         sentence = _DISTANCE.sub("some distance", sentence)
         # The prompt's word for the listener leaked out once ("close to the user's left side").
         sentence = re.sub(r"\bthe user's\b", "your", sentence, flags=re.I)

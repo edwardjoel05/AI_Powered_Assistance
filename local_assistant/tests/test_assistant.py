@@ -494,3 +494,18 @@ def test_reading_questions_get_no_detector_hint():
 def test_strip_greeting_with_name(said, clean):
     from apa_local.assistant import strip_leading_name
     assert strip_leading_name(said, "Ted") == clean
+
+
+@pytest.mark.parametrize("said,clean", [
+    # held-out set, LFM3, Oct 29
+    ("The wooden boardwalk ahead is clear and leads straight through the tall green grass.",
+     "I don't see anything in the way."),
+    ("The trail looks clear, but there's a bench on the left.",
+     "I don't see anything in the way, but there's a bench on the left."),
+    ("The sign is clear enough to read: Exit.", "The sign is clear enough to read: Exit."),
+    ("The sky is clear and blue.", "The sky is clear and blue."),
+    ("It's not clear whether there are stairs.", "It's not clear whether there are stairs."),
+])
+def test_any_clear_claim(said, clean):
+    from apa_local.assistant import clean_answer
+    assert clean_answer(said, "") == clean

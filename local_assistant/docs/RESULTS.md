@@ -532,6 +532,35 @@ LFM3's sliding-window attention layers had their cache trimmed by default, so af
 it read the photo again; `--swa-full` keeps the full window (a little more memory at 4K
 context) and the early read works. With it, LFM3 starts answering **faster than Qwen** both
 with a new photo (1.5 s vs 1.9 s) and with the photo read early (0.44 s vs 0.62 s).
+## 15. Held-out "unseen" set: LFM3 vs Qwen (Mac, Oct 29)
+
+15 new photos, 17 questions, answers written and committed (b5347be, 18:43) before either
+model saw them; each model run once with its own branch's code and the detector
+(`unseen-lfm3`, `unseen-qwen`).
+
+| | Qwen3.5-2B | **LFM3-VL-2B** |
+|---|---|---|
+| Fully right | 9 | **13** |
+| Partly right | 8 | 3 |
+| Wrong | 0 | 1 (unsafe) |
+| First sentence typical / worst | 1.80 s / 4.28 s | **1.55 s / 2.96 s** |
+
+- LFM3 better: people walking toward you (named the woman and both men), sidewalk with bikes
+  ("No, there are bicycles and people on the sidewalk"; Qwen: "I don't see anything in the
+  way, but there are two people close in front of you"), highway ("you cannot cross or walk
+  here"), stools, lobby, parked classic cars, receipt with payment.
+- Qwen better: named the drink ("Latin Biorhythm Mate"), though it also invented "made with
+  real fruit, a healthy alternative to soda"; LFM3 said only "a Coca-Cola product".
+- Both wrong on the boarding pass direction ("from Fuzhou to Taiyuan"; it's Taiyuan to Fuzhou)
+  and neither mentioned the car driving on the seafront street. The detector labeled a pink
+  classic car "truck", so both answers began "There's a truck right in front of you."
+- LFM3's one wrong answer was unsafe: "The wooden boardwalk ahead is clear…" ("boardwalk"
+  wasn't in the filter's list). Fixed Oct 31 with a catch-all for "<anything> is/looks clear"
+  (sentences about text, the photo or the sky excluded). This fix was prompted by the held-out
+  set; no other change was made from its answers.
+
+**Conclusion: on photos neither model was tuned on, LFM3 is more accurate (13 vs 9 fully
+right), faster and smaller. It becomes the preferred model, pending the Jetson.**
 
 ## Known problems
 
