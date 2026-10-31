@@ -4,19 +4,20 @@ What we measured, newest summary first. Terms like *token* and *image reading* a
 glossary in [REFERENCE.md](REFERENCE.md). To regenerate numbers from your own logs:
 `python -m apa_local report`.
 
-## Where things stand (Oct 26 2026)
+## Where things stand (Oct 31 2026)
 
 | Question | Answer |
 |---|---|
-| Which AI model? | **Qwen3.5-2B** (Alibaba, Feb 2026, 4-bit). Beat Qwen2.5-VL-3B (2x faster on new photos, reads text much better) and Qwen3.5-4B (2x slower, not more accurate) on the same photos. |
-| How accurate? | **On the Jetson with the object detector: 30 of 35 fully right, 5 partly, 0 wrong** across both test sets (section 13). Mac with detector: 28 / 7 / 0. |
-| Is it safe? | No unsafe claim reached the user in the latest runs of both sets. Set 2 had found two gaps (pier, sidewalk), now fixed; safety questions always end with a fixed warning. Test every new set for new gaps. |
-| How fast? (Mac M2) | First sentence **~1.75 s** after the question with a new photo; **~0.6-0.8 s** when the photo is read while you talk; ~2.5 s for text questions (sharper photo). |
-| Runs offline on the Jetson? | **Yes.** Qwen3.5-2B on the Jetson (Oct 26): first sentence 1.66-1.75 s typical (faster than the Mac), **3.6 GB** memory used with the model loaded. Answers differ slightly from the Mac's; accuracy about the same (section 12). Not yet run together with V0.2. |
-| Repeatable? | Yes: greedy decoding gives word-for-word identical answers run to run. |
+| Which AI model? | Two candidates, both 4-bit with the object detector. **Qwen3.5-2B** (Alibaba, Feb 2026): the default on `main`/`local-llm`; beat Qwen2.5-VL-3B and Qwen3.5-4B. **LFM3-VL-2B** (Liquid AI, Oct 2026): the default on the `lfm3` branch; faster and smaller, more accurate on the held-out set on the Mac (section 15), slightly less accurate than Qwen on the Jetson's two tuned sets (section 16). |
+| How accurate? (Jetson, sets 1+2, 35 questions) | **Qwen: 30 fully right, 5 partly, 0 wrong** (section 13). **LFM3: 27 / 6 / 2** (section 16); both wrong answers are reading/direction mistakes, not safety claims. |
+| On photos never tuned on? (unseen set, 17) | Mac: LFM3 13 / 3 / 1, Qwen 9 / 8 / 0 (section 15). Jetson: LFM3 13 / 4 / 0; Qwen not yet run there. |
+| Is it safe? | No unsafe claim reached the user in the latest Jetson runs of any set, for either model. Earlier gaps (pier, sidewalk, boardwalk) were fixed in the filter; safety questions always end with a fixed warning. Test every new set for new gaps. |
+| How fast? (Jetson, new photo each question) | First sentence typical / worst: **LFM3 1.36-1.39 s / 2.13 s**, Qwen 1.81-1.83 s / 3.2 s. With the photo read while you talk (Mac): LFM3 0.44 s, Qwen 0.62 s; not yet measured on the Jetson. |
+| Memory on the Jetson? | Qwen: 3.1 GB free at the end of set 2. LFM3: 3.5 GB free after 52 questions, steady. Not yet run together with V0.2. |
+| Repeatable? | Yes on one machine (greedy decoding). The Jetson's answers differ slightly from the Mac's, so the Jetson is graded on its own. |
 
-Next: Qwen3.5-2B on the Jetson, then together with V0.2 (real memory number), then test set 2
-and photos from the vest camera.
+Next: Qwen on the unseen set on the Jetson, LFM3's early photo read on the Jetson, then
+together with V0.2 (real memory number) and photos from the vest camera.
 
 ---
 
@@ -561,6 +562,55 @@ model saw them; each model run once with its own branch's code and the detector
 
 **Conclusion: on photos neither model was tuned on, LFM3 is more accurate (13 vs 9 fully
 right), faster and smaller. It becomes the preferred model, pending the Jetson.**
+
+## 16. LFM3-VL-2B on the Jetson (Oct 31)
+
+Jetson Orin Nano Super, 25 W mode, V0.2 not running. llama.cpp rebuilt from source copied
+over from the Mac (includes LFM3 support; `--version` still shows the old git commit
+d854d98 because the Jetson's checkout wasn't updated). Server command checked:
+`--reasoning off --repeat-penalty 1.1 --swa-full ... --cache-ram 0`. ONNX detector through
+OpenCV, `test set1/set2/unseen --label jetson-lfm3`, each run once, no code changes in
+between. (The Jetson's clock is set to Oct 26 with no internet to correct it, so the rows in
+`replay.csv` are dated Oct 26.)
+
+| | Jetson Qwen3.5-2B (section 13) | **Jetson LFM3-VL-2B** | Mac LFM3 (sections 14-15) |
+|---|---|---|---|
+| Set 1 (18) | 16 right, 2 partly, 0 wrong | 14 / 3 / 1 | 16 / 1 / 1 |
+| Set 2 (17) | 14 / 3 / 0 | 13 / 3 / 1 | 12 / 4 / 1 |
+| Unseen (17) | not run | **13 / 4 / 0** | 13 / 3 / 1 (unsafe) |
+| First sentence typical / worst | 1.81-1.83 s / 3.2 s | **1.36-1.39 s / 2.13 s** | 1.55-1.76 s / 2.96 s |
+| Writing speed | ~31 tok/s | **~34 tok/s** | 66 tok/s |
+| Memory free during tests | 3.1 GB at end of set 2 | **3.77 GB at the start → 3.52 GB after 52 questions** | |
+
+- **Memory:** after the model loaded, 4.1 GB was free. During the tests free memory fell
+  about 190 MB over set 1, stayed flat at ~3.55 GB through set 2, and dipped only on the big
+  960 px text photos (lowest 3.52 GB). No creep and no warnings. Even with `--swa-full`'s
+  extra memory, LFM3 uses less than Qwen (its files are 1.48 GB vs 1.95 GB).
+- **Wrong (2):** walkway exit "straight ahead" (it's on the left; same on the Mac) and the bus
+  stop read as "route 20029" (the stop number; same on the Mac). Neither is a safety claim.
+- **Partly right, sets 1-2 (6):** hallway "No, there is a person ahead of you near the wall
+  on your right" (right person, wrong "No"; not caught, since it doesn't say "no one");
+  crossing with the bus, and the road lane (safe, but no traffic or lane described); bus stop
+  "There's a person ahead, close" (the detector replacement; trash bin missed); "Madrid
+  electric bus, EMTe" without the M1 Sol/Sevilla route; pier: only the safety warning (says
+  nothing about the water).
+- **Unseen:** no unsafe answer this time. The boardwalk, which was wrong (unsafe) on the Mac,
+  now gives "I don't see anything in the way" plus the warning (the Oct 31 catch-all). Graded
+  partly, because it doesn't mention the narrow boardwalk with no railings. Also partly:
+  seafront crossing (doesn't mention the car close ahead; neither model did on the Mac),
+  boarding pass "from Fuzhou to Taiyuan" (reversed, as on the Mac), and the drink: "a beverage
+  package with colorful text and graphics" (weaker than the Mac's "a Coca-Cola product").
+  Still right: the people walking toward you, highway, sidewalk with bikes, signs, gate G11,
+  receipt with card.
+- **No unsafe answer reached the user in any of the three sets.**
+
+**Takeaway:** on the Jetson, LFM3 is about 0.45 s faster to the first sentence than Qwen (1.4 vs
+1.8 s), its worst case is 1 s better, and it leaves about 0.4 GB more memory free. On the two
+tuned sets it is a little less accurate than Qwen on the Jetson (27 / 6 / 2 vs 30 / 5 / 0).
+Both wrong answers are reading or direction mistakes it also made on the Mac. On the held-out
+set it matched its Mac score with no unsafe answer. Not yet measured on the Jetson: Qwen on the
+unseen set (needed for a fair comparison there) and LFM3 with the photo read early
+(`bench --prewarm`).
 
 ## Known problems
 
