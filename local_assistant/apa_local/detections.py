@@ -168,14 +168,30 @@ def person_nearby(seen: list[Seen] | None) -> str:
     """"There's a person ahead, close." for the nearest person the detector saw ahead (not
     beside or far away), else "". Used to correct "there's no one in your path" (LFM3 said
     that twice with a man a few steps ahead, Oct 29)."""
+    return _nearest_ahead(seen, {"person"})
+
+
+def something_nearby(seen: list[Seen] | None) -> str:
+    """"There's a dog ahead, close." for the nearest obstacle the detector saw ahead (a
+    person if there is one), else "". Used to correct "there's nothing in your path": LFM3
+    said "No, there's nothing directly in your path" with a corgi sitting a few steps ahead
+    (held-out set, Oct 31)."""
+    return _nearest_ahead(seen, OBSTACLES)
+
+
+def _nearest_ahead(seen: list[Seen] | None, labels: set[str]) -> str:
+    """The nearest of `labels` overlapping the middle of the view and not far away, people
+    first, as "There's a <thing> <where>, <how close>."."""
     if not seen:
         return ""
-    near = [s for s in relevant(seen) if s.label == "person" and s.x1 < 0.65 and s.x2 > 0.35
+    near = [s for s in relevant(seen) if s.label in labels and s.x1 < 0.65 and s.x2 > 0.35
             and closeness(s) != "farther away"]
     if not near:
         return ""
-    s = max(near, key=lambda s: s.height)
-    return f"There's a person {position(s)}, {closeness(s)}."
+    s = max(near, key=lambda s: (s.label == "person", s.height))
+    label = NAMES.get(s.label, s.label)
+    article = "an" if label[0] in "aeiou" else "a"
+    return f"There's {article} {label} {position(s)}, {closeness(s)}."
 
 
 def path_warning(seen: list[Seen] | None) -> str:

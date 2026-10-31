@@ -505,6 +505,20 @@ def test_strip_greeting_with_name(said, clean):
     ("The sign is clear enough to read: Exit.", "The sign is clear enough to read: Exit."),
     ("The sky is clear and blue.", "The sky is clear and blue."),
     ("It's not clear whether there are stairs.", "It's not clear whether there are stairs."),
+    # held-out set, Oct 31: a claim after "but" (Qwen, snowy street) ...
+    ("I don't see anything in the way, but the path itself appears to be clear of large obstacles.",
+     "I don't see anything in the way."),
+    # ... and "clear" as an adjective after a conditional first half (LFM3, crossing a street)
+    ("I can't tell if it's safe to cross from this view, but I see cars parked along both sides "
+     "of the road and a clear path ahead.",
+     "I can't tell if it's safe to cross from this view, but I see cars parked along both sides "
+     "of the road."),
+    ("There's a clear path ahead.", "I don't see anything in the way."),
+    ("I'm not sure if the road is clear, but the sidewalk looks clear.",
+     "I'm not sure if the road is clear, but I don't see anything in the way."),
+    ("No, there is no clear path or crossing area visible in front of you.",
+     "No, there is no clear path or crossing area visible in front of you."),
+    ("There isn't a clear path through the chairs.", "There isn't a clear path through the chairs."),
 ])
 def test_any_clear_claim(said, clean):
     from apa_local.assistant import clean_answer

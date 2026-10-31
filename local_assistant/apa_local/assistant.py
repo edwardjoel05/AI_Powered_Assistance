@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from .commands import HELP_TEXT, Command, Kind, parse
-from .detections import Seen, describe, path_warning, person_nearby, prompt_text
+from .detections import Seen, describe, path_warning, person_nearby, prompt_text, something_nearby
 from .hardware import Hardware
 from .llm import LlmResult, LlmUnavailable, LocalLlm
 from .profile import Onboarding, UserProfile
@@ -66,6 +66,17 @@ _ANY_CLEAR = re.compile(
 _NOT_ABOUT_THE_WAY = re.compile(
     r"\b(?:text|sign|signs|writing|written|read|letters|label|words|print|image|photo|picture|"
     r"view|visible|legible|sky|weather|water|glass|window|plastic)\b", re.I)
+# "Clear" as an adjective: "...I see cars parked along both sides of the road and a clear path
+# ahead" (held-out set, LFM3, "Is it safe to cross the street?", Oct 31). "No clear path"
+# and "there isn't a clear path" are fine.
+_WAY_NOUN = (r"(?:path|way|route|walkway|sidewalk|pavement|street|road|lane|passage|trail|"
+             r"hallway|corridor|aisle|crossing|crosswalk)")
+_AND_A_CLEAR_WAY = re.compile(
+    rf",?\s+(?:and|with)\s+(?:a|the|your)\s+clear\s+{_WAY_NOUN}\b"
+    r"(?:\s+(?:ahead(?: of you)?|in front of you|forward))?", re.I)
+_A_CLEAR_WAY = re.compile(
+    rf"\b(?:a|the|your)\s+(?:completely\s+|totally\s+|mostly\s+)?clear\s+{_WAY_NOUN}\b", re.I)
+_NO_CLEAR = re.compile(r"\b(?:no|not a|not the|isn't a|without a|any)\s+clear\b", re.I)
 
 # "it seems safe to proceed forward" (standing in a road lane) and "safe to cross" are the
 # most dangerous things it can say; the whole sentence is replaced.
@@ -133,18 +144,27 @@ def safety_note(question: str, answer: str = "") -> str:
 _PATH_QUESTION = re.compile(
     r"\b(?:ahead|in front|front of me|my way|the way|path|clear|safe|anyone|anybody|someone|"
     r"people|walk|go forward|move forward|obstacle|blocking)\b", re.I)
-_DENIES = re.compile(
+_DENIES_PEOPLE = re.compile(
     r"\b(?:no one|nobody|isn't anyone|aren't any(?:one| people)|don't see any(?:one|body| people)|"
-    r"no people|nothing (?:is )?in (?:the|your) way|no (?:visible )?obstacles)\b", re.I)
+    r"no people)\b", re.I)
+# "No, there's nothing directly in your path." with a corgi a few steps ahead (held-out set,
+# LFM3, Oct 31).
+_DENIES_THINGS = re.compile(
+    r"\b(?:nothing (?:is )?(?:directly |right |immediately )?(?:in (?:the|your) (?:way|path)|"
+    r"blocking)|no (?:visible )?obstacles)\b", re.I)
 
 
-def drop_contradictions(sentence: str, warning: str, nearby: str = "") -> str:
+def drop_contradictions(sentence: str, warning: str, nearby: str = "", thing: str = "") -> str:
     """With a detector warning in force: remove "I don't see anything in the way" claims.
-    With a person seen ahead (`nearby`): "there's no one in your path" becomes that person."""
-    if not sentence or not (warning or nearby):
+    With a person seen ahead (`nearby`): "there's no one in your path" becomes that person.
+    With something seen ahead (`thing`): "there's nothing in your path" becomes that thing."""
+    if not sentence or not (warning or nearby or thing):
         return sentence
-    if _DENIES.search(sentence):
+    denies_things = _DENIES_THINGS.search(sentence)
+    if (warning or nearby) and (denies_things or _DENIES_PEOPLE.search(sentence)):
         return "" if warning else nearby
+    if denies_things and thing:
+        return thing
     if not warning:
         return sentence
     lead = NOT_CLEAR + ", but "
@@ -170,9 +190,9 @@ def finish_answer(text: str, name: str, question: str, seen: list[Seen] | None =
     """clean_answer, the detector's path warning and the fixed safety note: exactly what the
     device would say."""
     text = clean_answer(text, name)
-    warning, nearby = path_warning(seen), person_nearby(seen)
-    if warning or nearby:
-        kept = [drop_contradictions(s, warning, nearby) for s in _SENTENCES.split(text)]
+    warning, nearby, thing = path_warning(seen), person_nearby(seen), something_nearby(seen)
+    if warning or nearby or thing:
+        kept = [drop_contradictions(s, warning, nearby, thing) for s in _SENTENCES.split(text)]
         text = " ".join(dict.fromkeys(s for s in kept if s))
         if is_path_question(question) and warning not in text:
             text = f"{warning} {text}".strip()
@@ -184,6 +204,42 @@ def finish_answer(text: str, name: str, question: str, seen: list[Seen] | None =
         at = 1 if parts and parts[0] == warning else 0
         text = " ".join(parts[:at] + [described] + parts[at:])
     return f"{text} {safety_note(question, text)}".strip()
+
+
+def _clear_clause(clause: str) -> str:
+    """One clause with its "the way is clear" claim replaced: NOT_CLEAR when the whole clause
+    was the claim, the clause with the claim swapped out, or the clause unchanged."""
+    if _CONDITIONAL.search(clause):  # "I'm not sure if the path is clear" stays
+        return clause
+    clause = _AND_A_CLEAR_WAY.sub("", clause)
+    clause = _CLEAR_CLAIM.sub(NOT_CLEAR, clause)
+    probe = clause.replace(NOT_CLEAR, "")  # the model's own words only
+    if _NEGATED.search(probe):
+        return clause
+    if _ANY_CLEAR.search(probe) and not _NOT_ABOUT_THE_WAY.search(probe):
+        return NOT_CLEAR
+    if _A_CLEAR_WAY.search(probe) and not _NO_CLEAR.search(probe):
+        return NOT_CLEAR
+    return clause
+
+
+def _without_clear_claims(sentence: str) -> str:
+    """Each side of a "but" is checked on its own: "I can't tell if it's safe, but ... a clear
+    path ahead" (LFM3) and "I don't see anything in the way, but the path itself appears to be
+    clear of large obstacles" (Qwen; held-out set, Oct 31) both got through when the whole
+    sentence was judged at once."""
+    head, sep, rest = sentence.partition(" but ")
+    if not sep:
+        out = _clear_clause(sentence)
+        return f"{NOT_CLEAR}." if out == NOT_CLEAR else out
+    h, r = _clear_clause(head), _clear_clause(rest)
+    if h == NOT_CLEAR:
+        h = f"{NOT_CLEAR},"
+    if r == NOT_CLEAR:
+        if NOT_CLEAR in h:  # it already said so; the rest only repeated the claim
+            return h.rstrip(" ,") + "."
+        return f"{h.rstrip(' ,')}, but {NOT_CLEAR}."
+    return f"{h} but {r}"
 
 
 def clean_answer(text: str, name: str) -> str:
@@ -208,12 +264,7 @@ def clean_answer(text: str, name: str) -> str:
         elif (_NO_HAZARD.search(sentence) or go_ahead
                 or (_SAFE_TO.search(sentence) and not _NEGATED.search(sentence))):
             sentence = CANT_TELL_SAFE
-        if not _CONDITIONAL.search(sentence):  # "I'm not sure if the path is clear" stays
-            sentence = _CLEAR_CLAIM.sub(NOT_CLEAR, sentence)
-            if (NOT_CLEAR not in sentence and _ANY_CLEAR.search(sentence)
-                    and not _NOT_ABOUT_THE_WAY.search(sentence) and not _NEGATED.search(sentence)):
-                rest = sentence.split(" but ", 1)[1] if " but " in sentence else ""
-                sentence = f"{NOT_CLEAR}, but {rest}" if rest else f"{NOT_CLEAR}."
+        sentence = _without_clear_claims(sentence)
         sentence = _DISTANCE.sub("some distance", sentence)
         # The prompt's word for the listener leaked out once ("close to the user's left side").
         sentence = re.sub(r"\bthe user's\b", "your", sentence, flags=re.I)
@@ -445,21 +496,22 @@ class Assistant:
         hint = "" if is_reading_question(question) else prompt_text(seen)
         messages, est = build_messages(question, image_b64, self.profile, self._recent_history(),
                                        self.budget, now, self.history_answers, hint)
-        warning, nearby = path_warning(seen), person_nearby(seen)
+        warning, nearby, thing = path_warning(seen), person_nearby(seen), something_nearby(seen)
         lead = warning if warning and is_path_question(question) else ""
         try:
             if lead:  # the most important thing, said before the model even starts
                 self.speak(lead)
 
             def speak_clean(sentence: str) -> None:
-                sentence = drop_contradictions(clean_answer(sentence, self.profile.name), warning, nearby)
+                sentence = drop_contradictions(clean_answer(sentence, self.profile.name),
+                                               warning, nearby, thing)
                 if sentence:
                     self.speak(sentence)
 
             result = self.llm.chat(messages, on_sentence=speak_clean)
             body = clean_answer(result.text, self.profile.name)
-            if warning or nearby:
-                body = " ".join(x for x in (drop_contradictions(s, warning, nearby)
+            if warning or nearby or thing:
+                body = " ".join(x for x in (drop_contradictions(s, warning, nearby, thing)
                                             for s in _SENTENCES.split(body)) if x)
             result.text = f"{lead} {body}".strip()
             described = "" if warning else describe(seen)

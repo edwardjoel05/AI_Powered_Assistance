@@ -133,6 +133,27 @@ def test_no_one_in_path_is_corrected_by_a_person_seen_ahead():
                          [tiny]).startswith("No, there is no one")
 
 
+def test_nothing_in_path_is_corrected_by_a_thing_seen_ahead():
+    # LFM3, held-out set (Oct 31): corgi sitting a few steps ahead on a dirt path
+    dog = Seen("dog", 0.9, 0.42, 0.55, 0.58, 0.88)
+    from apa_local.detections import something_nearby
+    assert something_nearby([dog]) == "There's a dog ahead, close."
+    out = finish_answer("No, there’s nothing directly in your path.", "", "Is anything in my way?", [dog])
+    assert out.startswith("There's a dog ahead, close.") and "nothing" not in out
+    # "no one" is about people: a dog doesn't make it wrong
+    assert finish_answer("No one is in your way.", "", "Is anyone in my way?", [dog]).startswith("No one")
+    # a person ahead is named before a thing
+    man = Seen("person", 0.88, 0.40, 0.45, 0.48, 0.85)
+    assert something_nearby([dog, man]) == "There's a person ahead, close."
+    # far away, off to the side, or not an obstacle (a door): the answer stands
+    far = Seen("dog", 0.9, 0.48, 0.60, 0.52, 0.66)
+    side = Seen("dog", 0.9, 0.05, 0.55, 0.25, 0.88)
+    door = Seen("door", 0.9, 0.40, 0.20, 0.60, 0.90)
+    for s in (far, side, door):
+        assert finish_answer("There's nothing in your path.", "", "Is anything in my way?",
+                             [s]).startswith("There's nothing in your path.")
+
+
 def test_detector_description_when_filter_left_only_warnings():
     from apa_local.assistant import CANT_TELL_SAFE
     from apa_local.detections import describe
