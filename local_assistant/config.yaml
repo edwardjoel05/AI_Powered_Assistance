@@ -37,7 +37,7 @@ audio:
 tts:
   backend: auto          # auto = the neural voice below if downloaded, else espeak-ng, else say (Mac, ~1.2 s per sentence), else log
   rate_wpm: 200
-  voice: models/tts/vits-piper-en_US-ryan-medium   # ./scripts/download_models.sh voice <name>
+  voice: models/tts/vits-piper-en_US-ryan-medium   # chosen Oct 31; faster: vits-piper-en_US-ryan-low (download_models.sh voice <name>)
   threads: 4             # CPU threads for the neural voice
 
 trigger:

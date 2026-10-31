@@ -854,8 +854,7 @@ clipped ("...right in front of" for "...in front of you"). Checked on 60 real an
 longest, up to 35 words, plus 30 random), each spoken and read back by the speech-to-text: all
 60 came through. Memory: the voice adds ~150 MB of RAM (`ryan` medium), ~70 MB (`ryan` low).
 
-**Voice to choose** (default for now: `ryan` medium): `ryan` low is the fastest (16 kHz,
-slightly duller); `amy` medium and low are the female options (0.47 / 0.33 s on the Jetson).
+**Voice chosen (Oct 31): `ryan` medium** (the default, `tts.voice`), with `ryan` low kept as the faster option (0.28 s vs 0.35 s on the Jetson). The high voices (`ryan`, `lessac`, `ljspeech`) were also tried: 2.1-2.4 s per sentence on the Jetson, about 6x slower, so they're out. There's no English x_low voice. The other voices were deleted from both machines.
 
 ## Known problems
 
