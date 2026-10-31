@@ -30,6 +30,22 @@ Tested on the Orin Nano Super (8 GB), JetPack 6.2, on Oct 25 2026.
 1. **Build llama.cpp** (the program that runs the AI) with GPU support, about 45 minutes,
    once. The exact commands are at the top of `scripts/start_llm_server.sh`. Then download
    a model with `./scripts/download_llm.sh` (uses curl, since that build can't download).
+   **LFM3 needs llama.cpp from Oct 28 2026 or newer** (b11960+). The Jetson has no internet,
+   so update it from a Mac checkout, git history included, so the Jetson's `git` matches the
+   source it builds:
+   ```bash
+   # Mac: a current checkout, e.g. git clone --depth 1 https://github.com/ggml-org/llama.cpp ~/llama.cpp-src
+   rsync -a --exclude build ~/llama.cpp-src/ ted@192.168.55.1:llama.cpp/   # source and .git together
+   # Jetson: check, then build (see the top of scripts/start_llm_server.sh)
+   cd ~/llama.cpp && git log -1 --format='%h %cd' && git status --short --untracked-files=no
+   ```
+   Copying only the source files (not `.git`) leaves the Jetson's git at the old commit: the
+   version shows the wrong commit, and `git checkout .` or a rebuild from that checkout would
+   silently go back to a llama.cpp that can't load LFM3. Current Jetson build: `f3586e6`
+   (Oct 31 2026); the old git metadata is kept in `~/llama.cpp/.git.old-d854d98`.
+   **Set the Jetson's clock first** (`sudo date -s "2026-10-31 17:00"`, it has no internet
+   time): with the clock behind, every copied file looks "from the future", `make` warns
+   "Clock skew detected" and rebuilds everything every time.
 2. **Copy the project** from a Mac if the Jetson can't log in to GitHub:
    `rsync -av --exclude '.venv' --exclude 'data' --exclude 'models' ~/AI_Powered_Assistance/ ted@192.168.55.1:~/AI_Powered_Assistance/`
 3. **Python:** in `local_assistant/`, run

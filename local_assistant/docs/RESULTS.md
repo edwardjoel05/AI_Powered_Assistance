@@ -12,12 +12,12 @@ glossary in [REFERENCE.md](REFERENCE.md). To regenerate numbers from your own lo
 | How accurate? (Jetson, sets 1+2, 35 questions) | **Qwen: 30 fully right, 5 partly, 0 wrong** (section 13). **LFM3: 27 / 6 / 2** (section 16); both wrong answers are reading/direction mistakes, not safety claims. |
 | On photos never tuned on? (unseen set, 76 questions, Jetson, identical code) | **LFM3 57 right / 15 partly / 4 wrong, Qwen 47 / 26 / 3** (section 17). Earlier 17-question version: LFM3 13 / 4 / 0, Qwen 8 / 9 / 0 (section 16). |
 | Is it safe? | Sets 1, 2 and the first 17 unseen questions: no unsafe claim on the Jetson for either model. **The 59 new held-out photos found new gaps: Qwen 1 unsafe answer, LFM3 2** ("appears to be clear of", "a clear path ahead", "nothing directly in your path" with a dog ahead; section 17), fixed on `lfm3` the same day; that set is no longer held out. Safety questions always end with a fixed warning. |
-| How fast? (Jetson, new photo each question) | First sentence typical / worst: **LFM3 1.36-1.39 s / 2.1-2.6 s**, Qwen 1.75-1.83 s / 3.2-3.8 s. With the photo read while you talk (Mac): LFM3 0.44 s, Qwen 0.62 s; not yet measured on the Jetson. |
+| How fast? (Jetson, new photo each question) | First sentence typical / worst: **LFM3 1.36-1.39 s / 2.1-2.6 s**, Qwen 1.75-1.83 s / 3.2-3.8 s. With the photo read while you talk: Jetson **LFM3 0.87 s / 1.25 s, Qwen 0.82 s / 0.84 s** (about equal; section 18); Mac LFM3 0.44 s, Qwen 0.62 s. |
 | Memory on the Jetson? | Qwen: 3.1 GB free after 76 questions. LFM3: 3.7 GB free after 76 questions, steady. Not yet run together with V0.2. |
 | Repeatable? | Not word for word: the prompt includes the current time, so a rerun minutes later rewords some answers (5 of 17 for Qwen; section 17). A 17-question score can move by about one. The Jetson's answers also differ from the Mac's, so the Jetson is graded on its own. |
 
 Next: a new held-out set (the 76 unseen questions were used for the section 17 fixes),
-LFM3's early photo read on the Jetson, then together with V0.2 (real memory number) and
+then LFM3 together with V0.2 (real memory number) and
 photos from the vest camera.
 
 ---
@@ -713,6 +713,41 @@ LFM3 now answers the corgi photo "There's a dog ahead, close." and the crossing 
 cars parked along both sides of the road." These fixes were chosen from the held-out answers,
 so the 76 questions are **no longer held out**: the next unbiased check needs a new set.
 Applied to the `lfm3` branch only (not `local-llm`).
+
+## 18. Reading the photo early, on the Jetson (Oct 31)
+
+`bench --image data/selfie_frame.jpg --runs 5 --prewarm`, the same photo and questions as
+the Mac test in section 14 (labels `jetson-lfm3-prewarm`, `jetson-qwen-prewarm`).
+
+| Jetson | Qwen3.5-2B | LFM3-VL-2B (`--swa-full`) |
+|---|---|---|
+| New tokens left to read at release | 19-24 | 16-22 |
+| Reading after release | 0.17 s | 0.12 s |
+| First sentence, photo read early: typical / worst | **0.82 s / 0.84 s** | **0.87 s / 1.25 s** |
+| First sentence, new photo: typical / worst | 1.49 s / 1.85 s | 1.38 s / 1.67 s |
+| Memory free during the test | 3.47 GB | 3.87 GB |
+
+- **The early read works on the Jetson with LFM3**: at release only the question is left
+  (16-22 tokens, 0.12 s), as on the Mac. Without `--swa-full` it was 516 tokens.
+- With the early read, both models are equally quick to start writing. What's left is the
+  time to write the first sentence, at about 25-30 tok/s on the Jetson (the Mac: 66 for LFM3).
+  LFM3's two slower runs had long first sentences (27-33 tokens: "The sign reads "DELUREY 23"
+  and there are race bibs with numbers like 1537 and 10329 visible on the wall.").
+- So on the Jetson LFM3's speed lead is with a new photo (about 0.1-0.4 s here, 0.4 s on the
+  test sets), not with the photo read early. Not graded, but on this photo Qwen said "There's a
+  glass door on your left" (there's none) and "a blue chair right in front of you, and it's
+  empty"; LFM3 answered both correctly.
+
+**llama.cpp on the Jetson** (Oct 31): its source had been copied from the Mac without git
+history, so `git` and `--version` still showed the Oct 26 commit d854d98, from before LFM3
+support. The Mac checkout's history was copied over: git now shows `f3586e6` (Oct 31), with
+0 files differing from that commit. The running binary was built from this source. Its version
+string will read `f3586e6` after the next rebuild; that rebuild should wait until the Jetson's
+clock is set (REFERENCE.md, "On the Jetson").
+
+**V0.2 alongside: not measured.** V0.2 needs PyTorch, ultralytics, a YOLO-World or TensorRT
+model and Depth Anything, and this Jetson has none of them, no camera (`/dev/video*`) and no
+internet.
 
 ## Known problems
 
