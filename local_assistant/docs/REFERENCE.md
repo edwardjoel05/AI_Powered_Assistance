@@ -134,7 +134,8 @@ compare runs.
 | `answer` | What the device said back |
 | `handled_by` | llm = the AI model answered; command = a voice command like volume; onboarding = the setup questions; fallback = the AI was unavailable |
 | `command` | Which voice command, if handled_by is command |
-| `wait_for_first_word_s` | THE KEY NUMBER: seconds from letting go of the button to the first spoken word |
+| `wait_for_first_sound_s` | THE KEY NUMBER: seconds from letting go of the button until the device starts speaking (empty when speech is off) |
+| `wait_for_first_word_s` | Seconds from letting go of the button until the first sentence's text was ready; speech starts after this (before Oct 31 2026 this was the key number, and it hid the speech engine's own startup) |
 | `wait_for_full_answer_s` | Seconds from letting go of the button until the whole answer was ready |
 | `question_length_s` | How long the user spoke |
 | `speech_to_text_s` | Seconds to turn the recording into text |

@@ -65,7 +65,8 @@ def test_summary_reads_old_and_new_files(tmp_path):
          "first_sentence_s": "0.61", "prompt_tokens": "12", "prompt_s": "0.10", "tokens_per_s": "20.5"}])
     text = summarize(tmp_path, now=datetime(2026, 10, 25, 21, 30))
     assert "3 logged: 2 AI answers, 1 voice commands." in text
-    assert "| Wait for first word (AI answers) | 2 | 0.65 s | 0.79 s |" in text
+    assert "| Wait for first sentence's text (AI answers) | 2 | 0.65 s | 0.79 s |" in text
+    assert "| Wait for first sound (AI answers, speech on) | 0 |" in text  # old files: no column yet
     assert "A bed / white sheets." in text  # table-safe
     assert "| ted-desktop | jetson-25w | new image | 1 | 1.88 s / 1.88 s | 1.40 s | 21 tok/s |" in text
     assert "image read early | 1 | 0.61 s" in text

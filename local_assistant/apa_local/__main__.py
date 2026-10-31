@@ -175,7 +175,7 @@ def save_frame(cfg: Config, image_b64: str | None) -> str:
 
 def result_row(question: str, reply, frame_file: str, image_sent: bool, *, audio_s="",
                stt_s=None, release_to_first_word=None, release_to_end=None,
-               prewarmed: bool = False) -> dict:
+               release_to_first_sound=None, prewarmed: bool = False) -> dict:
     """One latency_log.csv row; columns and meanings are in report.LATENCY_COLUMNS."""
     r = reply.llm
 
@@ -188,6 +188,7 @@ def result_row(question: str, reply, frame_file: str, image_sent: bool, *, audio
         "answer": reply.text,
         "handled_by": reply.source,
         "command": reply.command.value if reply.command else "",
+        "wait_for_first_sound_s": rnd(release_to_first_sound),
         "wait_for_first_word_s": rnd(release_to_first_word),
         "wait_for_full_answer_s": rnd(release_to_end),
         "question_length_s": audio_s,
@@ -304,21 +305,25 @@ def cmd_text(cfg: Config, args: argparse.Namespace) -> None:
             if text.lower() in ("q", "quit", "exit"):
                 break
             t0 = time.perf_counter()
+            speaker.mark()
             if image and cfg.llm.send_image:
                 image = reading_photo(cfg, text, camera, fixed_frame) or image
             frame_file = save_frame(cfg, image) if not fixed_image else ""
             seen = found.result() if found else None
             reply = assistant.handle(text, image, seen)
             t_end = time.perf_counter()
+            t_sound = speaker.first_sound_after_mark()
             speaker.wait()
             r = reply.llm
             if r:
                 print(f"  [{reply.source}] {timing_line(r)}"
+                      + (f"; first sound {t_sound - t0:.2f}s" if t_sound else "")
                       + (f"; image saved as data/frames/{frame_file}" if frame_file else ""))
             log_row(cfg, result_row(
                 text, reply, frame_file, image is not None,
                 release_to_first_word=(r.first_sentence_s if r and r.first_sentence_s else None),
-                release_to_end=t_end - t0, prewarmed=bool(warm and warm.done() and warm.result())))
+                release_to_end=t_end - t0, release_to_first_sound=(t_sound - t0 if t_sound else None),
+                prewarmed=bool(warm and warm.done() and warm.result())))
     finally:
         pool.shutdown(wait=False)
         if camera:
@@ -356,6 +361,7 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> None:
             trigger.wait_release(cfg.audio.max_record_s, recorder.full)
             audio = recorder.stop()
             t_release = time.perf_counter()
+            speaker.mark()  # "wait for first sound" starts here
             if len(audio) < MIN_RECORDING_S * cfg.audio.sample_rate:
                 print("  (too short, ignored; hold to talk, or press Enter, speak, then Enter)")
                 continue
@@ -371,14 +377,18 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> None:
             t_done = time.perf_counter()
             r = reply.llm
             first_word = (t_stt - t_release + r.first_sentence_s) if r and r.first_sentence_s else None
+            t_sound = speaker.first_sound_after_mark()
+            first_sound = t_sound - t_release if t_sound else None
             if r:
                 print(f"  [{timing_line(r)}; speech-to-text {t_stt - t_release:.2f}s"
-                      + (f"; release -> first word {first_word:.2f}s" if first_word else "")
+                      + (f"; release -> text ready {first_word:.2f}s" if first_word else "")
+                      + (f"; release -> first sound {first_sound:.2f}s" if first_sound else "")
                       + (f"; image saved as data/frames/{frame_file}" if frame_file else "") + "]")
             log_row(cfg, result_row(
                 text, reply, frame_file, image is not None,
                 audio_s=round(len(audio) / cfg.audio.sample_rate, 2), stt_s=t_stt - t_release,
                 release_to_first_word=first_word, release_to_end=t_done - t_release,
+                release_to_first_sound=first_sound,
                 prewarmed=prewarm_done and bool(warm.result())))
     except KeyboardInterrupt:
         pass

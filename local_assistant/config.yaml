@@ -19,7 +19,7 @@ stt:
 
 camera:
   enabled: true
-  source: "0"            # Jetson with V0.2 running: "file:/dev/shm/apa_latest.jpg"
+  source: "1"            # Jetson with V0.2 running: "file:/dev/shm/apa_latest.jpg"
   max_width: 640         # native aspect ratio kept; smaller = faster (try 448), check accuracy
   jpeg_quality: 75
   read_width: 960        # sharper photo for "read the sign"-type questions; 0 = off
@@ -35,7 +35,7 @@ audio:
   max_record_s: 15
 
 tts:
-  backend: auto          # auto | say (Mac) | espeak (Jetson) | log
+  backend: auto          # auto = espeak-ng if installed (fast), else say (Mac, ~1.2 s per sentence), else log
   rate_wpm: 200
 
 trigger:

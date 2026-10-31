@@ -1,8 +1,14 @@
-"""Speech output: one background worker, sentences play in order, interruptible.
+"""Speech output: sentences play in order, interruptible, and we know when sound starts.
 
-Backends: macOS `say`, Linux `espeak-ng` (already used by V0.2 on the Jetson), or
-`log` (print only). Each sentence is a separate process so `stop()` can cut speech
-off immediately, e.g. when the user says "stop" or presses the button again.
+Backends turn a sentence into audio; one player plays it:
+  espeak  `espeak-ng -w` (Jetson, and the Mac once `brew install espeak-ng`), ~0.03 s a sentence
+  say     macOS `say -o`, ~1.2 s to load its voice for every sentence (Oct 31)
+  log     print only
+
+Two worker threads: one synthesizes, one plays, so sentence 2 is ready while sentence 1
+plays. `mark()` at button release + `first_sound_after_mark()` give the real wait the user
+hears ("wait for first sound"); before Oct 31 the log stopped the clock when the text was
+ready, which hid `say`'s 1-3 s startup.
 """
 
 from __future__ import annotations
@@ -12,8 +18,14 @@ import queue
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
+import time
+import wave
+from pathlib import Path
 from typing import Callable
+
+import numpy as np
 
 log = logging.getLogger(__name__)
 
@@ -21,74 +33,178 @@ log = logging.getLogger(__name__)
 def pick_backend(name: str) -> str:
     if name != "auto":
         return name
-    if sys.platform == "darwin" and shutil.which("say"):
-        return "say"
+    # espeak-ng first even on a Mac: `say` reloads its voice for every sentence (~1.2 s each).
     if shutil.which("espeak-ng"):
         return "espeak"
+    if sys.platform == "darwin" and shutil.which("say"):
+        return "say"
     return "log"
 
 
-def speech_command(backend: str, text: str, rate_wpm: int) -> list[str] | None:
+def speech_command(backend: str, text: str, rate_wpm: int, out: str) -> list[str] | None:
+    """The command that writes `text` as a WAV file to `out`, or None (log)."""
     if backend == "say":
-        return ["say", "-r", str(rate_wpm), text]
+        return ["say", "-r", str(rate_wpm), "--file-format=WAVE", "--data-format=LEI16@22050", "-o", out, text]
     if backend == "espeak":
-        return ["espeak-ng", "-s", str(rate_wpm), text]
+        return ["espeak-ng", "-s", str(rate_wpm), "-w", out, text]
     return None
+
+
+def read_wav(path: str | Path) -> tuple[np.ndarray, int]:
+    """16-bit WAV -> mono float32 samples in -1..1, sample rate."""
+    with wave.open(str(path), "rb") as w:
+        rate, channels = w.getframerate(), w.getnchannels()
+        data = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
+    if channels > 1:
+        data = data.reshape(-1, channels).mean(axis=1)
+    return data.astype(np.float32) / 32768.0, rate
 
 
 class Speaker:
     def __init__(self, backend: str = "auto", rate_wpm: int = 200,
-                 printer: Callable[[str], None] = print) -> None:
+                 printer: Callable[[str], None] = print, player=None) -> None:
+        """`player`: something with play(samples, rate) (blocks until done or stopped) and
+        stop(); default is the sound card through sounddevice. Tests pass a fake."""
         self.backend = pick_backend(backend)
         self.rate_wpm = rate_wpm
         self._print = printer
-        self._q: queue.Queue[str | None] = queue.Queue()
-        self._proc: subprocess.Popen | None = None
+        self._player = player
+        self._texts: queue.Queue[tuple[int, str] | None] = queue.Queue()
+        self._clips: queue.Queue[tuple[int, np.ndarray, int] | None] = queue.Queue()
         self._lock = threading.Lock()
-        self._generation = 0  # bumped by stop(); stale queued sentences are skipped
-        self._thread = threading.Thread(target=self._worker, name="tts", daemon=True)
-        self._thread.start()
+        self._generation = 0  # bumped by stop(); stale sentences and clips are skipped
+        self._pending = 0  # sentences said but not yet played (or dropped)
+        self._idle = threading.Condition(self._lock)
+        self._mark_t: float | None = None
+        self._first_sound: float | None = None
+        self._sound_started = threading.Event()
+        self._tmp = Path(tempfile.mkdtemp(prefix="apa_tts_"))
+        self._synth_thread = threading.Thread(target=self._synth_worker, name="tts-synth", daemon=True)
+        self._play_thread = threading.Thread(target=self._play_worker, name="tts-play", daemon=True)
+        self._synth_thread.start()
+        self._play_thread.start()
 
+    # ------------------------------------------------------------------ public
     def say(self, text: str) -> None:
         if text:
             # Printed now, not when it starts playing: otherwise the 2nd sentence of an answer
             # showed up after the next "Press Enter" prompt and looked like a second answer.
             self._print(f"Device: {text}")
-            self._q.put(f"{self._generation}\x00{text}")
+            with self._lock:
+                self._pending += 1
+                gen = self._generation
+            self._texts.put((gen, text))
 
     def stop(self) -> None:
         """Drop everything queued and cut off the sentence being spoken."""
         with self._lock:
             self._generation += 1
-            if self._proc and self._proc.poll() is None:
-                self._proc.terminate()
+        player = self._player
+        if player is not None:
+            try:
+                player.stop()
+            except Exception:  # a failed stop must never break the button
+                pass
 
-    def wait(self) -> None:
-        self._q.join()
+    def wait(self, timeout: float | None = None) -> None:
+        """Until everything said so far has been played (or dropped by stop())."""
+        end = None if timeout is None else time.monotonic() + timeout
+        with self._idle:
+            while self._pending > 0:
+                left = None if end is None else end - time.monotonic()
+                if left is not None and left <= 0:
+                    return
+                self._idle.wait(left)
+
+    def mark(self) -> None:
+        """Start the "wait for first sound" clock (call at button release)."""
+        with self._lock:
+            self._mark_t = time.perf_counter()
+            self._first_sound = None
+            self._sound_started.clear()
+
+    def first_sound_after_mark(self, timeout: float = 15.0) -> float | None:
+        """perf_counter time when the first clip after mark() started playing, or None (also
+        right away when nothing is left to play, e.g. the log backend)."""
+        if self._mark_t is None:
+            return None
+        end = time.monotonic() + timeout
+        while not self._sound_started.wait(0.02):
+            if self._pending == 0 or time.monotonic() > end:
+                return None
+        return self._first_sound
 
     def close(self) -> None:
         self.stop()
-        self._q.put(None)
+        self._texts.put(None)
 
-    def _worker(self) -> None:
+    # ----------------------------------------------------------------- workers
+    def _done_one(self) -> None:
+        with self._idle:
+            self._pending = max(0, self._pending - 1)
+            if self._pending == 0:
+                self._idle.notify_all()
+
+    def synthesize(self, text: str) -> tuple[np.ndarray, int] | None:
+        out = str(self._tmp / "sentence.wav")
+        cmd = speech_command(self.backend, text, self.rate_wpm, out)
+        if cmd is None:
+            return None
+        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        return read_wav(out)
+
+    def _synth_worker(self) -> None:
         while True:
-            item = self._q.get()
-            try:
-                if item is None:
-                    return
-                gen, text = item.split("\x00", 1)
-                if int(gen) != self._generation:
-                    continue
-                cmd = speech_command(self.backend, text, self.rate_wpm)
-                if cmd is None:
-                    continue
+            item = self._texts.get()
+            if item is None:
+                self._clips.put(None)
+                return
+            gen, text = item
+            clip = None
+            if gen == self._generation:
                 try:
-                    with self._lock:
-                        self._proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL,
-                                                      stderr=subprocess.DEVNULL)
-                    self._proc.wait()
-                except OSError as e:
+                    clip = self.synthesize(text)
+                except (OSError, subprocess.CalledProcessError, wave.Error) as e:
                     log.error("speech failed (%s); falling back to text only", e)
                     self.backend = "log"
+            if clip is None or gen != self._generation:
+                self._done_one()
+                continue
+            self._clips.put((gen, clip[0], clip[1]))
+
+    def _play_worker(self) -> None:
+        while True:
+            item = self._clips.get()
+            if item is None:
+                return
+            gen, samples, rate = item
+            try:
+                if gen != self._generation or len(samples) == 0:
+                    continue
+                if self._player is None:
+                    self._player = _SoundCard()
+                with self._lock:
+                    if self._mark_t is not None and not self._sound_started.is_set():
+                        self._first_sound = time.perf_counter()
+                        self._sound_started.set()
+                self._player.play(samples, rate)
+            except Exception as e:  # no sound card, PortAudio missing, device busy...
+                log.error("audio output failed (%s); falling back to text only", e)
+                self.backend = "log"
             finally:
-                self._q.task_done()
+                self._done_one()
+
+
+class _SoundCard:
+    """Plays through the default output device with sounddevice (already used for the mic)."""
+
+    def __init__(self) -> None:
+        import sounddevice as sd  # needs PortAudio (brew install portaudio / apt install libportaudio2)
+        self._sd = sd
+
+    def play(self, samples: np.ndarray, rate: int) -> None:
+        self._sd.play(samples, rate)
+        self._sd.wait()
+
+    def stop(self) -> None:
+        self._sd.stop()

@@ -27,7 +27,11 @@ LATENCY_COLUMNS = [
     ("handled_by", "llm = the AI model answered; command = a voice command like volume; "
                    "onboarding = the setup questions; fallback = the AI was unavailable"),
     ("command", "Which voice command, if handled_by is command"),
-    ("wait_for_first_word_s", "THE KEY NUMBER: seconds from letting go of the button to the first spoken word"),
+    ("wait_for_first_sound_s", "THE KEY NUMBER: seconds from letting go of the button until the device starts "
+                               "speaking (empty when speech is off)"),
+    ("wait_for_first_word_s", "Seconds from letting go of the button until the first sentence's text was ready; "
+                              "speech starts after this (before Oct 31 2026 this was the key number, and it hid "
+                              "the speech engine's own startup)"),
     ("wait_for_full_answer_s", "Seconds from letting go of the button until the whole answer was ready"),
     ("question_length_s", "How long the user spoke"),
     ("speech_to_text_s", "Seconds to turn the recording into text"),
@@ -165,6 +169,7 @@ def summarize(data_dir: Path, now: datetime | None = None) -> str:
             counts[r.get("handled_by") or "?"] = counts.get(r.get("handled_by") or "?", 0) + 1
         early = [r for r in ai if str(r.get("image_read_early")) == "True"
                  or (r.get("tokens_read", "").isdigit() and int(r["tokens_read"]) < 60)]
+        sound = _nums(ai, "wait_for_first_sound_s")
         wait_all = _nums(ai, "wait_for_first_word_s")
         wait_early = _nums(early, "wait_for_first_word_s")
         stt = _nums(latency, "speech_to_text_s")
@@ -174,7 +179,8 @@ def summarize(data_dir: Path, now: datetime | None = None) -> str:
             "",
             "| | Questions timed | Typical | Worst |",
             "|---|---|---|---|",
-            f"| Wait for first word (AI answers) | {len(wait_all)} | {_med(wait_all)} | {_worst(wait_all)} |",
+            f"| Wait for first sound (AI answers, speech on) | {len(sound)} | {_med(sound)} | {_worst(sound)} |",
+            f"| Wait for first sentence's text (AI answers) | {len(wait_all)} | {_med(wait_all)} | {_worst(wait_all)} |",
             f"| ...when the photo was read while talking | {len(wait_early)} | {_med(wait_early)} | {_worst(wait_early)} |",
             f"| Speech-to-text | {len(stt)} | {_med(stt)} | {_worst(stt)} |",
             f"| AI writing speed | | {_speed(ai)} | |",
@@ -185,7 +191,7 @@ def summarize(data_dir: Path, now: datetime | None = None) -> str:
             "|---|---|---|---|---|",
         ]
         for r in ai[-10:]:
-            wait = r.get("wait_for_first_word_s") or ""
+            wait = r.get("wait_for_first_sound_s") or r.get("wait_for_first_word_s") or ""
             lines.append(f"| {r.get('time', '')[11:16]} | {_cell(r.get('question', ''), 50)} | "
                          f"{_cell(r.get('answer', ''))} | {wait} | {r.get('photo_file', '')} |")
         lines.append("")

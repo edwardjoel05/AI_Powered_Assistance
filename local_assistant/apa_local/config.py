@@ -62,7 +62,7 @@ class AudioConfig:
 
 @dataclass
 class TtsConfig:
-    backend: str = "auto"  # auto | say | espeak | log
+    backend: str = "auto"  # auto (espeak-ng, then say, then log) | espeak | say | log
     rate_wpm: int = 200
 
 
