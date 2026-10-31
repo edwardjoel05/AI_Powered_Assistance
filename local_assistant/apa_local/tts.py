@@ -56,15 +56,18 @@ def pick_backend(name: str, voice_dir: str | Path | None = None) -> str:
     return "log"
 
 
-def ipa_phonemes(text: str) -> str:
-    """espeak-ng's IPA for one sentence, with its clause breaks back as commas and the final
-    punctuation kept (Piper voices pause on them). sherpa-onnx 2.0's pip wheel has no
-    phonemizer of its own ("no lexicon, and no frontend available")."""
+def ipa_clauses(text: str) -> list[str]:
+    """espeak-ng's IPA for one sentence, one string per clause (espeak-ng puts each clause on
+    its own line), each ending in its punctuation so the voice pauses there. sherpa-onnx
+    2.0's pip wheel has no phonemizer of its own ("no lexicon, and no frontend available").
+    Clauses go to the voice separately: a 45-word sentence given in one piece came out as
+    gibberish ("the middle of the middle of the middle...", Mac, Oct 31)."""
     out = subprocess.run(["espeak-ng", "-q", "--ipa", "-v", "en-us", text],
                          capture_output=True, text=True, check=True).stdout
-    ipa = ", ".join(line.strip() for line in out.splitlines() if line.strip())
+    lines = [line.strip() for line in out.splitlines() if line.strip()]
     end = text.rstrip()[-1:] if text.strip() else ""
-    return ipa + (end if end in ".!?" else "")
+    end = end if end in ".!?" else "."
+    return [line + ("," if i < len(lines) - 1 else end) for i, line in enumerate(lines)]
 
 
 class NeuralVoice:
@@ -83,11 +86,14 @@ class NeuralVoice:
     def synthesize(self, text: str, speed: float) -> tuple[np.ndarray, int] | None:
         g = self._so.GenerationConfig()
         g.sid, g.speed = 0, speed
-        g.phoneme_codepoints = [[ord(c) for c in ipa_phonemes(text)]]
+        g.phoneme_codepoints = [[ord(c) for c in clause] for clause in ipa_clauses(text)]
         audio = self.tts.generate(text, g)
         if audio.sample_rate <= 0 or len(audio.samples) == 0:
             return None
-        return np.asarray(audio.samples, dtype=np.float32), audio.sample_rate
+        # The voice stops while the last sound is still fading; without a little silence after
+        # it the end got clipped ("...right in front of" for "...in front of you").
+        tail = np.zeros(int(0.15 * audio.sample_rate), dtype=np.float32)
+        return np.concatenate([np.asarray(audio.samples, dtype=np.float32), tail]), audio.sample_rate
 
 
 def speech_command(backend: str, text: str, rate_wpm: int, out: str) -> list[str] | None:

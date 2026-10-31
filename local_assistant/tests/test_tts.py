@@ -140,8 +140,8 @@ def test_ipa_keeps_clause_breaks_and_final_punctuation(monkeypatch):
     class Done:
         stdout = "ðɛɹz ɐ dˈɔːɹ ˌɔn jʊɹ lˈɛft\nɐ fjˈuː stˈɛps ɐwˈeɪ\n"
     monkeypatch.setattr(tts.subprocess, "run", lambda *a, **k: Done())
-    assert tts.ipa_phonemes("There's a door on your left, a few steps away.") == \
-        "ðɛɹz ɐ dˈɔːɹ ˌɔn jʊɹ lˈɛft, ɐ fjˈuː stˈɛps ɐwˈeɪ."
+    assert tts.ipa_clauses("There's a door on your left, a few steps away?") == \
+        ["ðɛɹz ɐ dˈɔːɹ ˌɔn jʊɹ lˈɛft,", "ɐ fjˈuː stˈɛps ɐwˈeɪ?"]  # one per clause (long input garbled)
 
 
 def test_broken_voice_falls_back_instead_of_going_silent(tmp_path, monkeypatch):

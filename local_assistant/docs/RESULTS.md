@@ -845,6 +845,15 @@ of its own, so espeak-ng supplies the phonemes (`--ipa`) and sherpa-onnx speaks 
 - `auto` uses the voice when `tts.voice` (config.yaml) is downloaded:
   `./scripts/download_models.sh voice [name]`. Otherwise it uses espeak-ng, then `say`.
 
+**Gibberish on long sentences (fixed, Oct 31).** In Ted's Mac test, a 45-word sentence with
+semicolons came out as "...the middle of the middle of the middle...". The voice was given the
+whole sentence in one piece, and Piper voices lose their place on long input. Now each clause
+(espeak-ng's clause breaks) goes to the voice separately. A short silence is also added after
+each clip, because the voice was still mid-sound when its audio ended and the last word got
+clipped ("...right in front of" for "...in front of you"). Checked on 60 real answers (the 30
+longest, up to 35 words, plus 30 random), each spoken and read back by the speech-to-text: all
+60 came through. Memory: the voice adds ~150 MB of RAM (`ryan` medium), ~70 MB (`ryan` low).
+
 **Voice to choose** (default for now: `ryan` medium): `ryan` low is the fastest (16 kHz,
 slightly duller); `amy` medium and low are the female options (0.47 / 0.33 s on the Jetson).
 
