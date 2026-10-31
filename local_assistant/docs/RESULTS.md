@@ -17,8 +17,8 @@ glossary in [REFERENCE.md](REFERENCE.md). To regenerate numbers from your own lo
 | Repeatable? | Not word for word: the prompt includes the current time, so a rerun minutes later rewords some answers (5 of 17 for Qwen; section 17). A 17-question score can move by about one. The Jetson's answers also differ from the Mac's, so the Jetson is graded on its own. |
 
 Next: a new held-out set (the 76 unseen questions were used for the section 17 fixes),
-then the assistant reading V0.2's boxes (instead of its own detector) and photos from the
-vest camera.
+then photos from the vest camera. V0.2's boxes made answers worse (section 19); the
+assistant keeps its own detector for now.
 
 ---
 
@@ -766,6 +766,47 @@ detector (on the vest it would read V0.2's boxes instead, so this is the heavier
 - Still to try: the assistant reading V0.2's boxes instead of running its own detector,
   the photo read early with V0.2 running, a real camera, and V0.2 in `low` power mode (its
   `nvpmodel` switch needs sudo, so it wasn't applied).
+
+## 19. Do V0.2's detections make the answers better? (Jetson, Oct 31)
+
+On the vest the assistant was meant to read V0.2's boxes instead of running its own detector.
+V0.2 uses YOLO-World (open vocabulary: doors, stairs, railings, walls...) and gives each box a
+distance from Depth Anything V2 *Metric Indoor*. Tested on the same 111 questions (sets 1, 2
+and the 76 unseen), LFM3, the clock fixed at 2026-10-31 15:00 so that only the detections
+change (`test --detections ... --clock ...`; V0.2's boxes saved per photo with
+`scripts/export_v02_detections.py`, using V0.2's own code and config).
+
+| Compared with the assistant's own detector (A) | Better | Worse | Same | New unsafe answers |
+|---|---|---|---|---|
+| B: V0.2's boxes and distances, current thresholds | 4 | 19 | 88 | 2 |
+| C: V0.2's boxes and distances, threshold 0.22 (V0.2's own) | 3 | 19 | 89 | 1 |
+| D: V0.2's boxes at 0.22, **without its distances** | 2 | 9 | 100 | 0 |
+
+**No, not as it is.** Why:
+- **The distances.** Depth Anything's indoor model puts people and obstacles farther away
+  than they are ("a few steps away" or "farther away" for someone right in front). With
+  distances the assistant's closeness comes from depth, so the "There's a person right in
+  front of you" warning and the "someone ahead" correction mostly stop triggering. The man
+  right in front in the busy station hall is no longer mentioned. At the bus stop (man a few
+  steps ahead) the answer becomes "No, there is no one directly in your path". With a
+  motorcycle parked right in front it becomes "I don't see anything in the way". Both unsafe.
+- **The thresholds.** YOLO-World scores lower (median 0.36 on these photos), so with the
+  assistant's thresholds (0.35 people, 0.5 others) only 147 of its 377 useful boxes survive,
+  and almost all doors are dropped (B).
+- **Wrong labels.** Without depth (D) most of the damage goes, but YOLO-World still adds
+  mistakes: a "stop sign, close" on the drink bottle (the answer lost the drink's name), a
+  "laptop" on the candy wrapper, a "cat" beside the corgi ("I can see a cat ahead, close, and a
+  dog ahead, close"), and it finds fewer people in crowds.
+- **What it adds.** It does find things the assistant's detector can't: the staircase
+  ("There's a stairs right in front of you. Yes, there are stairs directly ahead..."), the
+  trash can in front at the bus stop, the door in the living room, railings on the ramp. The
+  car close ahead on the seafront got mentioned (D).
+
+**Conclusion:** keep the assistant's own detector for answers. Reading V0.2's boxes would
+save its ~0.5 s detection and some GPU, but would need first: (1) closeness not taken from
+the indoor depth model, or that model calibrated or swapped for outdoor scenes; (2)
+thresholds tuned for YOLO-World; (3) perhaps only V0.2's extra classes (stairs, steps, doors,
+railings) added to the assistant's own boxes, not replacing them.
 
 ## Known problems
 

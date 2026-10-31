@@ -169,3 +169,13 @@ def test_detector_description_when_filter_left_only_warnings():
     # with a path warning, no extra description (it would repeat the warning)
     out = finish_answer("No obstacles here.", "", "Is the sidewalk clear?", [VENDOR])
     assert out.startswith("There's a person right in front of you.") and "I can see" not in out
+
+
+def test_load_detections_file_reads_v02_format(tmp_path):
+    from apa_local.detections import load_detections_file
+    f = tmp_path / "01_photo.json"
+    f.write_text(json.dumps({"time": 0, "width": 200, "height": 100, "detections": [
+        {"label": "door", "confidence": 0.4, "x1": 50, "y1": 10, "x2": 150, "y2": 90, "distance_m": 2.1}]}))
+    (door,) = load_detections_file(f)  # no age check: saved per photo for tests
+    assert door.label == "door" and door.x1 == 0.25 and door.y2 == 0.9 and door.distance_m == 2.1
+    assert load_detections_file(tmp_path / "missing.json") is None

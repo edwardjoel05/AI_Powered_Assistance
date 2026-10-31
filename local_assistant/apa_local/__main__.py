@@ -30,7 +30,7 @@ import numpy as np
 from .assistant import Assistant, finish_answer
 from .camera import READ_MAX_PIXELS, encode_frame, open_camera
 from .config import PROJECT_DIR, Config, load_config
-from .detections import create_detector
+from .detections import create_detector, load_detections_file
 from .detections import prompt_text as detection_prompt
 from .detections import summary as detection_summary
 from .hardware import FakeHardware, SystemHardware
@@ -518,7 +518,19 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         sys.exit(f"LLM server not reachable at {cfg.llm.base_url}. Start llama-server first.")
     budget = PromptBudget(cfg.llm.context_tokens, cfg.llm.max_tokens, cfg.llm.image_tokens)
     profile = UserProfile.load(cfg.resolve(cfg.memory.profile_path)) if args.with_profile else None
-    detector = None if getattr(args, "no_detect", False) else make_detector(cfg)
+    # --detections DIR: saved boxes per photo (DIR/<photo name>.json, e.g. V0.2's) instead of
+    # running the assistant's own detector.
+    det_dir = Path(args.detections).expanduser() if getattr(args, "detections", None) else None
+    detector = None if (getattr(args, "no_detect", False) or det_dir) else make_detector(cfg)
+    # --clock: the prompt includes the time, and a different minute rewords some answers
+    # (section 17 of RESULTS.md). A fixed clock makes two runs differ only by what changed.
+    clock = datetime.fromisoformat(args.clock) if getattr(args, "clock", None) else None
+    if getattr(args, "min_confidence", None) is not None:
+        # Test-only: the thresholds were tuned for the assistant's own YOLO; YOLO-World
+        # (V0.2) scores lower (median 0.36 on the test photos), so most of its boxes are dropped.
+        from . import detections as det_mod
+        det_mod.DEFAULT_MIN_CONFIDENCE = args.min_confidence
+        det_mod.MIN_CONFIDENCE = {"person": args.min_confidence}
     rows = [normalize(r) for r in csv.DictReader(log_path.open())]
     # A test set (test_sets/<set>/questions.csv) has no handled_by column and gives the
     # right answer in "expected" instead of an earlier answer.
@@ -541,10 +553,15 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         frame = load_frame(str(frames / r["photo_file"]))
         sharp = reading_photo(cfg, r["question"], frame=frame)
         image = sharp or encode_frame(frame, cfg.camera.max_width, cfg.camera.jpeg_quality)
-        seen = detect(detector, frame)
+        if det_dir:
+            seen = load_detections_file(det_dir / (Path(r["photo_file"]).stem + ".json"))
+            if seen is None:
+                print(f"  (no saved detections for {r['photo_file']} in {det_dir})")
+        else:
+            seen = detect(detector, frame)
         # Each question stands alone (no earlier questions), so follow-ups like
         # "how far is it now?" lose their context; the frame is what's being compared.
-        messages, _ = build_messages(r["question"], image, profile, [], budget,
+        messages, _ = build_messages(r["question"], image, profile, [], budget, now=clock,
                                      detections="" if is_reading_question(r["question"]) else detection_prompt(seen))
         res = llm.chat(messages, cache_prompt=False)
         res.text = finish_answer(res.text, profile.name if profile else "", r["question"], seen)  # as `run` does
@@ -589,7 +606,8 @@ def cmd_test(cfg: Config, args: argparse.Namespace) -> None:
     label = args.label or f"{args.set}-{datetime.now():%m%d-%H%M}"
     cmd_replay(cfg, argparse.Namespace(log=str(folder / "questions.csv"), frames=str(folder),
                                        label=label, with_profile=False, read_width=args.read_width,
-                                       no_detect=args.no_detect))
+                                       no_detect=args.no_detect, detections=args.detections,
+                                       clock=args.clock, min_confidence=args.min_confidence))
     print(f"Label: {label}  (open data/replay.csv and filter the label column)")
 
 
@@ -691,12 +709,22 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--label", default="", help="e.g. jetson-25w")
     p.add_argument("--with-profile", action="store_true", help="include this machine's profile")
     p.add_argument("--no-detect", action="store_true", help="don't use the object detector")
+    p.add_argument("--detections", help="folder of saved boxes per photo instead of the detector")
+    p.add_argument("--clock", help='fixed time for the prompt, e.g. "2026-10-31 15:00"')
+    p.add_argument("--min-confidence", type=float, help="test only: one threshold for all boxes")
     p.add_argument("--read-width", type=int,
                    help="sharper-photo width for text questions (default from config; 0 = off)")
 
     p = sub.add_parser("test", help="run a test set: questions about photos with known answers")
     p.add_argument("set", help="test set name, e.g. set1 or set2 (folders in test_sets/)")
     p.add_argument("--no-detect", action="store_true", help="don't use the object detector")
+    p.add_argument("--detections", help="folder of saved boxes per photo (<photo>.json, e.g. from "
+                   "scripts/export_v02_detections.py) instead of the assistant's own detector")
+    p.add_argument("--clock", help='fixed time for the prompt, e.g. "2026-10-31 15:00", so two '
+                   "runs differ only by what you changed")
+    p.add_argument("--min-confidence", type=float,
+                   help="test only: one confidence threshold for all detected boxes (default: "
+                   "0.35 people, 0.5 others)")
     p.add_argument("--label", default="", help="name for this run (default: set + date)")
     p.add_argument("--read-width", type=int,
                    help="sharper-photo width for text questions (default from config; 0 = off)")

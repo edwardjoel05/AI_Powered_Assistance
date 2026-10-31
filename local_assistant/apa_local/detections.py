@@ -324,10 +324,24 @@ class SharedDetections:
         if time.time() - float(data.get("time", 0)) > self.max_age_s:
             log.warning("shared detections are stale; ignoring them")
             return None
-        w, h = float(data["width"]), float(data["height"])
-        return [Seen(str(d["label"]), float(d["confidence"]), float(d["x1"]) / w, float(d["y1"]) / h,
-                     float(d["x2"]) / w, float(d["y2"]) / h, d.get("distance_m"))
-                for d in data.get("detections", [])]
+        return parse_shared(data)
+
+
+def parse_shared(data: dict) -> list[Seen]:
+    """V0.2's shared format (detection_share.py) -> Seen boxes, 0-1 of the frame."""
+    w, h = float(data["width"]), float(data["height"])
+    return [Seen(str(d["label"]), float(d["confidence"]), float(d["x1"]) / w, float(d["y1"]) / h,
+                 float(d["x2"]) / w, float(d["y2"]) / h, d.get("distance_m"))
+            for d in data.get("detections", [])]
+
+
+def load_detections_file(path: str | Path) -> list[Seen] | None:
+    """One saved V0.2 result for one photo (scripts/export_v02_detections.py), no age check:
+    lets `test --detections` compare V0.2's detector with the assistant's own."""
+    try:
+        return parse_shared(json.loads(Path(path).read_text()))
+    except (OSError, ValueError, KeyError):
+        return None
 
 
 def create_detector(source: str, model: str = "yolo11s.pt", min_confidence: float = 0.25,

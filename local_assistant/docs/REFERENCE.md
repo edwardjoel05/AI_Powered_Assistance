@@ -13,7 +13,7 @@ Run from `local_assistant/` with the virtual environment active (`source .venv/b
 | `python -m apa_local check` | Shows what works on this machine (mic, camera, AI server, speech-to-text) |
 | `python -m apa_local run` | The real thing: push to talk, spoken answers |
 | `python -m apa_local text` | Type questions instead (`--speak` to hear answers, `--image x.jpg` to use a photo) |
-| `python -m apa_local test set1` | Grade the AI on a test set; prints each answer next to the right one (`--label name`, `--read-width 0`) |
+| `python -m apa_local test set1` | Grade the AI on a test set; prints each answer next to the right one (`--label name`, `--read-width 0`, `--clock "2026-10-31 15:00"` so two runs differ only by what you changed, `--detections DIR` to use saved boxes per photo, e.g. V0.2's from `scripts/export_v02_detections.py`) |
 | `python -m apa_local bench --image x.jpg` | Speed test with one photo (`--runs 5 --compare-image --prewarm --label name`) |
 | `python -m apa_local replay --log other/latency_log.csv` | Re-ask logged questions on their saved photos (e.g. Mac photos on the Jetson) |
 | `python -m apa_local report` | Plain summary of all results; also saved as `data/summary.md` |
