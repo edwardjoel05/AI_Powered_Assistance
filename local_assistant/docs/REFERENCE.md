@@ -65,7 +65,7 @@ cache layout. Copy it to `~/v02_offline`, then on the Jetson:
 cd ~/AI_Powered_Assistance/V0.1 && python3 -m venv --system-site-packages .venv && source .venv/bin/activate
 W=~/v02_offline/wheels
 pip install --no-index -f $W torch==2.8.0 torchvision==0.23.0
-pip install --no-index -f $W -r ../V0.2/requirements-jetson-offline.txt
+pip install --no-index -f $W -r ../local_assistant/scripts/v02-jetson-requirements.txt
 pip install --no-index -f $W --no-deps ultralytics==8.4.190 clip-anytorch   # keeps JetPack's OpenCV
 # weights: V0.1/models/yolov8s-worldv2.pt, ~/AI_Powered_Assistance/weights/clip/ViT-B-32.pt,
 # ~/.config/Ultralytics/Arial.ttf, ~/.cache/huggingface/hub/models--depth-anything--...
@@ -95,10 +95,10 @@ Still to set up on the vest:
 
 | Name | What it is | Download | Size |
 |---|---|---|---|
-| `qwen3.5-2b` (default) | Qwen3.5, Feb 2026, 2B. Tested Oct 26, best so far | `./scripts/download_llm.sh` | 1.28 + 0.67 GB |
+| `qwen3.5-2b` | Qwen3.5, Feb 2026, 2B. The default until Oct 31; less accurate than LFM3 on photos it wasn't tuned on (RESULTS.md section 17) | `./scripts/download_llm.sh` | 1.28 + 0.67 GB |
 | `qwen3.5-4b` | Qwen3.5 4B. Tested Oct 26: ~2x slower, not more accurate; too big next to V0.2 | `./scripts/download_llm.sh qwen3.5-4b` | ~2.7 + 0.67 GB |
 | `qwen2.5-vl-3b` | Qwen2.5-VL, Jan 2025, 3B. Tested Oct 25; the fallback | `./scripts/download_llm.sh qwen2.5-vl-3b` | 1.8 + 0.8 GB |
-| `lfm3-vl-2b` | Liquid AI LFM3-VL-2B, Oct 2026. Liquid reports it ahead of Qwen3.5-2B (avg 71.4 vs 64.0). Needs llama.cpp b11960+ (Oct 28 2026) | `./scripts/download_llm.sh lfm3-vl-2b` | 1.10 + 0.38 GB |
+| `lfm3-vl-2b` (default) | Liquid AI LFM3-VL-2B, Oct 2026. The default since Oct 31: 57 of 76 held-out questions fully right (Qwen3.5-2B: 47), faster, smaller. Needs llama.cpp b11960+ (Oct 28 2026) and `--swa-full` (set by the preset) | `./scripts/download_llm.sh lfm3-vl-2b` | 1.10 + 0.38 GB |
 | `qwen3-vl-2b` / `qwen3-vl-4b` | Qwen3-VL, Sep 2025 (official Qwen files). Not tested | `./scripts/download_llm.sh qwen3-vl-4b` | ~1.1 / ~2.5 GB + encoder |
 
 Start a specific one with `MODEL=<name> ./scripts/start_llm_server.sh`. Thinking mode is off
@@ -188,7 +188,7 @@ compare runs.
 
 | Term | Meaning |
 |---|---|
-| **Model** | The AI's learned "brain": a file of numbers. Default: Qwen3.5-2B (about 2 billion numbers, 1.28 GB at 4-bit) plus its image encoder (0.67 GB). |
+| **Model** | The AI's learned "brain": a file of numbers. Default: LFM3-VL-2B (about 2 billion numbers, 1.10 GB at 4-bit) plus its image encoder (0.38 GB). |
 | **llama.cpp / llama-server** | The free program that runs the model on the Mac or Jetson. `llama-server` runs it as a local service on port 8080 that the assistant talks to (nothing leaves the device). |
 | **Token** | A word piece; the AI reads and writes in tokens. Roughly 3/4 of a word. A photo is several hundred. |
 | **Image reading** (`image_reading_s`) | Time the AI spends taking in the photo and question before it can answer. The slow part. |

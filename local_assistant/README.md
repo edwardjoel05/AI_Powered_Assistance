@@ -5,10 +5,11 @@ cloud, no API keys. Hold the button, ask "Is there a door?", and a small AI mode
 the camera and answers out loud. It's separate from the obstacle warnings (V0.2), which keep
 running even if this part is slow or crashes.
 
-**Where it stands (Oct 26 2026):** model Qwen3.5-2B with an object detector, running on the
-Jetson: first words about 1.8 s after a question (about 0.6 s when the photo is read while
-you talk), 3.6 GB of memory; 30 of 35 test-photo questions fully right and none wrong across
-two photo sets; no unsafe claim reached the user. Details: [docs/RESULTS.md](docs/RESULTS.md).
+**Where it stands (Oct 31 2026):** model **LFM3-VL-2B** (Liquid AI) with an object detector,
+running on the Jetson: first words about 1.4 s after a question (about 0.9 s when the photo
+is read while you talk); 57 of 76 questions on photos it was never tuned on fully right (Qwen3.5-2B,
+the previous model: 47). It also runs alongside V0.2's obstacle detection with 2 GB of memory to
+spare, though answers then take about 2.3 s. Details: [docs/RESULTS.md](docs/RESULTS.md).
 
 ## What's in this folder
 
@@ -79,7 +80,7 @@ python3 -m venv .venv && source .venv/bin/activate
 brew install portaudio llama.cpp          # Mac
 pip install -r requirements.txt
 ./scripts/download_models.sh              # speech-to-text, ~150 MB
-./scripts/download_llm.sh                 # the AI model, ~2 GB
+./scripts/download_llm.sh                 # the AI model (LFM3-VL-2B), ~1.5 GB
 python scripts/get_test_sets.py           # test photos (only needed for `test`)
 python -m apa_local check                 # shows what works
 ```

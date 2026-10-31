@@ -2,7 +2,7 @@
 # Downloads an AI model (language model + image encoder) into ~/models/<name>/ with curl,
 # so it works on the Jetson too (its llama.cpp build can't download by itself).
 #
-#   ./scripts/download_llm.sh                 # default model (qwen3.5-2b)
+#   ./scripts/download_llm.sh                 # default model (lfm3-vl-2b)
 #   ./scripts/download_llm.sh qwen3-vl-4b     # another preset, see scripts/models.sh
 #
 # The file names are looked up from Hugging Face's file list, so the right 4-bit (Q4_K_M)
