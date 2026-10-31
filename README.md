@@ -31,7 +31,7 @@ Git history and source-file headers record implementation authorship.
 | Path | Description |
 |------|-------------|
 | [`V0.2/`](V0.2/) | **Live nav app (current):** world detect, depth HUD, TTS cues, power UI, autostart |
-| [`local_assistant/`](local_assistant/) | **Offline voice assistant (current, branch `local-llm`):** push-to-talk questions answered by a local vision-language model on the Jetson; start with its [README](local_assistant/README.md) |
+| [`local_assistant/`](local_assistant/) | **Offline voice assistant (current):** push-to-talk questions answered by a local vision-language model (LFM3-VL-2B) on the Jetson; start with its [README](local_assistant/README.md) |
 | [`shared/`](shared/) | Depth, battery, telemetry, detection types (used by V0.2 and local_assistant) |
 | [`docs/`](docs/) | Roadmap, architecture, **HANDOFF**, plans |
 | [`V0.1/`](V0.1/) | Earlier version: Jetson capture + detector + overlay + display (V0.2 builds on it) |
