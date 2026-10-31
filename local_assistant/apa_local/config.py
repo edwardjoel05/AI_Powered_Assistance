@@ -62,8 +62,10 @@ class AudioConfig:
 
 @dataclass
 class TtsConfig:
-    backend: str = "auto"  # auto (espeak-ng, then say, then log) | espeak | say | log
+    backend: str = "auto"  # auto (neural voice, espeak-ng, say, log) | sherpa | espeak | say | log
     rate_wpm: int = 200
+    voice: str = "models/tts/vits-piper-en_US-ryan-medium"  # Piper voice folder for "sherpa"
+    threads: int = 4  # CPU threads for the neural voice
 
 
 @dataclass

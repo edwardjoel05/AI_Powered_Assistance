@@ -35,8 +35,10 @@ audio:
   max_record_s: 15
 
 tts:
-  backend: auto          # auto = espeak-ng if installed (fast), else say (Mac, ~1.2 s per sentence), else log
+  backend: auto          # auto = the neural voice below if downloaded, else espeak-ng, else say (Mac, ~1.2 s per sentence), else log
   rate_wpm: 200
+  voice: models/tts/vits-piper-en_US-ryan-medium   # ./scripts/download_models.sh voice <name>
+  threads: 4             # CPU threads for the neural voice
 
 trigger:
   kind: keyboard         # Jetson with a button: gpio

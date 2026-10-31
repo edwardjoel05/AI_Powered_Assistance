@@ -277,7 +277,8 @@ def read_audio(path: Path) -> tuple[np.ndarray, int]:
 # ------------------------------------------------------------------------ commands
 def cmd_text(cfg: Config, args: argparse.Namespace) -> None:
     speaker = Speaker(cfg.tts.backend if args.speak else "log", cfg.tts.rate_wpm,
-                      printer=lambda s: print(s))
+                      printer=lambda s: print(s), voice=cfg.resolve(cfg.tts.voice),
+                      threads=cfg.tts.threads)
     assistant = make_assistant(cfg, speaker, args.fake_hw)
     camera = open_camera(cfg.camera.enabled and not args.no_camera and not args.image,
                          cfg.camera.source, cfg.camera.max_width, cfg.camera.jpeg_quality)
@@ -337,7 +338,7 @@ def cmd_run(cfg: Config, args: argparse.Namespace) -> None:
     stt = create_stt(cfg.stt.backend, cfg.resolve(cfg.stt.model_dir), cfg.stt.num_threads)
     if stt is None:
         sys.exit("run needs speech-to-text; set stt.backend in config.yaml")
-    speaker = Speaker(cfg.tts.backend, cfg.tts.rate_wpm)
+    speaker = Speaker(cfg.tts.backend, cfg.tts.rate_wpm, voice=cfg.resolve(cfg.tts.voice), threads=cfg.tts.threads)
     assistant = make_assistant(cfg, speaker, args.fake_hw)
     camera = open_camera(cfg.camera.enabled, cfg.camera.source, cfg.camera.max_width,
                          cfg.camera.jpeg_quality)
@@ -669,7 +670,7 @@ def cmd_check(cfg: Config, args: argparse.Namespace) -> None:
               "SharedDetections": "V0.2's shared detections"}.get(kind, "")
              or "none: Mac: pip install -r requirements-detector.txt; Jetson: copy models/yolo11s.onnx")
     from .tts import pick_backend
-    backend = pick_backend(cfg.tts.backend)
+    backend = pick_backend(cfg.tts.backend, cfg.resolve(cfg.tts.voice))
     line(backend != "log", "speech output", backend)
     hw = SystemHardware(cfg.hardware.allow_power_commands, cfg.hardware.alsa_control)
     v = hw.get_volume()

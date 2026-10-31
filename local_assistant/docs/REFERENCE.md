@@ -20,7 +20,7 @@ Run from `local_assistant/` with the virtual environment active (`source .venv/b
 | `python -m apa_local transcribe x.wav` | Test speech-to-text on a recording |
 | `./scripts/start_llm_server.sh` | Start the AI model server (`MODEL=qwen2.5-vl-3b ./scripts/...` for another model) |
 | `./scripts/download_llm.sh [model]` | Download an AI model into `~/models/` |
-| `./scripts/download_models.sh` | Download the speech-to-text model into `models/` |
+| `./scripts/download_models.sh` | Download the speech-to-text model into `models/` (`./scripts/download_models.sh voice [name]` for the neural voice, into `models/tts/`; needs espeak-ng) |
 | `python scripts/get_test_sets.py [set1/set2]` | Download the test photos |
 
 ## On the Jetson

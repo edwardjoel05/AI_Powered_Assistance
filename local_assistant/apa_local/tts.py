@@ -1,6 +1,7 @@
 """Speech output: sentences play in order, interruptible, and we know when sound starts.
 
 Backends turn a sentence into audio; one player plays it:
+  sherpa  a neural Piper voice through sherpa-onnx, loaded once (tts.voice in config.yaml)
   espeak  `espeak-ng -w` (Jetson, and the Mac once `brew install espeak-ng`), ~0.03 s a sentence
   say     macOS `say -o`, ~1.2 s to load its voice for every sentence (Oct 31)
   log     print only
@@ -30,15 +31,63 @@ import numpy as np
 log = logging.getLogger(__name__)
 
 
-def pick_backend(name: str) -> str:
+def voice_files(voice_dir: str | Path | None) -> dict[str, str] | None:
+    """A Piper voice folder from sherpa-onnx (one .onnx, tokens.txt, espeak-ng-data/), or None."""
+    if not voice_dir:
+        return None
+    d = Path(voice_dir)
+    models = sorted(d.glob("*.onnx")) if d.is_dir() else []
+    if len(models) != 1 or not (d / "tokens.txt").is_file() or not (d / "espeak-ng-data").is_dir():
+        return None
+    return {"model": str(models[0]), "tokens": str(d / "tokens.txt"), "data_dir": str(d / "espeak-ng-data")}
+
+
+def pick_backend(name: str, voice_dir: str | Path | None = None) -> str:
     if name != "auto":
         return name
-    # espeak-ng first even on a Mac: `say` reloads its voice for every sentence (~1.2 s each).
+    # A neural voice when it's downloaded (espeak-ng turns the text into its phonemes).
+    if voice_files(voice_dir) and shutil.which("espeak-ng"):
+        return "sherpa"
+    # espeak-ng before `say` even on a Mac: `say` reloads its voice for every sentence (~1.2 s each).
     if shutil.which("espeak-ng"):
         return "espeak"
     if sys.platform == "darwin" and shutil.which("say"):
         return "say"
     return "log"
+
+
+def ipa_phonemes(text: str) -> str:
+    """espeak-ng's IPA for one sentence, with its clause breaks back as commas and the final
+    punctuation kept (Piper voices pause on them). sherpa-onnx 2.0's pip wheel has no
+    phonemizer of its own ("no lexicon, and no frontend available")."""
+    out = subprocess.run(["espeak-ng", "-q", "--ipa", "-v", "en-us", text],
+                         capture_output=True, text=True, check=True).stdout
+    ipa = ", ".join(line.strip() for line in out.splitlines() if line.strip())
+    end = text.rstrip()[-1:] if text.strip() else ""
+    return ipa + (end if end in ".!?" else "")
+
+
+class NeuralVoice:
+    """A Piper voice through sherpa-onnx, loaded once (1.8 s on the Jetson). ~0.26-0.47 s per
+    sentence on the Jetson's CPU with 4 threads, ~0.15 s on a Mac (Oct 31 2026)."""
+
+    def __init__(self, voice_dir: str | Path, threads: int = 4) -> None:
+        import sherpa_onnx as so
+        files = voice_files(voice_dir)
+        if files is None:
+            raise FileNotFoundError(f"no Piper voice in {voice_dir}")
+        self._so = so
+        self.tts = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(
+            vits=so.OfflineTtsVitsModelConfig(**files), num_threads=threads, provider="cpu")))
+
+    def synthesize(self, text: str, speed: float) -> tuple[np.ndarray, int] | None:
+        g = self._so.GenerationConfig()
+        g.sid, g.speed = 0, speed
+        g.phoneme_codepoints = [[ord(c) for c in ipa_phonemes(text)]]
+        audio = self.tts.generate(text, g)
+        if audio.sample_rate <= 0 or len(audio.samples) == 0:
+            return None
+        return np.asarray(audio.samples, dtype=np.float32), audio.sample_rate
 
 
 def speech_command(backend: str, text: str, rate_wpm: int, out: str) -> list[str] | None:
@@ -62,11 +111,20 @@ def read_wav(path: str | Path) -> tuple[np.ndarray, int]:
 
 class Speaker:
     def __init__(self, backend: str = "auto", rate_wpm: int = 200,
-                 printer: Callable[[str], None] = print, player=None) -> None:
+                 printer: Callable[[str], None] = print, player=None,
+                 voice: str | Path | None = None, threads: int = 4) -> None:
         """`player`: something with play(samples, rate) (blocks until done or stopped) and
-        stop(); default is the sound card through sounddevice. Tests pass a fake."""
-        self.backend = pick_backend(backend)
+        stop(); default is the sound card through sounddevice. Tests pass a fake.
+        `voice`: a Piper voice folder for the "sherpa" backend (see scripts/download_models.sh)."""
+        self.backend = pick_backend(backend, voice)
         self.rate_wpm = rate_wpm
+        self._voice: NeuralVoice | None = None
+        if self.backend == "sherpa":
+            try:
+                self._voice = NeuralVoice(voice, threads)
+            except Exception as e:  # missing files, sherpa-onnx too old...
+                log.error("neural voice unavailable (%s); using espeak-ng or say instead", e)
+                self.backend = pick_backend("auto")
         self._print = printer
         self._player = player
         self._texts: queue.Queue[tuple[int, str] | None] = queue.Queue()
@@ -146,6 +204,9 @@ class Speaker:
                 self._idle.notify_all()
 
     def synthesize(self, text: str) -> tuple[np.ndarray, int] | None:
+        if self.backend == "sherpa" and self._voice is not None:
+            # Piper speaks ~170 words a minute at speed 1.0.
+            return self._voice.synthesize(text, speed=min(2.0, max(0.5, self.rate_wpm / 170)))
         out = str(self._tmp / "sentence.wav")
         cmd = speech_command(self.backend, text, self.rate_wpm, out)
         if cmd is None:
@@ -164,9 +225,10 @@ class Speaker:
             if gen == self._generation:
                 try:
                     clip = self.synthesize(text)
-                except (OSError, subprocess.CalledProcessError, wave.Error) as e:
-                    log.error("speech failed (%s); falling back to text only", e)
-                    self.backend = "log"
+                except Exception as e:  # engine missing, bad WAV, sherpa-onnx error...
+                    fallback = pick_backend("auto") if self.backend == "sherpa" else "log"
+                    log.error("speech failed with %s (%s); using %s", self.backend, e, fallback)
+                    self.backend = fallback
             if clip is None or gen != self._generation:
                 self._done_one()
                 continue

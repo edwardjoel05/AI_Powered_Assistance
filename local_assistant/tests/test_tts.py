@@ -107,3 +107,49 @@ def test_read_wav_gives_float_mono(tmp_path):
     samples, rate = read_wav(f)
     assert rate == 22050 and samples.dtype == np.float32
     assert np.allclose(samples, [0.5, -0.5])
+
+
+def fake_voice_dir(tmp_path):
+    d = tmp_path / "vits-piper-en_US-test-medium"
+    (d / "espeak-ng-data").mkdir(parents=True)
+    (d / "en_US-test-medium.onnx").write_bytes(b"x")
+    (d / "tokens.txt").write_text("a 1\n")
+    return d
+
+
+def test_auto_picks_the_neural_voice_only_when_it_is_downloaded(tmp_path, monkeypatch):
+    from apa_local import tts
+    monkeypatch.setattr(tts.shutil, "which", lambda name: "/usr/bin/" + name)
+    assert tts.pick_backend("auto", fake_voice_dir(tmp_path)) == "sherpa"
+    assert tts.pick_backend("auto", tmp_path / "missing") == "espeak"
+    assert tts.pick_backend("auto", None) == "espeak"
+    assert tts.pick_backend("say", fake_voice_dir(tmp_path / "b")) == "say"  # explicit choice wins
+
+
+def test_voice_files_needs_model_tokens_and_espeak_data(tmp_path):
+    from apa_local.tts import voice_files
+    d = fake_voice_dir(tmp_path)
+    assert voice_files(d)["model"].endswith("en_US-test-medium.onnx")
+    (d / "tokens.txt").unlink()
+    assert voice_files(d) is None
+
+
+def test_ipa_keeps_clause_breaks_and_final_punctuation(monkeypatch):
+    from apa_local import tts
+
+    class Done:
+        stdout = "ðɛɹz ɐ dˈɔːɹ ˌɔn jʊɹ lˈɛft\nɐ fjˈuː stˈɛps ɐwˈeɪ\n"
+    monkeypatch.setattr(tts.subprocess, "run", lambda *a, **k: Done())
+    assert tts.ipa_phonemes("There's a door on your left, a few steps away.") == \
+        "ðɛɹz ɐ dˈɔːɹ ˌɔn jʊɹ lˈɛft, ɐ fjˈuː stˈɛps ɐwˈeɪ."
+
+
+def test_broken_voice_falls_back_instead_of_going_silent(tmp_path, monkeypatch):
+    from apa_local import tts
+    monkeypatch.setattr(tts.shutil, "which", lambda name: "/usr/bin/" + name)
+
+    def boom(*a, **k):
+        raise RuntimeError("bad model file")
+    monkeypatch.setattr(tts, "NeuralVoice", boom)
+    sp = tts.Speaker("auto", printer=quiet, player=FakePlayer(), voice=fake_voice_dir(tmp_path))
+    assert sp.backend == "espeak"

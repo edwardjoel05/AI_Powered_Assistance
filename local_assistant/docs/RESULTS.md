@@ -808,6 +808,46 @@ the indoor depth model, or that model calibrated or swapped for outdoor scenes; 
 thresholds tuned for YOLO-World; (3) perhaps only V0.2's extra classes (stairs, steps, doors,
 railings) added to the assistant's own boxes, not replacing them.
 
+## 20. Speech output: the pause on the Mac, and a neural voice (Oct 31)
+
+**The pause.** Ted's Mac test paused 2-4 s after each question, while the log said 0.65-1.2 s.
+The log's "wait for first word" stopped when the first sentence's *text* was ready. Speech
+came after that: macOS `say` was launched per sentence and spent about 1.2 s loading its
+voice each time (2.4-3 s when cold), with the same gap between sentences. The Jetson's
+`espeak-ng` takes 0.03 s once warm, so this was a Mac-only problem.
+
+**Fixed:**
+- The speaker now turns each sentence into audio and plays it itself, synthesizing the next
+  sentence while the current one plays. It records when sound actually starts:
+  `wait_for_first_sound_s` in `latency_log.csv` is now the key number.
+- `auto` prefers espeak-ng over `say` (`brew install espeak-ng` on the Mac).
+
+| Time from "speak this" to sound | Mac | Jetson (4 CPU threads) |
+|---|---|---|
+| macOS `say` | 1.26-1.58 s | |
+| espeak-ng | 0.04-0.16 s | 0.03 s (1.2 s the very first time) |
+| **Piper voice `ryan` medium** (sherpa-onnx) | **0.12-0.23 s** | **0.35 s typical**, 1.16 s worst |
+| Piper voice `ryan` low | | **0.28 s typical, 0.42 s worst** |
+| Same voices with V0.2 running (two copies, by mistake) | | medium 0.32 s / low 0.23 s typical |
+
+**The neural voice.** Piper voices through sherpa-onnx (already installed for speech-to-text),
+loaded once at start-up (1.8 s on the Jetson). sherpa-onnx 2.0's pip wheel has no phonemizer
+of its own, so espeak-ng supplies the phonemes (`--ipa`) and sherpa-onnx speaks them.
+- Every sample was checked by running it back through the assistant's speech-to-text: `amy`
+  and `ryan` (medium and low) came back word for word. `lessac` came back as "the whole week
+  continues" for "the hallway continues", so it was dropped.
+- On the Jetson's CPU the int8 versions were 2-3x *slower* than the normal ones, so they
+  were dropped too. Kokoro wouldn't run: sherpa-onnx 2.0 wants a lexicon file that the
+  v0.19 package doesn't have.
+- It costs about 0.3 s more than espeak-ng before the first word on the Jetson, unaffected
+  by V0.2: it runs on the CPU, while V0.2 mostly uses the GPU. Later sentences are ready
+  before the previous one ends (about 7x faster than real time).
+- `auto` uses the voice when `tts.voice` (config.yaml) is downloaded:
+  `./scripts/download_models.sh voice [name]`. Otherwise it uses espeak-ng, then `say`.
+
+**Voice to choose** (default for now: `ryan` medium): `ryan` low is the fastest (16 kHz,
+slightly duller); `amy` medium and low are the female options (0.47 / 0.33 s on the Jetson).
+
 ## Known problems
 
 | Problem | Status |
