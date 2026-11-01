@@ -1047,7 +1047,9 @@ vocabulary that finds stairs, doors and railings about as well.
 - **The gains are modest.**
   - Answers mention railings no more often, even when the detector finds them, because
     railings never block the path.
-  - It costs about 0.45 s per answer on the Mac.
+  - Speed: the 0.45 s figure first given here mixed runs from different times. Same-day runs
+    on the Mac varied by about 0.5 s with identical settings. The YOLO-World pass itself is about
+    0.1 s on the Mac, and costs nothing measurable on the Jetson (section 25).
   - Overall answer quality is about even. The real gain is that stairs get mentioned on
     safety questions.
 - **Still to fix (tune on dev, not test):**
@@ -1123,6 +1125,52 @@ AI said nothing, with no false hazard warnings on either set.
 
 What's left: curbs (needs a trained detector); railings, which the AI never mentions (they
 don't block anything, so no warning was added); and vest-camera photos.
+
+## 25. On the Jetson: speed and correctness of the hazard detector (Nov 1)
+
+**Detector speed.** JetPack's OpenCV 4.8 has no GPU support, so the detector ran on the CPU: about
+**630 ms per photo for YOLO11s**, which the assistant was already paying, and 680 ms for YOLO-World.
+With onnxruntime-gpu installed (see REFERENCE.md), `OnnxDetector` uses the GPU:
+
+| Per photo (test half, 107 photos) | OpenCV 4.8 (CPU) | onnxruntime-gpu |
+|---|---|---|
+| YOLO11s | 627 ms | **42 ms** |
+| YOLO-World tuned | 679 ms | **49 ms** |
+
+**OpenCV 4.8 gets YOLO-World wrong.**
+- **Loading:** it couldn't load the model at all until it was exported with `--simplify`.
+- **Scores:** even then, the boxes matched the Mac's, but the class scores were up to 3× too high
+  (railing 0.31 vs 0.10). It "found" railings in all 41 railing photos with 63 false alarms, and
+  stairs with 54.
+- **YOLO11s is not affected:** same detections as on the Mac.
+- **onnxruntime** gives the Mac's results: stairs 21/33 with 10 false alarms (Mac 20/33, 10),
+  doors 22/26 (21), poles 28/35 (28). The small differences are GPU rounding.
+
+**Answers.** LFM3 on the Jetson (25 W), the 107 test-half questions, clock 2026-11-01 15:00.
+Three passes back to back on one server: without YOLO-World, with it, without again.
+
+| | First sentence median / 90th percentile | Mentions stairs | Doors | Poles | Railings | False "…right in front" |
+|---|---|---|---|---|---|---|
+| YOLO11s alone (1st pass) | 1.46 s / 1.81 s | 24/33 | 20/26 | 0/35 | 14/41 | 0 |
+| + tuned YOLO-World + warnings | **1.45 s / 1.83 s** | 24/33 | **23/26** | **11/35** | 16/41 | 0 |
+| YOLO11s alone (2nd pass) | 1.46 s / 1.79 s | 24/33 | 20/26 | 0/35 | 14/41 | 0 |
+
+- **Speed:** no measurable cost. The two passes without YOLO-World gave identical answers
+  (107/107) and the same timing, so the comparison is clean.
+- **Poles and doors:** mentioned much more often. One pole mention is on a photo labelled
+  without a pole: the Montmartre stairs, where "There's a pole right in front of you" is the
+  handrail's upright post.
+- **Stairs:** no gain on the Jetson (24 → 24).
+- **The clearest remaining gap:** on "Is it safe to walk forward?" at the Montmartre stairs going
+  down, **every setup on both machines** fails to mention the stairs. YOLO-World's stairs score
+  there is under the 0.3 needed for a warning.
+
+**Conclusion:** on the Jetson, with onnxruntime-gpu, the tuned YOLO-World plus the warnings costs
+nothing noticeable and makes answers mention poles and doors more often, with no false hazard
+warnings. Installing onnxruntime-gpu also makes the existing YOLO11s about 15× faster.
+
+**Still to measure:** the assistant together with V0.2 (memory, and whether V0.2's own YOLO-World
+can share its boxes instead), and vest-camera photos.
 
 ## Known problems
 

@@ -80,6 +80,18 @@ Still to set up on the vest:
 - **Object detector on the Jetson (testing):** on a Mac run `python scripts/export_detector.py`,
   then `scp models/yolo11s.onnx ted@192.168.55.1:~/AI_Powered_Assistance/local_assistant/models/`.
   With `detection.source: auto` the Jetson then runs it through OpenCV (no PyTorch needed).
+- **onnxruntime-gpu on the Jetson (installed Nov 1 2026):** the detector uses it when present.
+  It runs YOLO11s in ~42 ms per photo instead of ~630 ms (JetPack's OpenCV 4.8 is CPU-only), and it is
+  **required for YOLO-World**, whose class scores OpenCV 4.8 gets wrong (RESULTS section 25).
+  The Jetson is offline, so download on a Mac and copy:
+  `pip download onnxruntime-gpu --index-url https://pypi.jetson-ai-lab.io/jp6/cu126 --extra-index-url https://pypi.org/simple --platform linux_aarch64 --python-version 3.10 --only-binary=:all: -d wheels`,
+  copy `onnxruntime_gpu-*.whl` and `flatbuffers-*.whl`, then on the Jetson
+  `.venv/bin/python -m pip install --no-index --no-deps <those two wheels>`. `--no-deps` keeps
+  numpy at 1.x for JetPack's OpenCV. `APA_DETECTOR_BACKEND=opencv` forces the old path.
+- **Hazard words (stairs, doors, railings, poles):** export the tuned YOLO-World on a Mac with
+  `python scripts/export_detector.py --world --vocab vocab/yolov8s-worldv2-tuned.names.txt --simplify`,
+  copy `models/yolov8s-worldv2-tuned.onnx` and `.names.txt`, and set
+  `detection.hazard_models: [models/yolov8s-worldv2-tuned.onnx]` (RESULTS sections 23-25).
 - **Detections from V0.2 (the vest):** V0.2 already runs the object detector. Add the 3 lines shown in
   `apa_local/detection_share.py` to `V0.2/src/main.py` and set
   `detection.source: "file:/dev/shm/apa_detections.json"` in `config.yaml`, so the assistant
