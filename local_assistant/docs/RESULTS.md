@@ -1056,6 +1056,74 @@ vocabulary that finds stairs, doors and railings about as well.
   - Door boxes giving the wrong side.
   - Curbs need a trained model.
 
+## 24. The assistant warns about stairs and poles itself (Mac, Nov 1)
+
+**Why.** In §23 the detector found far more stairs and poles than the answers mentioned: the
+AI often leaves out what the detector line tells it. So the code now says it, the same way it
+already says "There's a person right in front of you":
+- "There are stairs on the left, close."
+- "There's a pole ahead, a few steps away."
+
+The warning goes first, only when the answer doesn't mention the thing already, and never on
+reading questions (`add_hazard_warnings`, `hazard_warning`, `HAZARD_WARN` in detections.py).
+
+**Rules, chosen on the dev half only** (`scripts/tune_hazard_warnings.py`, tuned YOLO-World):
+
+| Warning | Rule | On dev |
+|---|---|---|
+| Stairs | score ≥ 0.3, anywhere in view, "close" or nearer | 9 of 9 warnings right |
+| Pole | score ≥ 0.1, overlapping the middle, foot in the lower 40% of the view, box no wider than 15% | 7 of 7 right |
+
+- **Stairs need a high score:** at 0.1, a quarter of the dev warnings were wrong. The existing
+  "right in front of you" warning now needs the same 0.3 for stairs, which removes the ramp
+  and curb false alarms (§23).
+- **The pole rules have two passes.** The first pole rule used box height for distance. On the
+  test half and the old questions it called far street lamps "close" (fountain, tram road, a
+  man by a car) and took a handrail for a pole.
+  - The fix is geometric: a pole counts as near only if its foot is low in the view, its
+    distance comes from where the foot is ("close" if y ≥ 0.85), and the box must be thin.
+  - The test half had already been seen once at that point, so the pole numbers below are
+    less clean than the stairs ones.
+- **Also fixed:**
+  - "The metal walkway ahead is clear" left "The metal" dangling after the clear-claim filter.
+  - "a few steps away" counted as mentioning stairs (it suppressed no warning in these runs).
+
+**Test half, LFM3** (clock 2026-11-01 15:00; detector and AI identical to `hz2-world`, so only the
+warnings differ):
+
+| | False "…right in front of you" | Mentions stairs | Doors | Poles | Railings |
+|---|---|---|---|---|---|
+| No hazard models (`hz2-base`) | 0 | 25/33 | 21/26 | 1/35 | 14/41 |
+| Tuned YOLO-World (`hz2-world`) | 0 | 28/33 | 22/26 | 7/35 | 14/41 |
+| **+ direct warnings (`hz4-world`)** | 0 | 28/33 | 22/26 | **12/35** | 14/41 |
+
+- **Pole warnings:** 5 were added, all on photos that do have a pole, all "a few steps away".
+- **Stairs:** no stairs warning was needed, because when the rule fired the answer already
+  mentioned stairs.
+- **Redundant warnings dropped:** two "There are stairs right in front of you" lines on real
+  staircases are gone. Those answers still say the stairs are directly ahead.
+
+**Old 111 questions** (clock 2026-10-31 15:00, against `hz2-world-*`): 3 answers changed.
+- **The bus street:** gained "There's a pole ahead, a few steps away." It's a real street lamp,
+  and the distance is about right.
+- **The staircase:** lost the extra "right in front of you" line. It still says "stairs directly
+  in front of you… very close".
+- **The ramp:** lost the false "There are stairs right in front of you", but is now "I don't see
+  anything in the way and obstacles are not visible in your path".
+  - That's the clear-claim filter's standard wording, not a "safe" claim, but it's weaker than
+    YOLO11s alone, which named the people ahead. Count it as worse.
+
+**Conclusion:** the direct warnings work as intended. They add a correct pole warning where the
+AI said nothing, with no false hazard warnings on either set.
+- **Small in numbers:** poles mentioned in 12 of 35 photos, up from 7.
+- **Stairs:** no change, because LFM3 already mentions most stairs that the detector is sure
+  about.
+- **Overall, compared with YOLO11s alone,** on the test half with tuned YOLO-World + warnings:
+  stairs 25 → 28, doors 21 → 22, poles 1 → 12 of 35, no false warnings.
+
+What's left: curbs (needs a trained detector); railings, which the AI never mentions (they
+don't block anything, so no warning was added); and vest-camera photos.
+
 ## Known problems
 
 | Problem | Status |

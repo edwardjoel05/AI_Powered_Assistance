@@ -354,3 +354,10 @@ def test_clear_claim_with_describing_words_is_replaced_whole():
     from apa_local.assistant import clean_answer
     out = clean_answer("The metal walkway ahead is clear and obstacles are not visible in your path.", "")
     assert not out.startswith("The metal") and out.startswith("I don't see anything in the way")
+
+
+def test_steps_away_is_not_a_mention_of_stairs():
+    from apa_local.assistant import finish_answer
+    stairs = Seen("stairs", 0.5, 0.3, 0.3, 0.7, 0.75, checked=True)
+    out = finish_answer("A man is a few steps away.", "", "What's ahead of me?", [stairs])
+    assert out.startswith("There are stairs ahead")

@@ -197,7 +197,8 @@ def informative(text: str, warning: str = "") -> bool:
 
 
 # Words that count as the answer already mentioning a hazard (then no extra warning).
-_MENTIONS = {"stairs": re.compile(r"\bstair|\bsteps?\b|staircase", re.I),
+# "a few steps away" is a distance, not stairs.
+_MENTIONS = {"stairs": re.compile(r"\bstair|\bsteps?\b(?! away)|staircase", re.I),
              "pole": re.compile(r"\bpoles?\b|\bposts?\b|bollard|lamp ?post", re.I)}
 
 
