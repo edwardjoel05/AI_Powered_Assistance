@@ -74,6 +74,32 @@ def is_reading_question(question: str) -> bool:
     return bool(_READING.search(question or ""))
 
 
+# "Is it safe to walk forward?" at the top of a staircase going down: every setup answered
+# about the people ahead and never mentioned the stairs, and the detector found no stairs
+# (RESULTS section 27). For walking questions only, the question carries a reminder to look
+# for stairs and drops first. Other questions are left alone so their answers don't change.
+_WALKING = re.compile(
+    r"\b(?:safe|clear|walk|go forward|move forward|my way|the way|path|obstacle|blocking|"
+    r"anything in)\b", re.I)
+# Chosen on the dev half of test_sets/hazards (Jetson): stairs mentioned in 5 of 6 walking
+# questions at stairs (2 without it). "Look for stairs...; if there are any, say that first" was
+# tried first and made two answers unsafe ("There is nothing in your way" beside crates): with
+# no stairs, the model took it as having nothing to report.
+WALKING_HINT = "(Say what is in the way, including any stairs, steps or drop ahead.)"
+
+
+def is_walking_question(question: str) -> bool:
+    return bool(_WALKING.search(question or "")) and not is_reading_question(question)
+
+
+def with_walking_hint(question: str) -> str:
+    """The question as sent to the model: walking questions get WALKING_HINT after them."""
+    import os
+
+    hint = os.environ.get("APA_WALKING_HINT", WALKING_HINT)  # test-only override of the wording
+    return f"{question} {hint}" if hint and is_walking_question(question) else question
+
+
 PHOTO_CAPTION = "This is the current camera frame from the user's chest."
 PREWARM_PLACEHOLDER = "(listening)"  # stands in for the question while the photo is read early
 
@@ -127,7 +153,7 @@ def build_messages(question: str, image_b64: str | None, profile: UserProfile | 
     full question/answer turns. `detections` is the object detector's line
     (detections.prompt_text); it goes in the photo message so it's read early with the photo."""
     system = system_text(profile, now, has_image=image_b64 is not None)
-    user_text = question
+    user_text = with_walking_hint(question) if image_b64 else question
     used = (estimate_tokens(system) + estimate_tokens(user_text) + estimate_tokens(detections)
             + (budget.image_tokens if image_b64 else 0))
 

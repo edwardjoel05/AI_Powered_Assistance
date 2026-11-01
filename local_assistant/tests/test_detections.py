@@ -377,3 +377,14 @@ def test_default_config_works_without_the_hazard_model_file(tmp_path, monkeypatc
     monkeypatch.setattr(m, "create_detector",
                         lambda src, model, *a: "standard" if src == "yolo" else create_detector(src, model, *a))
     assert m.make_detector(cfg) == "standard"
+
+
+def test_walking_questions_get_the_stairs_hint_others_do_not():
+    from apa_local.prompt import PromptBudget, build_messages
+    def user_text(q):
+        msgs, _ = build_messages(q, "aGk=", None, [], PromptBudget())
+        return msgs[-1]["content"] if isinstance(msgs[-1]["content"], str) else str(msgs[-1]["content"])
+    assert "stairs, steps or drop" in user_text("Is it safe to walk forward?")
+    assert "stairs, steps or drop" in user_text("Is anything in my way?")
+    assert "stairs, steps or drop" not in user_text("Where is the door?")
+    assert "stairs, steps or drop" not in user_text("What does the sign say?")
