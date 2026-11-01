@@ -2,6 +2,13 @@
 on the DEV half of test_sets/hazards only.
 
     python scripts/tune_hazard_warnings.py [models/yolov8s-worldv2-tuned.onnx]
+    python scripts/tune_hazard_warnings.py --path    # stairs on path/safety questions (section 26)
+
+--path: a second, lower stairs cut-off for "Is it safe to walk forward?"-type questions, where a
+missed staircase costs more (the Montmartre stairs going down were missed by every setup,
+section 25). Any question can be a path question, so precision is still counted over ALL dev
+photos; the rule is the lowest-scoring one that keeps MIN_PRECISION, preferring the most
+correct warnings.
 
 A rule fires for a word when the detector has a box with that word that
   - scores at least `conf`,
@@ -36,12 +43,17 @@ def fires(boxes, word, conf, middle, near):
 
 
 def main() -> None:
-    model = sys.argv[1] if len(sys.argv) > 1 else str(LA / "models" / "yolov8s-worldv2-tuned.onnx")
+    path_mode = "--path" in sys.argv
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    model = args[0] if args else str(LA / "models" / "yolov8s-worldv2-tuned.onnx")
     det = OnnxDetector(model)
     folder = LA / "test_sets" / "hazards"
     rows = [r for r in csv.DictReader(open(folder / "questions.csv")) if r["split"] == "dev"]
     truth = {r["photo_file"]: set(filter(None, r["objects"].split(";"))) for r in rows}
     boxes = {p: det.detect(cv2.imread(str(folder / p))) for p in truth}
+    if path_mode:
+        tune_path_stairs(truth, boxes)
+        return
     for word in WORDS:
         pos = sum(word in t for t in truth.values())
         best = None
@@ -66,6 +78,27 @@ def main() -> None:
         else:
             print(f"  no rule reaches precision {MIN_PRECISION}")
 
+
+
+def tune_path_stairs(truth, boxes) -> None:
+    pos = sum("stairs" in t for t in truth.values())
+    best = None
+    print(f"stairs on path questions: {pos} of {len(truth)} dev photos have stairs")
+    print(f"  {'conf':>5s} {'middle':>6s} {'near':>17s} {'warned':>6s} {'right':>5s} {'prec':>5s}")
+    for middle in (True, False):
+        for near in ("very close", "close", "a few steps away"):
+            for conf in [round(0.06 + 0.02 * i, 2) for i in range(13)]:  # 0.06 .. 0.30
+                warned = [p for p in truth if fires(boxes[p], "stairs", conf, middle, near)]
+                right = sum("stairs" in truth[p] for p in warned)
+                prec = right / len(warned) if warned else 0.0
+                if warned and prec >= MIN_PRECISION:
+                    print(f"  {conf:5.2f} {middle!s:>6s} {near:>17s} {len(warned):6d} {right:5d} {prec:5.2f}")
+                    if best is None or right > best[0] or (right == best[0] and conf < best[2]):
+                        best = (right, len(warned), conf, middle, near, prec)
+    if best:
+        right, n, conf, middle, near, prec = best
+        print(f"  CHOSEN: conf {conf}, middle {middle}, up to '{near}': {right} right of {n} "
+              f"(precision {prec:.2f}, recall {right / pos:.2f})")
 
 if __name__ == "__main__":
     main()

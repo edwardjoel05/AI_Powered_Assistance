@@ -90,8 +90,9 @@ Still to set up on the vest:
   numpy at 1.x for JetPack's OpenCV. `APA_DETECTOR_BACKEND=opencv` forces the old path.
 - **Hazard words (stairs, doors, railings, poles):** export the tuned YOLO-World on a Mac with
   `python scripts/export_detector.py --world --vocab vocab/yolov8s-worldv2-tuned.names.txt --simplify`,
-  copy `models/yolov8s-worldv2-tuned.onnx` and `.names.txt`, and set
-  `detection.hazard_models: [models/yolov8s-worldv2-tuned.onnx]` (RESULTS sections 23-25).
+  copy `models/yolov8s-worldv2-tuned.onnx` and `.names.txt`. `detection.hazard_models` lists it
+  in config.yaml **by default** (since Nov 1); without the file the assistant logs a warning and
+  uses the standard detector only (RESULTS sections 23-26).
 - **Detections from V0.2 (the vest):** V0.2 already runs the object detector. Add the 3 lines shown in
   `apa_local/detection_share.py` to `V0.2/src/main.py` and set
   `detection.source: "file:/dev/shm/apa_detections.json"` in `config.yaml`, so the assistant

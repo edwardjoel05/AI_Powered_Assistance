@@ -361,3 +361,19 @@ def test_steps_away_is_not_a_mention_of_stairs():
     stairs = Seen("stairs", 0.5, 0.3, 0.3, 0.7, 0.75, checked=True)
     out = finish_answer("A man is a few steps away.", "", "What's ahead of me?", [stairs])
     assert out.startswith("There are stairs ahead")
+
+
+def test_default_config_works_without_the_hazard_model_file(tmp_path, monkeypatch):
+    # config.yaml turns the YOLO-World hazard model on; a machine without the file must still
+    # get the standard detector, not crash or lose detection.
+    import apa_local.__main__ as m
+    from apa_local.config import load_config
+    from apa_local.detections import create_detector
+    cfg = load_config()
+    assert cfg.detection.hazard_models == ["models/yolov8s-worldv2-tuned.onnx"]
+    cfg.detection.hazard_models = [str(tmp_path / "missing.onnx")]
+    cfg.detection.source = "yolo"
+    # the standard detector works; the hazard model goes through the real loader (file missing)
+    monkeypatch.setattr(m, "create_detector",
+                        lambda src, model, *a: "standard" if src == "yolo" else create_detector(src, model, *a))
+    assert m.make_detector(cfg) == "standard"
