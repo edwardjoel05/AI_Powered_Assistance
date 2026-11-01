@@ -31,7 +31,7 @@ from apa_local.detections import HAZARD_WORDS, parse_names  # noqa: E402
 MODELS = Path(__file__).resolve().parents[1] / "models"
 
 
-def export(model, out: Path, imgsz: int = 640, **kw) -> None:
+def export(model, out: Path, imgsz: int = 640, simplify: bool = False, **kw) -> None:
     # nms=False is what ultralytics calls the NMS-free (end-to-end) output; nms=None (default
     # for ONNX) keeps the classic (1, 4 + classes, 8400) layout our reader has always used.
     # Ultralytics always writes <weights>.onnx, so an existing file of that name is set aside
@@ -41,7 +41,7 @@ def export(model, out: Path, imgsz: int = 640, **kw) -> None:
     if aside:
         default.rename(aside)
     try:
-        made = Path(model.export(format="onnx", imgsz=imgsz, opset=12, simplify=False, **kw))
+        made = Path(model.export(format="onnx", imgsz=imgsz, opset=12, simplify=simplify, **kw))
         if made.resolve() != out.resolve():
             shutil.move(made, out)
     finally:
@@ -62,6 +62,9 @@ def main() -> None:
                    help="with --yoloe/--world: tuned names file (scripts/tune_open_vocab.py) "
                         "instead of HAZARD_WORDS; output <weights>-tuned.onnx")
     p.add_argument("--imgsz", type=int, help="input size (default 640, or the vocab file's)")
+    p.add_argument("--simplify", action="store_true",
+                   help="simplify the graph; needed for YOLO-World on the Jetson's OpenCV 4.8 "
+                        "(it can't read the unsimplified Expand node)")
     a = p.parse_args()
     a.vocab = a.vocab.resolve() if a.vocab else None  # before any chdir into models/
     vocab = parse_names(a.vocab.read_text()) if a.vocab else None
@@ -82,7 +85,7 @@ def main() -> None:
         weights = a.world.removesuffix(".pt")
         model = YOLOWorld(str(MODELS / f"{weights}.pt"))
         model.set_classes(words)
-        export(model, MODELS / f"{weights}{suffix}.onnx", imgsz)
+        export(model, MODELS / f"{weights}{suffix}.onnx", imgsz, a.simplify)
         write_names(weights)
         return
 
@@ -95,7 +98,7 @@ def main() -> None:
         model = YOLOE(str(MODELS / f"{weights}.pt"))
         model.set_classes(words, model.get_text_pe(words))
         stem = weights.removesuffix("-seg")
-        export(model, MODELS / f"{stem}{suffix}.onnx", imgsz)
+        export(model, MODELS / f"{stem}{suffix}.onnx", imgsz, a.simplify)
         write_names(stem)
         return
 

@@ -386,6 +386,33 @@ def names_for(model: str | Path) -> list[str]:
     return vocab_for(model).labels
 
 
+def _onnxruntime_session(model: str):
+    """An onnxruntime session (GPU if it has CUDA), or None to use OpenCV instead.
+
+    Why: the Jetson's OpenCV 4.8 runs these models on the CPU only (~630 ms per photo for
+    YOLO11s) and computes YOLO-World's class scores wrongly (up to 3x too high, so it "found"
+    stairs in almost every photo; section 25). onnxruntime-gpu fixes both. Set
+    APA_DETECTOR_BACKEND=opencv to force OpenCV (or =onnxruntime to require onnxruntime)."""
+    import os
+
+    choice = os.environ.get("APA_DETECTOR_BACKEND", "auto")
+    if choice == "opencv":
+        return None
+    try:
+        import onnxruntime as ort
+    except ImportError:
+        if choice == "onnxruntime":
+            raise
+        return None
+    available = ort.get_available_providers()
+    providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in available]
+    opts = ort.SessionOptions()
+    opts.log_severity_level = 3  # warnings about unused initializers etc. are noise
+    session = ort.InferenceSession(model, opts, providers=providers)
+    log.info("detector %s on onnxruntime (%s)", Path(model).name, session.get_providers()[0])
+    return session
+
+
 class OnnxDetector:
     """The same YOLO model, exported to ONNX and run with OpenCV, so the Jetson needs no
     PyTorch (which alone takes up to 1 GB of memory). Export once on a Mac with
@@ -401,7 +428,8 @@ class OnnxDetector:
 
         if not Path(model).is_file():
             raise FileNotFoundError(f"{model} not found (python scripts/export_detector.py on a Mac)")
-        self.net = cv2.dnn.readNetFromONNX(model)
+        self.session = _onnxruntime_session(model)
+        self.net = None if self.session else cv2.dnn.readNetFromONNX(model)
         vocab = Vocab(names, {}, {}) if names else vocab_for(model)
         self.names, self.words, self.cutoffs = vocab.labels, vocab.words, vocab.cutoffs
         self.size = size or vocab.size or 640
@@ -421,9 +449,12 @@ class OnnxDetector:
         top, left = (self.size - nh) // 2, (self.size - nw) // 2
         canvas[top:top + nh, left:left + nw] = cv2.resize(frame, (nw, nh), interpolation=cv2.INTER_LINEAR)
         blob = cv2.dnn.blobFromImage(canvas, 1 / 255.0, swapRB=True)
-        self.net.setInput(blob)
+        if self.session:
+            outs = self.session.run(None, {self.session.get_inputs()[0].name: blob})
+        else:
+            self.net.setInput(blob)
+            outs = self.net.forward(self.net.getUnconnectedOutLayersNames())
         # Seg models (YOLOE) also output mask prototypes (4-D); the boxes are the 3-D output.
-        outs = self.net.forward(self.net.getUnconnectedOutLayersNames())
         boxes, cls, conf = self._boxes(next(o for o in outs if o.ndim == 3)[0])
         return self._to_seen(boxes, cls, conf, w, h, scale, left, top)
 
