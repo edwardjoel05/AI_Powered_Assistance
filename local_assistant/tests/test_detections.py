@@ -313,3 +313,29 @@ def test_make_detector_with_a_list_of_hazard_models(monkeypatch):
     cfg.detection.hazard_models = ["models/a.onnx", "models/b.onnx"]
     det = m.make_detector(cfg)
     assert isinstance(det, CombinedDetector) and [e[1].split("/")[-1] for e in det.extras] == ["a.onnx", "b.onnx"]
+
+
+# ---- direct stairs / pole warnings (section 24) ----
+def test_hazard_warning_rules():
+    from apa_local.detections import hazard_warning
+    stairs_side = Seen("stairs", 0.35, 0.0, 0.3, 0.3, 0.9, checked=True)       # left, close-ish
+    weak_stairs = Seen("stairs", 0.12, 0.3, 0.3, 0.7, 1.0, checked=True)       # too weak to warn
+    pole_side = Seen("pole", 0.5, 0.0, 0.1, 0.05, 0.9, checked=True)           # not in the path
+    pole_ahead = Seen("pole", 0.15, 0.45, 0.4, 0.52, 0.8, checked=True)
+    assert hazard_warning([weak_stairs, pole_side]) == []
+    got = dict(hazard_warning([stairs_side, pole_ahead]))
+    assert got["stairs"].startswith("There are stairs on the left")
+    assert got["pole"].startswith("There's a pole ahead")
+    # a weak stairs box no longer says "right in front of you" (ramps, curbs: section 23)
+    assert path_warning([weak_stairs]) == ""
+
+
+def test_answers_get_a_hazard_warning_only_when_missing():
+    from apa_local.assistant import finish_answer
+    stairs = Seen("stairs", 0.5, 0.3, 0.3, 0.7, 0.75, checked=True)
+    out = finish_answer("The door is straight ahead.", "", "Where is the door?", [stairs])
+    assert out.startswith("There are stairs ahead") and "door is straight ahead" in out
+    same = finish_answer("Yes, there are steps going up ahead.", "", "Are there stairs?", [stairs])
+    assert same.count("stair") + same.count("step") == 1               # not said twice
+    reading = finish_answer("It says EXIT.", "", "What does the sign say?", [stairs])
+    assert "stairs" not in reading

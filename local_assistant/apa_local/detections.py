@@ -190,6 +190,39 @@ def prompt_text(seen: list[Seen] | None) -> str:
             f"don't read the list out. Detector found: {found}.")
 
 
+# When the assistant itself warns about stairs and poles (RESULTS section 24). Chosen on the
+# dev half of test_sets/hazards with tuned YOLO-World (scripts/tune_hazard_warnings.py): at
+# these settings every dev warning was right (stairs 9/9, poles 11/11). Stairs need a high
+# score: at 0.1 a quarter of the warnings were wrong (ramps and curbs called stairs). A pole
+# only matters in the walking path, so it must overlap the middle of the view.
+HAZARD_WARN = {
+    "stairs": {"conf": 0.3, "middle": False, "near": "close"},
+    "pole": {"conf": 0.1, "middle": True, "near": "a few steps away"},
+}
+_NEAR_RANK = {"very close": 0, "close": 1, "a few steps away": 2, "farther away": 3}
+
+
+def trusted(s: Seen) -> bool:
+    """False for a stairs/pole box too weak to warn about (HAZARD_WARN). Such boxes still go to
+    the AI as a hint, but never trigger a spoken warning or correction."""
+    rule = HAZARD_WARN.get(s.label)
+    return rule is None or s.confidence >= rule["conf"]
+
+
+def hazard_warning(seen: list[Seen] | None) -> list[tuple[str, str]]:
+    """[(word, "There are stairs on the left, close.")] for each HAZARD_WARN word the detector
+    saw near enough, the nearest one per word."""
+    out = []
+    for word, rule in HAZARD_WARN.items():
+        hits = [s for s in (seen or []) if s.label == word and s.confidence >= rule["conf"]
+                and (not rule["middle"] or (s.x1 < 0.65 and s.x2 > 0.35))
+                and _NEAR_RANK[closeness(s)] <= _NEAR_RANK[rule["near"]]]
+        if hits:
+            s = min(hits, key=lambda s: (_NEAR_RANK[closeness(s)], -s.height))
+            out.append((word, f"{there_is(NAMES.get(word, word))} {position(s)}, {closeness(s)}."))
+    return out
+
+
 def person_nearby(seen: list[Seen] | None) -> str:
     """"There's a person ahead, close." for the nearest person the detector saw ahead (not
     beside or far away), else "". Used to correct "there's no one in your path" (LFM3 said
@@ -211,7 +244,7 @@ def _nearest_ahead(seen: list[Seen] | None, labels: set[str]) -> str:
     if not seen:
         return ""
     near = [s for s in relevant(seen) if s.label in labels and s.x1 < 0.65 and s.x2 > 0.35
-            and closeness(s) != "farther away"]
+            and closeness(s) != "farther away" and trusted(s)]
     if not near:
         return ""
     s = max(near, key=lambda s: (s.label == "person", s.height))
@@ -224,7 +257,7 @@ def path_warning(seen: list[Seen] | None) -> str:
     user's path, else ""."""
     if not seen:
         return ""
-    blocking = [s for s in relevant(seen) if in_path(s)]
+    blocking = [s for s in relevant(seen) if in_path(s) and trusted(s)]
     if not blocking:
         return ""
     label = NAMES.get(blocking[0].label, blocking[0].label)

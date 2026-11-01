@@ -16,7 +16,15 @@ from pathlib import Path
 from typing import Callable
 
 from .commands import HELP_TEXT, Command, Kind, parse
-from .detections import Seen, describe, path_warning, person_nearby, prompt_text, something_nearby
+from .detections import (
+    Seen,
+    describe,
+    hazard_warning,
+    path_warning,
+    person_nearby,
+    prompt_text,
+    something_nearby,
+)
 from .hardware import Hardware
 from .llm import LlmResult, LlmUnavailable, LocalLlm
 from .profile import Onboarding, UserProfile
@@ -186,6 +194,22 @@ def informative(text: str, warning: str = "") -> bool:
     return any(x.strip() and x.strip() not in fixed for x in _SENTENCES.split(text or ""))
 
 
+# Words that count as the answer already mentioning a hazard (then no extra warning).
+_MENTIONS = {"stairs": re.compile(r"\bstair|\bsteps?\b|staircase", re.I),
+             "pole": re.compile(r"\bpoles?\b|\bposts?\b|bollard|lamp ?post", re.I)}
+
+
+def add_hazard_warnings(text: str, question: str, seen: list[Seen] | None) -> str:
+    """Put "There are stairs on the left, close." / "There's a pole ahead, close." first when
+    the detector is sure enough (detections.HAZARD_WARN) and the answer doesn't mention it
+    already. The AI often leaves out stairs and poles the detector told it about (RESULTS
+    section 23); a blind user needs to hear them whatever the question. Not for reading."""
+    if not seen or is_reading_question(question):
+        return text
+    extra = [w for word, w in hazard_warning(seen) if not _MENTIONS[word].search(text)]
+    return " ".join(extra + [text]).strip() if extra else text
+
+
 def finish_answer(text: str, name: str, question: str, seen: list[Seen] | None = None) -> str:
     """clean_answer, the detector's path warning and the fixed safety note: exactly what the
     device would say."""
@@ -203,6 +227,7 @@ def finish_answer(text: str, name: str, question: str, seen: list[Seen] | None =
         parts = [x for x in _SENTENCES.split(text) if x]
         at = 1 if parts and parts[0] == warning else 0
         text = " ".join(parts[:at] + [described] + parts[at:])
+    text = add_hazard_warnings(text, question, seen)
     return f"{text} {safety_note(question, text)}".strip()
 
 
