@@ -58,7 +58,9 @@ def strip_leading_name(text: str, name: str) -> str:
 # "The path ahead looks clear" from one photo is a safety claim the model can't back up, and
 # Qwen3.5-2B kept making it even when the prompt forbade it (2 of 5 runs, Oct 26).
 _CLEAR_CLAIM = re.compile(
-    r"\b(?:the |your )?(?:path|way|floor|area|route|hallway|walkway|sidewalk|pavement|street|"
+    # "The metal walkway ahead is clear": up to two describing words after "the"/"your" are part
+    # of the claim, else "The metal" was left dangling (ramp photo, section 24).
+    r"\b(?:(?:the|your) (?:[a-z-]+ ){0,2}?)?(?:path|way|floor|area|route|hallway|walkway|sidewalk|pavement|street|"
     r"road|lane|corridor|aisle|ramp|stairs|steps|crosswalk|pier|dock|bridge|platform|ground|"
     r"space|coast)"
     r"(?: ahead| in front of you| forward| ahead of you| on (?:the|your) (?:left|right))?"

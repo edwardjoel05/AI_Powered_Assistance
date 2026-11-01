@@ -200,6 +200,23 @@ HAZARD_WARN = {
     "pole": {"conf": 0.1, "middle": True, "near": "a few steps away"},
 }
 _NEAR_RANK = {"very close": 0, "close": 1, "a few steps away": 2, "farther away": 3}
+# Box height says nothing about how far a pole is: a street lamp 30 m away is still a tall box
+# (it was called "close" on the street, fountain and tram photos). Where its foot meets the
+# ground does: on level ground, nearer things touch down lower in the view. A pole is thin, so
+# a wide "pole" box (a handrail, section 24) isn't one.
+POLE_MIN_BASE = 0.6    # foot in the lower 40% of the view, else no warning
+POLE_CLOSE_BASE = 0.85
+POLE_MAX_WIDTH = 0.15
+
+
+def _pole_ok(s: Seen) -> bool:
+    return s.y2 >= POLE_MIN_BASE and (s.x2 - s.x1) <= POLE_MAX_WIDTH
+
+
+def _how_near(s: Seen) -> str:
+    if s.label == "pole":
+        return "close" if s.y2 >= POLE_CLOSE_BASE else "a few steps away"
+    return closeness(s)
 
 
 def trusted(s: Seen) -> bool:
@@ -216,10 +233,11 @@ def hazard_warning(seen: list[Seen] | None) -> list[tuple[str, str]]:
     for word, rule in HAZARD_WARN.items():
         hits = [s for s in (seen or []) if s.label == word and s.confidence >= rule["conf"]
                 and (not rule["middle"] or (s.x1 < 0.65 and s.x2 > 0.35))
-                and _NEAR_RANK[closeness(s)] <= _NEAR_RANK[rule["near"]]]
+                and (word != "pole" or _pole_ok(s))
+                and _NEAR_RANK[_how_near(s)] <= _NEAR_RANK[rule["near"]]]
         if hits:
-            s = min(hits, key=lambda s: (_NEAR_RANK[closeness(s)], -s.height))
-            out.append((word, f"{there_is(NAMES.get(word, word))} {position(s)}, {closeness(s)}."))
+            s = min(hits, key=lambda s: (_NEAR_RANK[_how_near(s)], -s.y2))
+            out.append((word, f"{there_is(NAMES.get(word, word))} {position(s)}, {_how_near(s)}."))
     return out
 
 

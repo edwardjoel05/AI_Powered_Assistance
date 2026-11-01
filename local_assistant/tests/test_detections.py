@@ -321,7 +321,7 @@ def test_hazard_warning_rules():
     stairs_side = Seen("stairs", 0.35, 0.0, 0.3, 0.3, 0.9, checked=True)       # left, close-ish
     weak_stairs = Seen("stairs", 0.12, 0.3, 0.3, 0.7, 1.0, checked=True)       # too weak to warn
     pole_side = Seen("pole", 0.5, 0.0, 0.1, 0.05, 0.9, checked=True)           # not in the path
-    pole_ahead = Seen("pole", 0.15, 0.45, 0.4, 0.52, 0.8, checked=True)
+    pole_ahead = Seen("pole", 0.15, 0.45, 0.4, 0.52, 0.8, checked=True)       # foot at 0.8
     assert hazard_warning([weak_stairs, pole_side]) == []
     got = dict(hazard_warning([stairs_side, pole_ahead]))
     assert got["stairs"].startswith("There are stairs on the left")
@@ -339,3 +339,18 @@ def test_answers_get_a_hazard_warning_only_when_missing():
     assert same.count("stair") + same.count("step") == 1               # not said twice
     reading = finish_answer("It says EXIT.", "", "What does the sign say?", [stairs])
     assert "stairs" not in reading
+
+
+def test_far_or_wide_poles_get_no_warning():
+    from apa_local.detections import hazard_warning
+    far_lamp = Seen("pole", 0.4, 0.48, 0.0, 0.52, 0.45, checked=True)      # tall box, foot high up
+    handrail = Seen("pole", 0.3, 0.16, 0.2, 0.97, 0.8, checked=True)       # wide: not a pole
+    assert hazard_warning([far_lamp, handrail]) == []
+    near = Seen("pole", 0.2, 0.47, 0.2, 0.53, 0.95, checked=True)
+    assert hazard_warning([near]) == [("pole", "There's a pole ahead, close.")]
+
+
+def test_clear_claim_with_describing_words_is_replaced_whole():
+    from apa_local.assistant import clean_answer
+    out = clean_answer("The metal walkway ahead is clear and obstacles are not visible in your path.", "")
+    assert not out.startswith("The metal") and out.startswith("I don't see anything in the way")
