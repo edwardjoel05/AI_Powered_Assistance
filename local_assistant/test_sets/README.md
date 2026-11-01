@@ -60,3 +60,20 @@ like what the vest sees.
   cookbooks, OpenBMB/MiniCPM-V, xinyu1205/recognize-anything, IDEA-Research/Grounded-Segment-
   Anything, pytorch/vision, apple/ml-depth-pro, lpiccinelli-eth/UniDepth, lllyasviel/ControlNet,
   LiheYoung/Depth-Anything. Several street photos were taken from a car (dashboard visible).
+
+## `hazards` (started Nov 1 2026, empty until photos are added)
+
+For testing detectors on the hazards the standard YOLO can't see: stairs, doors, railings,
+curbs and poles (YOLOE add-on, `detection.hazard_model`). Ideally vest-camera photos, with a
+mix of photos that have these things and photos that don't (to count false alarms).
+
+Same columns as the others plus `objects`: the hazard words actually visible, separated by
+`;` (e.g. `stairs;railing`; empty if none). Use exactly the words in `HAZARD_WORDS`
+(`apa_local/detections.py`).
+
+**Same rule as `unseen`:** write and commit `questions.csv` (questions, right answers and
+`objects`) before running any detector or model on the photos. Then:
+
+    python scripts/time_detector.py models/yoloe-11s-hazards.onnx --hazards   # detector only
+    python -m apa_local test hazards --clock "2026-11-01 15:00" --label base     # without / with
+                                                                                 # hazard_model

@@ -179,3 +179,87 @@ def test_load_detections_file_reads_v02_format(tmp_path):
     (door,) = load_detections_file(f)  # no age check: saved per photo for tests
     assert door.label == "door" and door.x1 == 0.25 and door.y2 == 0.9 and door.distance_m == 2.1
     assert load_detections_file(tmp_path / "missing.json") is None
+
+
+# ---- YOLO26 NMS-free output, YOLOE class lists, the hazard add-on (Nov 1) ----
+def _bare_onnx(names, min_conf=0.25):
+    """An OnnxDetector without a network, to test the output parsing alone."""
+    from apa_local.detections import OnnxDetector
+    d = object.__new__(OnnxDetector)
+    d.names, d.min_confidence, d.size = names, min_conf, 640
+    return d
+
+
+def test_onnx_reads_the_nms_free_output():
+    import numpy as np
+    from apa_local.detections import _coco_names
+    d = _bare_onnx(_coco_names())
+    out = np.zeros((300, 6), np.float32)          # x1, y1, x2, y2, score, class (letterbox px)
+    out[0] = [100, 200, 300, 600, 0.9, 0]         # person
+    out[1] = [10, 10, 50, 50, 0.1, 56]            # chair below the cut-off
+    boxes, cls, conf = d._boxes(out)
+    assert boxes == [[100.0, 200.0, 200.0, 400.0]] and list(cls) == [0] and abs(conf[0] - 0.9) < 1e-6
+    seen = d._to_seen(boxes, cls, conf, 640, 640, 1.0, 0, 0)
+    assert seen[0].label == "person" and seen[0].x1 == 100 / 640 and seen[0].y2 == 600 / 640
+
+
+def test_onnx_custom_names_ignore_mask_coefficients(tmp_path):
+    import numpy as np
+    from apa_local.detections import HAZARD_WORDS, names_for
+    d = _bare_onnx(HAZARD_WORDS)
+    out = np.zeros((4 + 5 + 32, 8400), np.float32)  # YOLOE-seg: box, 5 scores, 32 mask coefficients
+    out[:4, 7] = [320, 320, 100, 200]
+    out[4 + 3, 7] = 0.6                             # "curb"
+    out[4 + 5:, :] = 5.0                            # big mask coefficients must not count as scores
+    boxes, cls, conf = d._boxes(out)
+    assert [HAZARD_WORDS[c] for c in cls] == ["curb"] and abs(conf[0] - 0.6) < 1e-6
+    (tmp_path / "m.onnx").write_bytes(b"x")
+    assert len(names_for(tmp_path / "m.onnx")) == 80          # no names file -> COCO
+    (tmp_path / "m.names.txt").write_text("stairs\ncurb\n")
+    assert names_for(tmp_path / "m.onnx") == ["stairs", "curb"]
+
+
+class _Fixed:
+    def __init__(self, seen):
+        self.seen = seen
+
+    def detect(self, frame):
+        if isinstance(self.seen, Exception):
+            raise self.seen
+        return self.seen
+
+
+def test_combined_detector_adds_only_hazard_words():
+    from apa_local.detections import CombinedDetector
+    person = Seen("person", 0.9, 0.4, 0.2, 0.6, 0.9)
+    stairs = Seen("stairs", 0.3, 0.3, 0.6, 0.7, 1.0)
+    extra = _Fixed([Seen("person", 0.8, 0.4, 0.2, 0.6, 0.9), stairs])  # YOLOE seeing the same man
+    combined = CombinedDetector(_Fixed([person]), extra)
+    assert combined.detect("frame") == [person, stairs]
+    assert "stairs ahead" in summary(combined.detect("frame"))
+    # the hazard model failing never costs the standard boxes
+    assert CombinedDetector(_Fixed([person]), _Fixed(RuntimeError("boom"))).detect("f") == [person]
+    assert CombinedDetector(_Fixed(None), _Fixed([])).detect("f") is None
+
+
+def test_make_detector_wraps_only_when_hazard_model_is_set(monkeypatch):
+    import apa_local.__main__ as m
+    from apa_local.config import Config
+    from apa_local.detections import CombinedDetector
+    cfg = Config()
+    cfg.detection.source = "yolo"
+    monkeypatch.setattr(m, "create_detector", lambda src, model, *a: (src, model))
+    assert m.make_detector(cfg)[0] == "yolo"
+    cfg.detection.hazard_model = "models/yoloe-11s-hazards.onnx"
+    det = m.make_detector(cfg)
+    assert isinstance(det, CombinedDetector) and det.extra[0] == "onnx"
+    assert det.extra[1].endswith("models/yoloe-11s-hazards.onnx")
+
+
+def test_stairs_are_never_a_stairs():
+    from apa_local.detections import describe, something_nearby
+    stairs = Seen("stairs", 0.4, 0.3, 0.3, 0.7, 1.0)
+    assert path_warning([stairs]) == "There are stairs right in front of you."
+    assert something_nearby([stairs]) == "There are stairs ahead, very close."
+    assert describe([stairs]) == "I can see stairs ahead, very close."
+    assert path_warning([Seen("bench", 0.9, 0.3, 0.3, 0.7, 1.0)]) == "There's a bench right in front of you."

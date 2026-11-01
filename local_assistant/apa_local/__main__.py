@@ -30,7 +30,7 @@ import numpy as np
 from .assistant import Assistant, finish_answer
 from .camera import READ_MAX_PIXELS, encode_frame, open_camera
 from .config import PROJECT_DIR, Config, load_config
-from .detections import create_detector, load_detections_file
+from .detections import CombinedDetector, create_detector, load_detections_file
 from .detections import prompt_text as detection_prompt
 from .detections import summary as detection_summary
 from .hardware import FakeHardware, SystemHardware
@@ -72,7 +72,11 @@ def make_detector(cfg: Config):
             path = path.with_suffix(".onnx")  # models/yolo11s.pt -> models/yolo11s.onnx
         path.parent.mkdir(parents=True, exist_ok=True)
         model = str(path)
-    return create_detector(source, model, d.min_confidence, d.max_age_s)
+    base = create_detector(source, model, d.min_confidence, d.max_age_s)
+    if not d.hazard_model or base is None:
+        return base
+    extra = create_detector("onnx", str(cfg.resolve(d.hazard_model)), d.hazard_min_confidence)
+    return CombinedDetector(base, extra) if extra is not None else base
 
 
 def detect(detector, frame):

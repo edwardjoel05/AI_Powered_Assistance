@@ -57,8 +57,12 @@ RELEVANT = {
     "chair", "couch", "sofa", "potted plant", "bed", "dining table", "table", "desk", "toilet",
     "tv", "laptop", "refrigerator", "sink", "door", "open door", "closed door", "glass door",
     "stairs", "staircase", "step", "elevator", "escalator", "handrail", "railing", "trash can",
-    "counter", "pole", "bollard", "scooter", "stroller", "wheelchair", "cone", "barrier",
+    "counter", "pole", "bollard", "scooter", "stroller", "wheelchair", "cone", "barrier", "curb",
 }
+# Hazards the standard (COCO) detector can't see, looked for by an open-vocabulary YOLOE model
+# added next to it (detection.hazard_model, CombinedDetector). Only these words are taken from
+# it; people, cars etc. still come from the standard detector.
+HAZARD_WORDS = ["stairs", "door", "railing", "curb", "pole"]
 # Things that block the way if they're right in front (doors and stairs are told, not blocked).
 # A "train" filling the view usually means the user is on or beside one (it fired inside a
 # carriage), so it's described but never called an obstacle.
@@ -66,6 +70,23 @@ OBSTACLES = RELEVANT - {"traffic light", "stop sign", "door", "open door", "clos
                         "glass door", "elevator", "escalator", "handrail", "railing", "tv", "train"}
 PLURAL = {"person": "people", "bus": "buses", "bench": "benches", "couch": "couches",
           "glass door": "glass doors", "staircase": "staircases", "stairs": "stairs"}
+
+
+# Labels that are already plural: "stairs", never "a stairs" (V0.2's boxes gave
+# "There's a stairs right in front of you", RESULTS §19).
+PLURAL_ONLY = {"stairs"}
+
+
+def a_label(label: str) -> str:
+    """"a bench", "an elevator", "stairs"."""
+    if label in PLURAL_ONLY:
+        return label
+    return ("an " if label[0] in "aeiou" else "a ") + label
+
+
+def there_is(label: str) -> str:
+    """"There's a bench" / "There are stairs"."""
+    return f"There are {label}" if label in PLURAL_ONLY else f"There's {a_label(label)}"
 
 
 def position(s: Seen) -> str:
@@ -103,7 +124,10 @@ def in_path(s: Seen) -> bool:
 # People are found reliably; other classes gave false hits at lower confidence on the test
 # photos (a "train" on an empty pier at 0.46, a "stop sign" in a mall at 0.43, a "tv" for a
 # classroom notice board at 0.45), so they need more confidence before the AI hears about them.
-MIN_CONFIDENCE = {"person": 0.35}
+# The hazard words start at YOLOE's own default (0.25): COCO has none of them, so the only
+# other source is V0.2's shared boxes. To be tuned on the hazard photos (test_sets/hazards),
+# never on set 1/2/unseen.
+MIN_CONFIDENCE = {"person": 0.35, **{w: 0.25 for w in HAZARD_WORDS}}
 DEFAULT_MIN_CONFIDENCE = 0.5
 # Friendlier names for some YOLO (COCO) classes.
 NAMES = {"dining table": "table", "tv": "screen", "potted plant": "plant", "couch": "sofa"}
@@ -142,8 +166,7 @@ def describe(seen: list[Seen] | None, max_items: int = 3) -> str:
         groups[key] = groups.get(key, 0) + 1
     parts = []
     for (label, pos, near), n in list(groups.items())[:max_items]:
-        article = "an" if label[0] in "aeiou" else "a"
-        name = f"{article} {label}" if n == 1 else f"{n} {PLURAL.get(label, label + 's')}"
+        name = a_label(label) if n == 1 else f"{n} {PLURAL.get(label, label + 's')}"
         parts.append(f"{name} {pos}, {near}")
     if not parts:
         return ""
@@ -190,8 +213,7 @@ def _nearest_ahead(seen: list[Seen] | None, labels: set[str]) -> str:
         return ""
     s = max(near, key=lambda s: (s.label == "person", s.height))
     label = NAMES.get(s.label, s.label)
-    article = "an" if label[0] in "aeiou" else "a"
-    return f"There's {article} {label} {position(s)}, {closeness(s)}."
+    return f"{there_is(label)} {position(s)}, {closeness(s)}."
 
 
 def path_warning(seen: list[Seen] | None) -> str:
@@ -203,8 +225,7 @@ def path_warning(seen: list[Seen] | None) -> str:
     if not blocking:
         return ""
     label = NAMES.get(blocking[0].label, blocking[0].label)
-    article = "an" if label[0] in "aeiou" else "a"
-    return f"There's {article} {label} right in front of you."
+    return f"{there_is(label)} right in front of you."
 
 
 # ------------------------------------------------------------------------- sources
@@ -256,13 +277,26 @@ def _coco_names() -> list[str]:
     return names
 
 
+def names_for(model: str | Path) -> list[str]:
+    """Class names for an ONNX model: `<model>.names.txt` next to it (one per line, written by
+    export_detector.py for YOLOE), else the 80 COCO names."""
+    f = Path(model).with_suffix(".names.txt")
+    if f.is_file():
+        return [line.strip() for line in f.read_text().splitlines() if line.strip()]
+    return _coco_names()
+
+
 class OnnxDetector:
     """The same YOLO model, exported to ONNX and run with OpenCV, so the Jetson needs no
     PyTorch (which alone takes up to 1 GB of memory). Export once on a Mac with
-    `python scripts/export_detector.py`, then copy models/yolo11s.onnx over."""
+    `python scripts/export_detector.py`, then copy models/yolo11s.onnx over.
+
+    Reads both output layouts: the classic (1, 4 + classes [+ 32 mask coefficients], 8400)
+    of YOLO11/YOLO26/YOLOE-seg, and YOLO26's NMS-free (1, N, 6) = x1, y1, x2, y2, score, class
+    (export_detector.py --e2e)."""
 
     def __init__(self, model: str = "models/yolo11s.onnx", min_confidence: float = 0.25,
-                 size: int = 640) -> None:
+                 size: int = 640, names: list[str] | None = None) -> None:
         import cv2
 
         if not Path(model).is_file():
@@ -270,7 +304,7 @@ class OnnxDetector:
         self.net = cv2.dnn.readNetFromONNX(model)
         self.min_confidence = min_confidence
         self.size = size
-        self.names = _coco_names()
+        self.names = names or names_for(model)
 
     def detect(self, frame) -> list[Seen]:
         import cv2
@@ -286,8 +320,23 @@ class OnnxDetector:
         canvas[top:top + nh, left:left + nw] = cv2.resize(frame, (nw, nh), interpolation=cv2.INTER_LINEAR)
         blob = cv2.dnn.blobFromImage(canvas, 1 / 255.0, swapRB=True)
         self.net.setInput(blob)
-        out = self.net.forward()[0].T  # (8400, 4 + classes): cx, cy, w, h, scores...
-        scores = out[:, 4:]
+        # Seg models (YOLOE) also output mask prototypes (4-D); the boxes are the 3-D output.
+        outs = self.net.forward(self.net.getUnconnectedOutLayersNames())
+        boxes, cls, conf = self._boxes(next(o for o in outs if o.ndim == 3)[0])
+        return self._to_seen(boxes, cls, conf, w, h, scale, left, top)
+
+    def _boxes(self, out):
+        """Raw network output (batch dim removed) -> boxes [x, y, w, h] in letterbox pixels,
+        class ids, confidences; NMS already applied."""
+        import cv2
+        import numpy as np
+
+        if out.ndim == 2 and out.shape[1] == 6:  # NMS-free: x1, y1, x2, y2, score, class
+            out = out[out[:, 4] >= self.min_confidence]
+            boxes = [[float(x1), float(y1), float(x2 - x1), float(y2 - y1)] for x1, y1, x2, y2 in out[:, :4]]
+            return boxes, out[:, 5].astype(int), out[:, 4]
+        out = out.T  # (8400, 4 + classes [+ 32]): cx, cy, w, h, scores... [mask coefficients]
+        scores = out[:, 4:4 + len(self.names)]
         cls = scores.argmax(axis=1)
         conf = scores[np.arange(len(cls)), cls]
         keep = conf >= self.min_confidence
@@ -296,9 +345,12 @@ class OnnxDetector:
         # Per-class non-maximum suppression: shift each class far apart so boxes of different
         # classes never suppress each other.
         shifted = [[b[0] + c * 4096, b[1], b[2], b[3]] for b, c in zip(boxes, cls)]
-        idx = cv2.dnn.NMSBoxes(shifted, conf.tolist(), self.min_confidence, 0.45)
+        idx = np.array(cv2.dnn.NMSBoxes(shifted, conf.tolist(), self.min_confidence, 0.45), dtype=int).flatten()
+        return [boxes[i] for i in idx], cls[idx], conf[idx]
+
+    def _to_seen(self, boxes, cls, conf, w, h, scale, left, top) -> list[Seen]:
         seen = []
-        for i in np.array(idx).flatten():
+        for i in range(len(boxes)):
             x, y, bw, bh = boxes[i]
             x1 = max(0.0, (x - left) / scale) / w
             y1 = max(0.0, (y - top) / scale) / h
@@ -306,6 +358,30 @@ class OnnxDetector:
             y2 = min(float(h), (y + bh - top) / scale) / h
             seen.append(Seen(self.names[int(cls[i])], float(conf[i]), x1, y1, x2, y2))
         return seen
+
+
+class CombinedDetector:
+    """The standard detector plus an open-vocabulary one (YOLOE) for the hazards COCO lacks.
+    Only the extra model's `keep` labels are added, so people, cars etc. are never counted
+    twice and its mistakes on everyday objects (YOLO-World called a drink bottle a "stop
+    sign") can't get in."""
+
+    def __init__(self, base, extra, keep: list[str] | None = None) -> None:
+        self.base, self.extra = base, extra
+        self.keep = set(keep or HAZARD_WORDS)
+
+    def detect(self, frame) -> list[Seen] | None:
+        seen = self.base.detect(frame)
+        try:
+            more = [s for s in self.extra.detect(frame) if s.label in self.keep]
+        except Exception as e:  # the extra model must never cost the standard boxes
+            log.warning("hazard detector failed: %s", e)
+            more = []
+        if more:
+            log.info("hazard detector: %s", ", ".join(f"{s.label} {s.confidence:.2f}" for s in more))
+        if seen is None and not more:
+            return None
+        return (seen or []) + more
 
 
 class SharedDetections:

@@ -856,6 +856,69 @@ longest, up to 35 words, plus 30 random), each spoken and read back by the speec
 
 **Voice chosen (Oct 31): `ryan` medium** (the default, `tts.voice`), with `ryan` low kept as the faster option (0.28 s vs 0.35 s on the Jetson). The high voices (`ryan`, `lessac`, `ljspeech`) were also tried: 2.1-2.4 s per sentence on the Jetson, about 6x slower, so they're out. There's no English x_low voice. The other voices were deleted from both machines.
 
+## 21. Newer detectors: YOLO26s instead of YOLO11s, and YOLOE for stairs and doors (Mac, Nov 1)
+
+Two cheap things to try before training a detector on stairs and curbs ourselves:
+- **YOLO26s**, Ultralytics' newest small model (same 80 COCO classes), as a straight swap.
+- **YOLOE**, an open-vocabulary detector: you give it words and it looks for those. It runs
+  next to YOLO11s, and only its hits for `stairs, door, railing, curb, pole` are added
+  (`detection.hazard_model`, `CombinedDetector`).
+
+How to rebuild the models:
+- `scripts/export_detector.py yolo26s` (add `--e2e` for the NMS-free version, `--yoloe` for YOLOE).
+- Timings: `scripts/time_detector.py` runs every model through the same OpenCV code the
+  Jetson uses, over all 104 test photos.
+
+**Speed** (Mac M2 CPU, OpenCV, median ms per photo):
+
+| YOLO11s | YOLO26s | YOLO26s NMS-free | YOLOE-11s (5 words) |
+|---|---|---|---|
+| 73.5 | 73.6 | 72.1 | 112 |
+
+The NMS-free output saves nothing here. Jetson numbers are still to measure (it was
+unreachable today).
+
+**YOLO26s vs YOLO11s on the answers.**
+- **Setup:** 111 questions, LFM3 on the Mac, the clock fixed at 2026-10-31 15:00, both
+  detectors through ONNX (labels `nov1-yolo11s-*` and `nov1-yolo26s-*` in data/replay.csv).
+- **What changed:** 37 of 104 photos got a different detector line, and 18 answers changed.
+  The temperature is 0, so every one of those changes comes from the detector.
+
+| YOLO26s compared with YOLO11s | Better | Worse | Same | New unsafe answers |
+|---|---|---|---|---|
+| 18 changed answers (graded by hand) | 3 | 4 | 11 | 0 |
+
+- **Better:** the closest red stool named, the hose and pipe on the basement floor, more
+  detail on the neon street.
+- **Worse:**
+  - It no longer sees the tram on the tram-track road (YOLO11s called it a "train").
+  - It loses the person at the lobby counter and the white car by the man in the street.
+  - It gives a vaguer "person on the right" in place of the man in the striped shirt.
+- **Wrong labels on both sides:** YOLO26s calls a stool a "table". Both call a classic car a "truck".
+
+**Conclusion: keep YOLO11s.** YOLO26s is no faster on the Mac and no better on the answers.
+Retry it only if it turns out faster on the Jetson.
+
+**YOLOE first look.** The real test needs new photos (`test_sets/hazards`, still empty),
+because sets 1, 2 and unseen have all been used for tuning. On the old photos, as a pointer only:
+- **Scores are low.** The staircase photo gets "stairs" at 0.21 and the glass hallway doors
+  at 0.08. The glass office doors get "door" at 0.47, the only strong hit. The subway platform
+  doors get nothing.
+- **Wording barely helps.** Using "steps" gets 0.24 on the staircase.
+- **The large YOLOE (11l) is no better** on these photos.
+- **The OpenCV reader matches ultralytics.** Same boxes, scores within 0.03, so the low
+  scores are the model, not our code.
+- **Compared with V0.2's YOLO-World,** which did find this staircase (§19), YOLOE looks
+  weaker on stairs.
+- **Settings for now:** the hazard words keep a 0.25 cut-off until the hazard photos exist.
+  At that cut-off, YOLOE adds only 5 boxes across all 104 photos, all correct: 3 doors (the
+  glass office doors, the living-room door, a platform screen door) and 2 poles (a grab pole
+  in a train, a signpost). It makes no false alarms here but misses most stairs and doors.
+- **If the hazard photos confirm this,** training on stairs and curbs is the way forward.
+
+Also fixed: "There's a stairs right in front of you" now reads "There are stairs right in
+front of you".
+
 ## Known problems
 
 | Problem | Status |
@@ -871,6 +934,8 @@ longest, up to 35 words, plus 30 random), each spoken and read back by the speec
 ## Still to measure
 
 - Jetson running this **and** V0.2 at the same time (memory, speed, power).
+- Detector speed on the Jetson: YOLO11s vs YOLO26s vs YOLOE (`scripts/time_detector.py`).
+- YOLOE on new hazard photos (`test_sets/hazards`: stairs, doors, railings, curbs, poles).
 - Speech-to-text speed on the Jetson.
 - Full spoken loop on the vest: mic, speaker, button.
 - MAXN SUPER power mode (probably small gains, since it only drew ~15 W at the 25 W setting).
