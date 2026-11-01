@@ -972,6 +972,90 @@ vocabulary that finds stairs, doors and railings about as well.
 - That needs no second model and no extra memory.
 - Curbs need training (option 3); the rest don't.
 
+## 23. Tuning the hazard detectors and adding them to the assistant (Mac, Nov 1)
+
+**Method.**
+- **Split:** the 213 hazard photos were split into **dev** (106) and **test** (107), balanced per
+  hazard (`split` column in questions.csv). The split was committed before any tuning.
+- **Tuning (dev only):** `scripts/tune_open_vocab.py` tuned YOLOE-11s and YOLO-World v2-s:
+  1. background words: none / 6 / 28
+  2. synonyms for each word, kept only if dev F1 went up
+  3. one cut-off per word, with false alarms on at most 10% of dev photos without that word
+  4. input size, 640 vs 960 px
+- **Outputs:** the tuned word lists, label→word mappings and cut-offs are in `vocab/*.names.txt`.
+  `OnnxDetector` reads them, and `detection.hazard_models` runs any number of these models
+  next to YOLO11s (`CombinedDetector` drops a door seen twice by two models).
+- **What tuning picked:**
+  - **YOLOE:** + steps, glass door, entrance door, handrail, fence, lamp post, sign post,
+    street light. Background words didn't help.
+  - **YOLO-World:** the 28 background words (dev score 0.94 → 3.03 of 4) + steps, stairway,
+    glass door, banister, street light.
+  - **Input size:** 960 px didn't beat 640 for either.
+
+**Detector level, test half, run once** (found / photos with it, false alarms / photos without it):
+
+| | Stairs | Doors | Railings | Poles | ms/photo (Mac) |
+|---|---|---|---|---|---|
+| Best before tuning (§22 variants at 0.1) | 16/33, 3/74 | 21/26, 6/81 | 30/41, 7/66 | 17/35, 7/72 | ~115 |
+| YOLOE-11s tuned | 22/33, 9/74 | 20/26, 4/81 | 32/41, 6/66 | 19/35, 9/72 | 114 |
+| YOLO-World tuned | 20/33, 10/74 | 21/26, 8/81 | 28/41, 6/66 | 28/35, 5/72 | 122 |
+| Both together | 25/33, 16/74 | 23/26, 9/81 | 35/41, 10/66 | 30/35, 12/72 | 256 |
+
+- **Before tuning:** the best of the §22 variants for each word. Stairs: YOLO-World with V0.2's
+  words; railings and poles: YOLOE with synonyms.
+- **False alarms on test** were about 12-14% per word for each model, above the 10% allowed on
+  dev, and they add up when both run.
+- **Curbs:** still none found.
+
+**Answers.** LFM3, the clock fixed at 2026-11-01 15:00, the 107 test-half questions:
+- **Runs:** no hazard models (`hz2-base-hazards`), each tuned model alone, both.
+- **Checks:** a word count of how often answers mention each hazard that is present, and false
+  "…right in front of you" warnings.
+
+| | False "stairs right in front" | False "pole right in front" | Mentions stairs | Railings | Doors | Poles | Median full answer |
+|---|---|---|---|---|---|---|---|
+| No hazard models | 0 | 0 | 25/33 | 14/41 | 21/26 | 1/35 | 1.79 s |
+| YOLOE tuned | 4 | 1 | 26/33 | 15/41 | 21/26 | 5/35 | 1.74 s |
+| **YOLO-World tuned** | **0** | **0** | **28/33** | 14/41 | **22/26** | **6/35** | 2.25 s |
+| Both | 4 | 1 | 26/33 | 15/41 | 21/26 | 5/35 | 2.69 s |
+
+**Both models, graded by hand against no hazard models:**
+- **Overall:** 82 of 107 answers changed: 10 better, 11 worse, the rest the same. No new unsafe
+  answers.
+- **Better:** two "Is it safe to walk forward?" answers at stairs going down now say the stairs
+  are in the path. Before, one didn't mention them and one claimed "a bed right in front of
+  you". A pole right ahead on a sidewalk is now named.
+- **Worse:** false "There are stairs right in front of you" on curb photos (all from YOLOE), and
+  some lost detail.
+
+**Regression on the old 111 questions** (clock 2026-10-31 15:00, against `nov1-yolo11s-*`):
+- **Both models:** 28 changed: 3 better, 5 worse, no new unsafe.
+  - False "stairs right in front of you" on the ramp and on the pier.
+  - The pier answer lost "walking forward would take you into the lake".
+- **YOLO-World alone:** 21 changed: 3 better, 4 worse, no new unsafe.
+  - It keeps the pier warning. The false "stairs" on the ramp remains.
+  - Twice it puts a door on the wrong side ("on the right, very close").
+
+**Conclusion:**
+- **Use the tuned YOLO-World alone** (`hazard_models: [models/yolov8s-worldv2-tuned.onnx]`), not
+  YOLOE and not both.
+  - It mentions stairs and doors more often and adds no false hazard warnings on the test half.
+  - YOLOE causes all the false "stairs" warnings.
+  - It is also the model V0.2 already runs, so on the Jetson the same words and cut-offs
+    (`vocab/yolov8s-worldv2-tuned.names.txt`) could go into V0.2's YOLO-World. The assistant
+    would then read the shared boxes, with no second model.
+- **The gains are modest.**
+  - Answers mention railings no more often, even when the detector finds them, because
+    railings never block the path.
+  - It costs about 0.45 s per answer on the Mac.
+  - Overall answer quality is about even. The real gain is that stairs get mentioned on
+    safety questions.
+- **Still to fix (tune on dev, not test):**
+  - Ramps and curbs called "stairs right in front of you" (perhaps a higher cut-off for the
+    path warning on stairs).
+  - Door boxes giving the wrong side.
+  - Curbs need a trained model.
+
 ## Known problems
 
 | Problem | Status |
@@ -988,7 +1072,7 @@ vocabulary that finds stairs, doors and railings about as well.
 
 - Jetson running this **and** V0.2 at the same time (memory, speed, power).
 - Detector speed on the Jetson: YOLO11s vs YOLO26s vs YOLOE (`scripts/time_detector.py`).
-- Hazard words from V0.2's shared boxes at ~0.15 (§22): check on vest-camera photos, then a full answer run.
+- Tuned YOLO-World hazard words (§23) on the Jetson, ideally inside V0.2's detector; check on vest-camera photos.
 - A curb detector: needs labelled curb photos, ideally from the vest camera.
 - Speech-to-text speed on the Jetson.
 - Full spoken loop on the vest: mic, speaker, button.
