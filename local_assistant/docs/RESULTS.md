@@ -919,6 +919,59 @@ because sets 1, 2 and unseen have all been used for tuning. On the old photos, a
 Also fixed: "There's a stairs right in front of you" now reads "There are stairs right in
 front of you".
 
+## 22. Can open-vocabulary detectors see stairs, doors, railings, curbs and poles? (Mac, Nov 1)
+
+**The test.**
+- **Photos:** 213 new photos from Wikimedia Commons (`test_sets/hazards`). The visible hazards
+  were written down for every photo, and committed, before any model ran.
+- **What's in them:** stairs 66, railings 81, poles 69, curbs 64, doors 53, none of these 15.
+- **How it's scored:** per photo, does the model put a box with that word anywhere in it?
+  Box positions are not checked. "Found" counts photos that have the thing; "false alarms"
+  counts photos that don't.
+- **Script:** `scripts/compare_open_vocab.py`.
+- **Variants:** five, fixed before the run:
+  - YOLOE-11s and YOLOE-11l with our 5 words
+  - YOLO-World with our 5 words
+  - YOLO-World with **V0.2's own 40-word vocabulary** (stairs, staircase, step, handrail,
+    railing, door, glass door, pole…)
+  - YOLOE-11s with the 5 words plus synonyms (staircase, steps, handrail, fence, kerb, post,
+    bollard, doorway, glass door)
+
+**At a 0.1 cut-off** (found / photos with it, false alarms / photos without it):
+
+| Detector | Stairs | Doors | Railings | Curbs | Poles | ms per photo (Mac) |
+|---|---|---|---|---|---|---|
+| YOLOE-11s, 5 words | 20/66, 3/147 | 38/53, 11/160 | 11/81, 0/132 | 1/64, 0/149 | 31/69, 11/144 | 116 |
+| YOLOE-11l, 5 words | 29/66, 4/147 | 33/53, 4/160 | 7/81, 0/132 | 0/64, 0/149 | 32/69, 8/144 | 485 |
+| YOLO-World, 5 words | 0/66, 0/147 | 3/53, 0/160 | 0/81, 0/132 | 1/64, 3/149 | 0/69, 0/144 | 114 |
+| **YOLO-World, V0.2's words** | **32/66, 4/147** | **44/53, 14/160** | **52/81, 6/132** | 0/64, 0/149 | 22/69, 4/144 | ~114 |
+| YOLOE-11s, + synonyms | 28/66, 5/147 | 39/53, 11/160 | 48/81, 15/132 | 1/64, 0/149 | 38/69, 14/144 | ~116 |
+
+At 0.25, the cut-off the assistant uses now, every variant misses most of these: the best
+finds 13 of 66 stairs. At 0.05 they find more but false alarms climb (YOLOE-11s: 30 false
+"pole" alarms). Full tables at 0.05, 0.1, 0.15 and 0.25 come from the script.
+
+**What it shows:**
+- **No detector sees curbs** (at most 3 of 64). Curbs need a model trained on them.
+- **The words matter more than the model.**
+  - "Railing" alone finds 11 of 81. Adding "handrail" and "fence" finds 48-52.
+  - YOLO-World with only our 5 words finds almost nothing, but with V0.2's 40 words it is
+    the best overall. It seems to need a fuller vocabulary to score well.
+- **V0.2's YOLO-World setup is as good as YOLOE or better** on stairs, doors and railings,
+  with fewer false alarms. YOLOE with synonyms finds more poles.
+  - The large YOLOE (11l) is 4× slower for little gain.
+- **Scores are low for all of them.** Anything useful needs a cut-off around 0.1-0.15, not
+  0.25-0.5. Those values were picked on this set, so they need checking on other photos
+  (ideally the vest camera's) before they're trusted.
+
+**Conclusion:** don't add YOLOE as a second detector. V0.2 already runs YOLO-World with a
+vocabulary that finds stairs, doors and railings about as well.
+- On the Jetson, the assistant should take **only the hazard words** (stairs, doors,
+  railings, poles) from V0.2's shared boxes, at a low cut-off (~0.15), and **ignore V0.2's
+  depth distances and its other labels** (both made answers worse in §19).
+- That needs no second model and no extra memory.
+- Curbs need training (option 3); the rest don't.
+
 ## Known problems
 
 | Problem | Status |
@@ -935,7 +988,8 @@ front of you".
 
 - Jetson running this **and** V0.2 at the same time (memory, speed, power).
 - Detector speed on the Jetson: YOLO11s vs YOLO26s vs YOLOE (`scripts/time_detector.py`).
-- YOLOE on new hazard photos (`test_sets/hazards`: stairs, doors, railings, curbs, poles).
+- Hazard words from V0.2's shared boxes at ~0.15 (§22): check on vest-camera photos, then a full answer run.
+- A curb detector: needs labelled curb photos, ideally from the vest camera.
 - Speech-to-text speed on the Jetson.
 - Full spoken loop on the vest: mic, speaker, button.
 - MAXN SUPER power mode (probably small gains, since it only drew ~15 W at the 25 W setting).

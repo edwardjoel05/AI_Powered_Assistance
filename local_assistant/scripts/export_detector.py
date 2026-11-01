@@ -8,6 +8,9 @@ first use, so it needs internet; the Jetson then only needs the .onnx file):
     python scripts/export_detector.py yolo26s --e2e   # models/yolo26s-e2e.onnx, NMS-free (1, 300, 6)
     python scripts/export_detector.py --yoloe         # models/yoloe-11s-hazards.onnx: open-vocabulary,
                                                       # only the HAZARD_WORDS below
+    python scripts/export_detector.py --yoloe yoloe-11l-seg      # the large YOLOE
+    python scripts/export_detector.py --world         # models/yolov8s-worldv2-hazards.onnx (V0.2's
+                                                      # YOLO-World, same words, for comparison)
 
 A model with its own class list (YOLOE) gets a `<name>.names.txt` next to it, one class per
 line; OnnxDetector reads it automatically.
@@ -53,8 +56,22 @@ def main() -> None:
     p.add_argument("--e2e", action="store_true", help="NMS-free output (YOLO26): <model>-e2e.onnx")
     p.add_argument("--yoloe", nargs="?", const="yoloe-11s-seg", metavar="WEIGHTS",
                    help="open-vocabulary YOLOE with HAZARD_WORDS baked in (default yoloe-11s-seg)")
+    p.add_argument("--world", nargs="?", const="yolov8s-worldv2", metavar="WEIGHTS",
+                   help="YOLO-World with HAZARD_WORDS baked in (default yolov8s-worldv2)")
     a = p.parse_args()
     MODELS.mkdir(exist_ok=True)
+
+    if a.world:
+        import os
+
+        from ultralytics import YOLOWorld
+        os.chdir(MODELS)  # its CLIP text encoder downloads here
+        weights = a.world.removesuffix(".pt")
+        model = YOLOWorld(str(MODELS / f"{weights}.pt"))
+        model.set_classes(HAZARD_WORDS)
+        export(model, MODELS / f"{weights}-hazards.onnx")
+        (MODELS / f"{weights}-hazards.names.txt").write_text("\n".join(HAZARD_WORDS) + "\n")
+        return
 
     if a.yoloe:
         import os
