@@ -110,11 +110,13 @@ class DetectionConfig:
     model: str = "models/yolo11s.pt"  # downloaded on first use (~19 MB)
     min_confidence: float = 0.25
     max_age_s: float = 1.0  # shared detections older than this are ignored
-    # Optional open-vocabulary model (YOLOE, scripts/export_detector.py --yoloe) run next to the
-    # standard one for stairs, doors, railings, curbs and poles. Always ONNX through OpenCV.
-    # "" = off. Example: models/yoloe-11s-hazards.onnx
-    hazard_model: str = ""
-    hazard_min_confidence: float = 0.1  # raw cut-off; the per-word ones in detections.py still apply
+    # Optional open-vocabulary models (YOLOE, YOLO-World; scripts/export_detector.py) run next
+    # to the standard one for stairs, doors, railings and poles. Always ONNX through OpenCV.
+    # Each one's words and tuned cut-offs are in <model>.names.txt (RESULTS section 23).
+    # [] = off. Example: [models/yoloe-11s-tuned.onnx, models/yolov8s-worldv2-tuned.onnx]
+    hazard_models: list = field(default_factory=list)
+    hazard_model: str = ""  # older single-model setting; added to hazard_models
+    hazard_min_confidence: float = 0.1  # raw cut-off for models without tuned cut-offs
 
 
 @dataclass

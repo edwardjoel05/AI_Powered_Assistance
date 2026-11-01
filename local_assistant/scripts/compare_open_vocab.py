@@ -74,9 +74,14 @@ def run(photos: list[Path]) -> dict:
 
 
 def main() -> None:
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--split", choices=["dev", "test"], help="only that half of the set")
+    split = ap.parse_args().split
     folder = LA / "test_sets" / "hazards"
     truth = {r["photo_file"]: {w for w in r["objects"].split(";") if w}
-             for r in csv.DictReader(open(folder / "questions.csv"))}
+             for r in csv.DictReader(open(folder / "questions.csv"))
+             if not split or r.get("split") == split}
     raw = run([folder / f for f in sorted(truth)])
     (LA / "data").mkdir(exist_ok=True)
     (LA / "data" / "open_vocab_hits.json").write_text(json.dumps(raw))

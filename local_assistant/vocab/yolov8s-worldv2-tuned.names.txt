@@ -1,0 +1,39 @@
+# tuned on test_sets/hazards dev split; input size 640
+stairs 0.1
+door 0.08
+railing 0.06
+pole 0.1
+steps=stairs 0.1
+stairway=stairs 0.1
+flight of stairs=stairs 0.1
+glass door=door 0.08
+banister=railing 0.06
+street light=pole 0.1
+person
+car
+tree
+wall
+window
+building
+bench
+chair
+table
+bicycle
+bus
+truck
+sign
+plant
+sidewalk
+road
+grass
+floor
+ceiling
+column
+pillar
+elevator
+escalator
+ramp
+trash can
+traffic light
+bag
+dog

@@ -39,6 +39,9 @@ class Seen:
     x2: float
     y2: float
     distance_m: float | None = None  # measured depth, when V0.2 provides it
+    # True when the box already passed a cut-off tuned for its model and word (hazard models,
+    # section 23), so the general MIN_CONFIDENCE table doesn't apply to it.
+    checked: bool = False
 
     @property
     def cx(self) -> float:
@@ -135,7 +138,7 @@ NAMES = {"dining table": "table", "tv": "screen", "potted plant": "plant", "couc
 
 def relevant(seen: list[Seen]) -> list[Seen]:
     keep = [s for s in seen if s.label in RELEVANT
-            and s.confidence >= MIN_CONFIDENCE.get(s.label, DEFAULT_MIN_CONFIDENCE)]
+            and (s.checked or s.confidence >= MIN_CONFIDENCE.get(s.label, DEFAULT_MIN_CONFIDENCE))]
     # In the path first, people first among those, then biggest (closest) first.
     return sorted(keep, key=lambda s: (not in_path(s), s.label != "person", -s.height))
 
@@ -277,13 +280,59 @@ def _coco_names() -> list[str]:
     return names
 
 
-def names_for(model: str | Path) -> list[str]:
-    """Class names for an ONNX model: `<model>.names.txt` next to it (one per line, written by
-    export_detector.py for YOLOE), else the 80 COCO names."""
+@dataclass
+class Vocab:
+    """An ONNX model's class list from `<model>.names.txt` (written by export_detector.py).
+    One class per line: `label[=word] [cut-off]`, e.g. `handrail=railing 0.12`: boxes labelled
+    "handrail" are reported as "railing", and only from score 0.12 up. `# input size 960`
+    sets the input size. Lines starting with # are otherwise comments."""
+    labels: list[str]
+    words: dict[str, str]       # label -> word reported to the assistant
+    cutoffs: dict[str, float]   # label -> tuned cut-off
+    size: int | None = None
+
+
+def parse_names(text: str) -> Vocab:
+    import re
+
+    v = Vocab([], {}, {})
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("#"):
+            m = re.search(r"input size (\d+)", line)
+            if m:
+                v.size = int(m.group(1))
+            continue
+        if not line:
+            continue
+        parts = line.rsplit(" ", 1)
+        cut = None
+        if len(parts) == 2:
+            try:
+                cut = float(parts[1])
+                line = parts[0]
+            except ValueError:
+                pass  # a label with a space in it, e.g. "glass door"
+        label, _, word = line.partition("=")
+        label = label.strip()
+        v.labels.append(label)
+        if word.strip():
+            v.words[label] = word.strip()
+        if cut is not None:
+            v.cutoffs[label] = cut
+    return v
+
+
+def vocab_for(model: str | Path) -> Vocab:
+    """`<model>.names.txt` next to the model, else the 80 COCO names."""
     f = Path(model).with_suffix(".names.txt")
     if f.is_file():
-        return [line.strip() for line in f.read_text().splitlines() if line.strip()]
-    return _coco_names()
+        return parse_names(f.read_text())
+    return Vocab(_coco_names(), {}, {})
+
+
+def names_for(model: str | Path) -> list[str]:
+    return vocab_for(model).labels
 
 
 class OnnxDetector:
@@ -296,15 +345,17 @@ class OnnxDetector:
     (export_detector.py --e2e)."""
 
     def __init__(self, model: str = "models/yolo11s.onnx", min_confidence: float = 0.25,
-                 size: int = 640, names: list[str] | None = None) -> None:
+                 size: int | None = None, names: list[str] | None = None) -> None:
         import cv2
 
         if not Path(model).is_file():
             raise FileNotFoundError(f"{model} not found (python scripts/export_detector.py on a Mac)")
         self.net = cv2.dnn.readNetFromONNX(model)
-        self.min_confidence = min_confidence
-        self.size = size
-        self.names = names or names_for(model)
+        vocab = Vocab(names, {}, {}) if names else vocab_for(model)
+        self.names, self.words, self.cutoffs = vocab.labels, vocab.words, vocab.cutoffs
+        self.size = size or vocab.size or 640
+        # With tuned cut-offs, the raw cut-off only needs to be below the lowest of them.
+        self.min_confidence = min([min_confidence, *self.cutoffs.values()])
 
     def detect(self, frame) -> list[Seen]:
         import cv2
@@ -356,32 +407,55 @@ class OnnxDetector:
             y1 = max(0.0, (y - top) / scale) / h
             x2 = min(float(w), (x + bw - left) / scale) / w
             y2 = min(float(h), (y + bh - top) / scale) / h
-            seen.append(Seen(self.names[int(cls[i])], float(conf[i]), x1, y1, x2, y2))
+            label = self.names[int(cls[i])]
+            if label in self.cutoffs and conf[i] < self.cutoffs[label]:
+                continue
+            seen.append(Seen(self.words.get(label, label), float(conf[i]), x1, y1, x2, y2,
+                             checked=label in self.cutoffs))
         return seen
 
 
-class CombinedDetector:
-    """The standard detector plus an open-vocabulary one (YOLOE) for the hazards COCO lacks.
-    Only the extra model's `keep` labels are added, so people, cars etc. are never counted
-    twice and its mistakes on everyday objects (YOLO-World called a drink bottle a "stop
-    sign") can't get in."""
+def _iou(a: Seen, b: Seen) -> float:
+    ix = max(0.0, min(a.x2, b.x2) - max(a.x1, b.x1))
+    iy = max(0.0, min(a.y2, b.y2) - max(a.y1, b.y1))
+    inter = ix * iy
+    union = (a.x2 - a.x1) * (a.y2 - a.y1) + (b.x2 - b.x1) * (b.y2 - b.y1) - inter
+    return inter / union if union > 0 else 0.0
 
-    def __init__(self, base, extra, keep: list[str] | None = None) -> None:
-        self.base, self.extra = base, extra
+
+class CombinedDetector:
+    """The standard detector plus one or more open-vocabulary ones (YOLOE, YOLO-World) for the
+    hazards COCO lacks. Only their `keep` words are added, so people, cars etc. are never
+    counted twice and their mistakes on everyday objects (YOLO-World called a drink bottle a
+    "stop sign") can't get in. The same thing seen by two models (same word, boxes overlapping
+    by more than half) is kept once, so the AI never hears "2 doors" for one door."""
+
+    def __init__(self, base, extras, keep: list[str] | None = None) -> None:
+        self.base = base
+        self.extras = list(extras) if isinstance(extras, (list, tuple)) else [extras]
         self.keep = set(keep or HAZARD_WORDS)
+
+    @property
+    def extra(self):  # the first extra model (older single-model code and tests)
+        return self.extras[0]
 
     def detect(self, frame) -> list[Seen] | None:
         seen = self.base.detect(frame)
-        try:
-            more = [s for s in self.extra.detect(frame) if s.label in self.keep]
-        except Exception as e:  # the extra model must never cost the standard boxes
-            log.warning("hazard detector failed: %s", e)
-            more = []
-        if more:
-            log.info("hazard detector: %s", ", ".join(f"{s.label} {s.confidence:.2f}" for s in more))
-        if seen is None and not more:
+        more: list[Seen] = []
+        for det in self.extras:
+            try:
+                more += [s for s in det.detect(frame) if s.label in self.keep]
+            except Exception as e:  # a hazard model must never cost the standard boxes
+                log.warning("hazard detector failed: %s", e)
+        kept: list[Seen] = []
+        for s in sorted(more, key=lambda s: -s.confidence):
+            if not any(k.label == s.label and _iou(k, s) > 0.5 for k in kept):
+                kept.append(s)
+        if kept:
+            log.info("hazard detectors: %s", ", ".join(f"{s.label} {s.confidence:.2f}" for s in kept))
+        if seen is None and not kept:
             return None
-        return (seen or []) + more
+        return (seen or []) + kept
 
 
 class SharedDetections:

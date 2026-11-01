@@ -10,6 +10,8 @@ Uses OnnxDetector, the same OpenCV code the Jetson runs, so the numbers carry ov
 --hazards   test_sets/hazards: for every HAZARD_WORD, count photos where it is in the
             `objects` column and the model found it (hit), missed it, or found it but it
             isn't there (false alarm). Write the `objects` column before running this.
+--split     dev|test: only that half of test_sets/hazards
+--combine   also score all the given models together (CombinedDetector, as in the assistant)
 """
 
 import argparse
@@ -21,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from apa_local.detections import HAZARD_WORDS, OnnxDetector, relevant  # noqa: E402
+from apa_local.detections import HAZARD_WORDS, CombinedDetector, OnnxDetector, relevant  # noqa: E402
 
 SETS = ROOT / "test_sets"
 
@@ -40,6 +42,8 @@ def main() -> None:
     p.add_argument("--min-confidence", type=float, default=0.25)
     p.add_argument("--show", action="store_true")
     p.add_argument("--hazards", action="store_true")
+    p.add_argument("--split", choices=["dev", "test"])
+    p.add_argument("--combine", action="store_true")
     a = p.parse_args()
 
     import cv2
@@ -47,12 +51,22 @@ def main() -> None:
     models = [Path(m) for m in a.models] or sorted((ROOT / "models").glob("*.onnx"))
     sets = ["hazards"] if a.hazards else a.sets
     files = photos(sets)
+    if a.split:
+        keep = {r["photo_file"] for r in csv.DictReader(open(SETS / "hazards" / "questions.csv"))
+                if r.get("split") == a.split}
+        files = [f for f in files if f.name in keep]
     if not files:
         sys.exit(f"no photos in {', '.join(sets)} (scripts/get_test_sets.py, or add them)")
     frames = {f: cv2.imread(str(f)) for f in files}
 
-    for m in models:
-        det = OnnxDetector(str(m), a.min_confidence)
+    class _Nothing:
+        def detect(self, frame):
+            return []
+
+    dets = [(m.name, OnnxDetector(str(m), a.min_confidence)) for m in models]
+    if a.combine:
+        dets.append(("combined", CombinedDetector(_Nothing(), [d for _, d in dets])))
+    for name, det in dets:
         det.detect(next(iter(frames.values())))  # warm-up, not timed
         ms, found = [], {}
         for f, frame in frames.items():
@@ -60,7 +74,8 @@ def main() -> None:
             seen = det.detect(frame)
             ms.append((time.perf_counter() - t) * 1000)
             found[f] = seen
-        print(f"{m.name:28s} {len(det.names):3d} classes  median {statistics.median(ms):6.1f} ms  "
+        n = len(det.names) if hasattr(det, "names") else sum(len(e.names) for e in det.extras)
+        print(f"{name:28s} {n:3d} classes  median {statistics.median(ms):6.1f} ms  "
               f"(min {min(ms):.1f}, max {max(ms):.1f}) over {len(ms)} photos")
         if a.show:
             for f, seen in found.items():

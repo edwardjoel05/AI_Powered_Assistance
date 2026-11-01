@@ -26,12 +26,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from apa_local.detections import HAZARD_WORDS  # noqa: E402
+from apa_local.detections import HAZARD_WORDS, parse_names  # noqa: E402
 
 MODELS = Path(__file__).resolve().parents[1] / "models"
 
 
-def export(model, out: Path, **kw) -> None:
+def export(model, out: Path, imgsz: int = 640, **kw) -> None:
     # nms=False is what ultralytics calls the NMS-free (end-to-end) output; nms=None (default
     # for ONNX) keeps the classic (1, 4 + classes, 8400) layout our reader has always used.
     # Ultralytics always writes <weights>.onnx, so an existing file of that name is set aside
@@ -41,7 +41,7 @@ def export(model, out: Path, **kw) -> None:
     if aside:
         default.rename(aside)
     try:
-        made = Path(model.export(format="onnx", imgsz=640, opset=12, simplify=False, **kw))
+        made = Path(model.export(format="onnx", imgsz=imgsz, opset=12, simplify=False, **kw))
         if made.resolve() != out.resolve():
             shutil.move(made, out)
     finally:
@@ -58,7 +58,20 @@ def main() -> None:
                    help="open-vocabulary YOLOE with HAZARD_WORDS baked in (default yoloe-11s-seg)")
     p.add_argument("--world", nargs="?", const="yolov8s-worldv2", metavar="WEIGHTS",
                    help="YOLO-World with HAZARD_WORDS baked in (default yolov8s-worldv2)")
+    p.add_argument("--vocab", type=Path,
+                   help="with --yoloe/--world: tuned names file (scripts/tune_open_vocab.py) "
+                        "instead of HAZARD_WORDS; output <weights>-tuned.onnx")
+    p.add_argument("--imgsz", type=int, help="input size (default 640, or the vocab file's)")
     a = p.parse_args()
+    a.vocab = a.vocab.resolve() if a.vocab else None  # before any chdir into models/
+    vocab = parse_names(a.vocab.read_text()) if a.vocab else None
+    words = vocab.labels if vocab else HAZARD_WORDS
+    imgsz = a.imgsz or (vocab.size if vocab and vocab.size else 640)
+    suffix = "-tuned" if vocab else "-hazards"
+
+    def write_names(stem: str) -> None:
+        text = a.vocab.read_text() if a.vocab else "\n".join(HAZARD_WORDS) + "\n"
+        (MODELS / f"{stem}{suffix}.names.txt").write_text(text)
     MODELS.mkdir(exist_ok=True)
 
     if a.world:
@@ -68,9 +81,9 @@ def main() -> None:
         os.chdir(MODELS)  # its CLIP text encoder downloads here
         weights = a.world.removesuffix(".pt")
         model = YOLOWorld(str(MODELS / f"{weights}.pt"))
-        model.set_classes(HAZARD_WORDS)
-        export(model, MODELS / f"{weights}-hazards.onnx")
-        (MODELS / f"{weights}-hazards.names.txt").write_text("\n".join(HAZARD_WORDS) + "\n")
+        model.set_classes(words)
+        export(model, MODELS / f"{weights}{suffix}.onnx", imgsz)
+        write_names(weights)
         return
 
     if a.yoloe:
@@ -80,18 +93,18 @@ def main() -> None:
         os.chdir(MODELS)  # the text encoder (mobileclip_blt.ts) downloads to / is read from here
         weights = a.yoloe.removesuffix(".pt")
         model = YOLOE(str(MODELS / f"{weights}.pt"))
-        model.set_classes(HAZARD_WORDS, model.get_text_pe(HAZARD_WORDS))
-        stem = weights.removesuffix("-seg") + "-hazards"
-        export(model, MODELS / f"{stem}.onnx")
-        (MODELS / f"{stem}.names.txt").write_text("\n".join(HAZARD_WORDS) + "\n")
+        model.set_classes(words, model.get_text_pe(words))
+        stem = weights.removesuffix("-seg")
+        export(model, MODELS / f"{stem}{suffix}.onnx", imgsz)
+        write_names(stem)
         return
 
     from ultralytics import YOLO
     model = YOLO(str(MODELS / f"{a.model}.pt"))
     if a.e2e:
-        export(model, MODELS / f"{a.model}-e2e.onnx", nms=False)
+        export(model, MODELS / f"{a.model}-e2e.onnx", imgsz, nms=False)
     else:
-        export(model, MODELS / f"{a.model}.onnx")
+        export(model, MODELS / f"{a.model}.onnx", imgsz)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,13 @@
+# tuned on test_sets/hazards dev split; input size 640
+stairs 0.06
+door 0.1
+railing 0.14
+pole 0.12
+steps=stairs 0.06
+glass door=door 0.1
+entrance door=door 0.1
+handrail=railing 0.14
+fence=railing 0.14
+lamp post=pole 0.12
+sign post=pole 0.12
+street light=pole 0.12

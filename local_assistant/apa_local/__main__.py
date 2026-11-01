@@ -73,10 +73,12 @@ def make_detector(cfg: Config):
         path.parent.mkdir(parents=True, exist_ok=True)
         model = str(path)
     base = create_detector(source, model, d.min_confidence, d.max_age_s)
-    if not d.hazard_model or base is None:
+    paths = list(d.hazard_models) + ([d.hazard_model] if d.hazard_model else [])
+    if not paths or base is None:
         return base
-    extra = create_detector("onnx", str(cfg.resolve(d.hazard_model)), d.hazard_min_confidence)
-    return CombinedDetector(base, extra) if extra is not None else base
+    extras = [e for e in (create_detector("onnx", str(cfg.resolve(m)), d.hazard_min_confidence)
+                          for m in paths) if e is not None]
+    return CombinedDetector(base, extras) if extras else base
 
 
 def detect(detector, frame):

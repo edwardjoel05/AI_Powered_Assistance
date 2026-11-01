@@ -62,6 +62,8 @@ if ! model_preset "$MODEL"; then
   exit 1
 fi
 find_local_files "$MODEL" "$MODEL_DIR"
+# Fallback: model kept inside the repo (local_assistant/models/, gitignored)
+if [ -z "$WEIGHTS" ]; then find_local_files "$MODEL" "$here/../models"; fi
 if [ -n "$WEIGHTS" ] && [ -n "$MMPROJ" ]; then
   echo "Model: $MODEL  ($WEIGHTS + $MMPROJ)"
   # ${arr[@]+...} keeps macOS bash 3.2 happy when the flags list is empty (set -u)

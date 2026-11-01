@@ -187,6 +187,7 @@ def _bare_onnx(names, min_conf=0.25):
     from apa_local.detections import OnnxDetector
     d = object.__new__(OnnxDetector)
     d.names, d.min_confidence, d.size = names, min_conf, 640
+    d.words, d.cutoffs = {}, {}
     return d
 
 
@@ -263,3 +264,52 @@ def test_stairs_are_never_a_stairs():
     assert something_nearby([stairs]) == "There are stairs ahead, very close."
     assert describe([stairs]) == "I can see stairs ahead, very close."
     assert path_warning([Seen("bench", 0.9, 0.3, 0.3, 0.7, 1.0)]) == "There's a bench right in front of you."
+
+
+# ---- tuned vocabularies, several hazard models (section 23) ----
+def test_names_file_maps_words_and_cutoffs():
+    from apa_local.detections import parse_names
+    v = parse_names("# tuned on dev; input size 960\nstairs 0.1\nhandrail=railing 0.12\n"
+                    "glass door=door 0.2\nglass door2\nperson\n")
+    assert v.labels == ["stairs", "handrail", "glass door", "glass door2", "person"]
+    assert v.words == {"handrail": "railing", "glass door": "door"}
+    assert v.cutoffs == {"stairs": 0.1, "handrail": 0.12, "glass door": 0.2}
+    assert v.size == 960
+
+
+def test_onnx_maps_labels_and_applies_tuned_cutoffs():
+    import numpy as np
+    d = _bare_onnx(["stairs", "handrail", "person"], min_conf=0.05)
+    d.words, d.cutoffs = {"handrail": "railing"}, {"stairs": 0.3, "handrail": 0.1}
+    boxes = [[0, 0, 10, 10], [20, 20, 10, 10], [40, 40, 10, 10], [60, 60, 10, 10]]
+    seen = d._to_seen(boxes, np.array([0, 0, 1, 2]), np.array([0.2, 0.4, 0.15, 0.9]), 640, 640, 1.0, 0, 0)
+    assert [(s.label, s.checked) for s in seen] == [("stairs", True), ("railing", True), ("person", False)]
+    # a checked box passes relevant() below the general 0.25 cut-off for hazard words
+    from apa_local.detections import relevant
+    low = Seen("railing", 0.12, 0.3, 0.3, 0.7, 0.9, checked=True)
+    assert relevant([low]) == [low]
+    assert relevant([Seen("railing", 0.12, 0.3, 0.3, 0.7, 0.9)]) == []
+
+
+def test_combined_detector_merges_several_models_without_duplicates():
+    from apa_local.detections import CombinedDetector
+    door_a = Seen("door", 0.3, 0.40, 0.2, 0.60, 0.9, checked=True)
+    door_b = Seen("door", 0.5, 0.41, 0.2, 0.61, 0.9, checked=True)   # same door, other model
+    pole = Seen("pole", 0.2, 0.05, 0.1, 0.10, 0.9, checked=True)
+    rail = Seen("railing", 0.2, 0.7, 0.5, 1.0, 0.8, checked=True)
+    c = CombinedDetector(_Fixed([]), [_Fixed([door_a, pole]), _Fixed([door_b, rail]), _Fixed(RuntimeError("x"))])
+    got = c.detect("f")
+    assert sorted(s.label for s in got) == ["door", "pole", "railing"]
+    assert [s for s in got if s.label == "door"] == [door_b]          # the higher score is kept
+
+
+def test_make_detector_with_a_list_of_hazard_models(monkeypatch):
+    import apa_local.__main__ as m
+    from apa_local.config import Config
+    from apa_local.detections import CombinedDetector
+    cfg = Config()
+    cfg.detection.source = "yolo"
+    monkeypatch.setattr(m, "create_detector", lambda src, model, *a: (src, model))
+    cfg.detection.hazard_models = ["models/a.onnx", "models/b.onnx"]
+    det = m.make_detector(cfg)
+    assert isinstance(det, CombinedDetector) and [e[1].split("/")[-1] for e in det.extras] == ["a.onnx", "b.onnx"]
