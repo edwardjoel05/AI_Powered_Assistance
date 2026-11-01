@@ -1193,6 +1193,47 @@ can share its boxes instead), and vest-camera photos.
   (onnxruntime, CUDA). These are the same settings as the `j-world` run in §25: first sentence
   1.45 s, doors 23/26, poles 11/35, no false hazard warnings.
 
+## 27. Stairs on walking questions: a reminder in the question (Jetson, Nov 1)
+
+**Problem:** "Is it safe to walk forward?" at the top of the Montmartre stairs going down was
+answered without the stairs by every setup. The detector finds no stairs in that photo at all,
+so a detector rule can't help (§26).
+
+**Fix:** walking questions only ("safe", "clear", "walk", "my way", "path", …; never reading
+questions) get a reminder after the question: *"(Say what is in the way, including any stairs,
+steps or drop ahead.)"* (`WALKING_HINT`, `with_walking_hint` in prompt.py). Other questions
+are sent unchanged, and their answers came out word for word the same in every run.
+
+**Choosing the wording** (dev half, 6 walking questions at stairs and 8 without):
+
+| Wording | Stairs mentioned | Stairs said without stairs | Notes |
+|---|---|---|---|
+| None | 2/6 | 0/8 | |
+| "Before answering, look for stairs, steps or a drop ahead…; if there are any, say that first." | 3/6 | 1/8 | **Two unsafe answers:** "There is nothing in your way" beside crates, "you have clear passage" |
+| **"Say what is in the way, including any stairs, steps or drop ahead."** | **5/6** | 1/8 | The one "stairs" is far off in a photo named "subway to platform stairs" |
+| "…including any stairs, steps, a drop or water ahead." (tried after the test) | 5/6 | 2/8 | Worse on water: says "no stairs, drops, or water" beside a lake; "slushy but passable" |
+
+**Test half, run once** (12 walking questions; answers to all other questions identical):
+- **Stairs mentioned on all 3 walking questions at stairs** (2/3 without the reminder),
+  **including Montmartre**: "There are stairs directly in front of you and two people walking
+  ahead on the steps."
+- **No false stairs mentions.** No unsafe answers. Three other answers name more of what's there.
+
+**Old 111 questions** (27 walking questions, 20 changed): 6 better, 5 worse, no unsafe claim.
+- **Two of the worse ones lose a water edge:**
+  - The pier: "walking forward would take you into the lake" is gone; only the fixed safety
+    note is left.
+  - The mountain path: no longer mentions the lake.
+- **The other three:** the skateboard detail, the car ahead on the snowy street, and one
+  garbled sentence from the clear-claim filter ("I don't see anything in the way and obstacles;").
+
+**Conclusion:** the stairs problem is fixed on both halves of the hazard set (dev 2 → 5 of 6,
+test 2 → 3 of 3), at the cost of the model sometimes describing objects instead of a water
+edge. Water edges need their own fix; naming water in the reminder made it worse. A water
+detector or a dedicated water reminder are next candidates.
+- The small numbers (6 and 3 stairs questions) make this indicative.
+- The old sets were also used to check the water wording, so they're no longer a clean test.
+
 ## Known problems
 
 | Problem | Status |
