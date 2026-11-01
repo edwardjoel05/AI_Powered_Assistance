@@ -93,6 +93,11 @@ Still to set up on the vest:
   copy `models/yolov8s-worldv2-tuned.onnx` and `.names.txt`. `detection.hazard_models` lists it
   in config.yaml **by default** (since Nov 1); without the file the assistant logs a warning and
   uses the standard detector only (RESULTS sections 23-26).
+- **Recommended on the vest (assistant + V0.2; RESULTS section 29):** in config.yaml set
+  `detection.backend: opencv` and `detection.hazard_models: ["file:/dev/shm/apa_detections.json"]`.
+  On V0.2's side (An): use the `model:` settings in `vocab/v02-model-classes.yaml` (the tuned
+  words) and add the 3 lines from `apa_local/detection_share.py`. To try it without editing V0.2:
+  `cd V0.2 && YOLO_OFFLINE=1 HF_HUB_OFFLINE=1 ../V0.1/.venv/bin/python ../local_assistant/scripts/run_v02_with_sharing.py --tuned-vocab --source <photo or camera> --no-display`.
 - **Detections from V0.2 (the vest):** V0.2 already runs the object detector. Add the 3 lines shown in
   `apa_local/detection_share.py` to `V0.2/src/main.py` and set
   `detection.source: "file:/dev/shm/apa_detections.json"` in `config.yaml`, so the assistant

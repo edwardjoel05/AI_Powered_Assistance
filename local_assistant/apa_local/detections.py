@@ -386,7 +386,7 @@ def names_for(model: str | Path) -> list[str]:
     return vocab_for(model).labels
 
 
-def _onnxruntime_session(model: str):
+def _onnxruntime_session(model: str, backend: str = "auto"):
     """An onnxruntime session (GPU if it has CUDA), or None to use OpenCV instead.
 
     Why: the Jetson's OpenCV 4.8 runs these models on the CPU only (~630 ms per photo for
@@ -395,7 +395,7 @@ def _onnxruntime_session(model: str):
     APA_DETECTOR_BACKEND=opencv to force OpenCV (or =onnxruntime to require onnxruntime)."""
     import os
 
-    choice = os.environ.get("APA_DETECTOR_BACKEND", "auto")
+    choice = os.environ.get("APA_DETECTOR_BACKEND", backend)  # detection.backend in config
     if choice == "opencv":
         return None
     try:
@@ -405,6 +405,8 @@ def _onnxruntime_session(model: str):
             raise
         return None
     available = ort.get_available_providers()
+    # Capping onnxruntime's GPU memory pool made no difference on the Jetson (0.60 GB either
+    # way, RESULTS section 29), so its defaults are used.
     providers = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in available]
     opts = ort.SessionOptions()
     opts.log_severity_level = 3  # warnings about unused initializers etc. are noise
@@ -423,12 +425,13 @@ class OnnxDetector:
     (export_detector.py --e2e)."""
 
     def __init__(self, model: str = "models/yolo11s.onnx", min_confidence: float = 0.25,
-                 size: int | None = None, names: list[str] | None = None) -> None:
+                 size: int | None = None, names: list[str] | None = None,
+                 backend: str = "auto") -> None:
         import cv2
 
         if not Path(model).is_file():
             raise FileNotFoundError(f"{model} not found (python scripts/export_detector.py on a Mac)")
-        self.session = _onnxruntime_session(model)
+        self.session = _onnxruntime_session(model, backend)
         self.net = None if self.session else cv2.dnn.readNetFromONNX(model)
         vocab = Vocab(names, {}, {}) if names else vocab_for(model)
         self.names, self.words, self.cutoffs = vocab.labels, vocab.words, vocab.cutoffs
@@ -559,6 +562,32 @@ class SharedDetections:
         return parse_shared(data)
 
 
+class SharedHazards:
+    """Hazard boxes (stairs, doors, railings, poles) taken from V0.2's shared detections
+    instead of running a second YOLO-World here (RESULTS section 29). V0.2 should run
+    YOLO-World with the same tuned words (vocab/yolov8s-worldv2-tuned.names.txt, see
+    vocab/v02-model-classes.yaml): its labels are mapped to hazard words and cut with the
+    tuned cut-offs. V0.2's depth distances are dropped: they made answers worse (section 19).
+    Listed in config as `detection.hazard_models: ["file:/dev/shm/apa_detections.json"]`."""
+
+    def __init__(self, path: str, vocab: str | Path, max_age_s: float = 1.0) -> None:
+        self.shared = SharedDetections(path, max_age_s)
+        if not Path(vocab).is_file():
+            raise FileNotFoundError(f"hazard vocabulary {vocab} not found")
+        v = parse_names(Path(vocab).read_text())
+        self.words, self.cutoffs = v.words, v.cutoffs
+
+    def detect(self, frame=None) -> list[Seen]:
+        out = []
+        for s in self.shared.detect() or []:
+            word = self.words.get(s.label, s.label)
+            cut = self.cutoffs.get(s.label)
+            if word not in HAZARD_WORDS or cut is None or s.confidence < cut:
+                continue
+            out.append(Seen(word, s.confidence, s.x1, s.y1, s.x2, s.y2, checked=True))
+        return out
+
+
 def parse_shared(data: dict) -> list[Seen]:
     """V0.2's shared format (detection_share.py) -> Seen boxes, 0-1 of the frame."""
     w, h = float(data["width"]), float(data["height"])
@@ -577,7 +606,7 @@ def load_detections_file(path: str | Path) -> list[Seen] | None:
 
 
 def create_detector(source: str, model: str = "yolo11s.pt", min_confidence: float = 0.25,
-                    max_age_s: float = 1.0):
+                    max_age_s: float = 1.0, backend: str = "auto"):
     """source: "none", "yolo" (PyTorch YOLO; Mac), "onnx" (the same model through OpenCV, no
     PyTorch; Jetson) or "file:/dev/shm/apa_detections.json" (V0.2's boxes). Never raises:
     without a detector the assistant still works, just without this extra help."""
@@ -588,7 +617,7 @@ def create_detector(source: str, model: str = "yolo11s.pt", min_confidence: floa
         return SharedDetections(source[5:], max_age_s)
     if source == "onnx":
         try:
-            return OnnxDetector(model, min_confidence)
+            return OnnxDetector(model, min_confidence, backend=backend)
         except Exception as e:  # missing file, OpenCV too old, etc.
             log.warning("object detector unavailable: %s", e)
             return None

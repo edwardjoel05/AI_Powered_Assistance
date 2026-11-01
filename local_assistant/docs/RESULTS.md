@@ -1269,6 +1269,57 @@ Same method as §18:
   4. Pause V0.2's detection during the ~2 s an answer takes. This needs V0.2 changes (An).
 - **Not measured yet:** the photo read early with V0.2 running (0.9 s alone), and a real camera.
 
+## 29. Memory next to V0.2: GPU memory cap, and hazard boxes from V0.2 (Jetson, Nov 1)
+
+§28 found only 1.13 GB free at the lowest with the assistant and V0.2 together (2.04 GB on
+Oct 31). Two fixes were tried.
+
+**1. Capping onnxruntime's GPU memory: no effect.**
+- **What was tried:** grow the memory pool only on demand, use the cheap convolution-algorithm
+  search, and limit the pool to 512 or 256 MB.
+- **Result:** the detectors took 0.60 GB either way (`scripts/measure_detector_memory.py`). The
+  cap was removed again.
+
+**2. Hazard boxes from V0.2 instead of a second YOLO-World.**
+- **Assistant side:** `hazard_models` can list `"file:/dev/shm/apa_detections.json"`
+  (`SharedHazards`). The assistant then reads V0.2's shared boxes, maps the labels with the
+  tuned word list (`detection.hazard_vocab`), applies the tuned cut-offs, keeps only stairs,
+  doors, railings and poles, and drops V0.2's depth distances.
+- **V0.2 side (for An):** run YOLO-World with the tuned words (`vocab/v02-model-classes.yaml`)
+  and add the 3 sharing lines from `apa_local/detection_share.py`.
+- **How it was tested:** V0.2/ was not edited. `scripts/run_v02_with_sharing.py` runs V0.2's
+  own main.py with the hook added from outside, and passes the tuned words through V0.2's
+  `--config` option, using a copy written to local_assistant/data/.
+
+**Side by side on the Jetson** (V0.2 `power: full` on the still hallway photo; the assistant on
+sets 1+2, clock 2026-10-31 15:00):
+
+| Assistant's detectors | Lowest free memory | First sentence, typical / worst | V0.2 fps while answering / between |
+|---|---|---|---|
+| GPU: YOLO11s + its own YOLO-World (today's default) | 1.13 GB | 2.32-2.42 s / 3.8 s | ~5.5 / ~8.5 |
+| GPU: YOLO11s only | 1.49 GB | 2.27-2.37 s / 3.8 s | |
+| CPU (OpenCV): YOLO11s only (Oct 31 setup) | 2.09 GB | 2.22-2.38 s / 3.8 s | |
+| **CPU: YOLO11s + hazard boxes from V0.2** | **2.25 GB** | **2.29-2.30 s / 3.7 s** | ~5.5 / ~8.4 |
+
+- **Where the memory went:** the onnxruntime GPU runtime costs about 0.6 GB and the second
+  YOLO-World about 0.36 GB. The standalone measurement underestimated both.
+- **Speed:** with V0.2 running, detecting on the GPU gives no speed gain, because the wait is
+  the shared GPU while LFM3 writes.
+- **V0.2's YOLO-World with the tuned words finds hazards as well as our ONNX copy** (test half,
+  hits / false alarms): stairs 22/11 (ours 21/10), doors 23/8 (22/8), railings 25/3 (28/6),
+  poles 29/7 (28/6).
+- **V0.2's own speed doesn't change** with the tuned word list (~8.4 fps between answers).
+
+**Conclusion: for the vest (assistant + V0.2), use YOLO11s on the CPU (`detection.backend:
+opencv`) and the hazard boxes from V0.2 (`hazard_models: ["file:/dev/shm/apa_detections.json"]`).**
+- This doubles the free memory (2.25 GB instead of 1.13) at the same answer speed and with the
+  same hazard detection.
+- It needs An to switch V0.2 to the tuned words and add the sharing lines.
+- Until then, or with the assistant alone, the default (GPU, own YOLO-World) is right: alone, the
+  GPU is about 0.1 s faster and nothing else needs the memory.
+- `detection.backend` is new in config.yaml. Hazard models always use onnxruntime, because
+  OpenCV 4.8 scores YOLO-World wrongly.
+
 ## Known problems
 
 | Problem | Status |

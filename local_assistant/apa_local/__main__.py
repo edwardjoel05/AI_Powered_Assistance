@@ -30,7 +30,7 @@ import numpy as np
 from .assistant import Assistant, finish_answer
 from .camera import READ_MAX_PIXELS, encode_frame, open_camera
 from .config import PROJECT_DIR, Config, load_config
-from .detections import CombinedDetector, create_detector, load_detections_file
+from .detections import CombinedDetector, SharedHazards, create_detector, load_detections_file
 from .detections import prompt_text as detection_prompt
 from .detections import summary as detection_summary
 from .hardware import FakeHardware, SystemHardware
@@ -72,13 +72,26 @@ def make_detector(cfg: Config):
             path = path.with_suffix(".onnx")  # models/yolo11s.pt -> models/yolo11s.onnx
         path.parent.mkdir(parents=True, exist_ok=True)
         model = str(path)
-    base = create_detector(source, model, d.min_confidence, d.max_age_s)
+    base = create_detector(source, model, d.min_confidence, d.max_age_s, d.backend)
     paths = list(d.hazard_models) + ([d.hazard_model] if d.hazard_model else [])
     if not paths or base is None:
         return base
-    extras = [e for e in (create_detector("onnx", str(cfg.resolve(m)), d.hazard_min_confidence)
-                          for m in paths) if e is not None]
+    extras = [e for e in (_hazard_source(cfg, m) for m in paths) if e is not None]
     return CombinedDetector(base, extras) if extras else base
+
+
+def _hazard_source(cfg: Config, entry: str):
+    """One hazard_models entry: an ONNX model run here, or "file:..." = V0.2's shared boxes."""
+    d = cfg.detection
+    if entry.startswith("file:"):
+        try:
+            return SharedHazards(entry[5:], cfg.resolve(d.hazard_vocab), d.max_age_s)
+        except Exception as e:
+            log.warning("hazard boxes from V0.2 unavailable: %s", e)
+            return None
+    # Always onnxruntime when installed, whatever detection.backend says: the Jetson's OpenCV 4.8
+    # scores YOLO-World wrongly (RESULTS section 25).
+    return create_detector("onnx", str(cfg.resolve(entry)), d.hazard_min_confidence, d.max_age_s, "auto")
 
 
 def detect(detector, frame):

@@ -388,3 +388,35 @@ def test_walking_questions_get_the_stairs_hint_others_do_not():
     assert "stairs, steps or drop" in user_text("Is anything in my way?")
     assert "stairs, steps or drop" not in user_text("Where is the door?")
     assert "stairs, steps or drop" not in user_text("What does the sign say?")
+
+
+# ---- hazard boxes from V0.2 (section 29) ----
+def test_shared_hazards_map_labels_apply_cutoffs_and_drop_depth(tmp_path):
+    import json
+    import time as _t
+    from apa_local.detections import SharedHazards
+    (tmp_path / "v.names.txt").write_text("stairs 0.1\nbanister=railing 0.06\npole 0.1\nperson\n")
+    f = tmp_path / "shared.json"
+    def box(label, conf, **kw):
+        return {"label": label, "confidence": conf, "x1": 100, "y1": 100, "x2": 200, "y2": 400, **kw}
+    f.write_text(json.dumps({"time": _t.time(), "width": 640, "height": 480, "detections": [
+        box("stairs", 0.3, distance_m=9.0), box("banister", 0.07), box("pole", 0.05), box("person", 0.9)]}))
+    got = SharedHazards(str(f), tmp_path / "v.names.txt").detect()
+    assert [(s.label, s.checked, s.distance_m) for s in got] == [("stairs", True, None), ("railing", True, None)]
+    f.write_text(json.dumps({"time": _t.time() - 10, "width": 640, "height": 480, "detections": [box("stairs", 0.9)]}))
+    assert SharedHazards(str(f), tmp_path / "v.names.txt").detect() == []      # stale: nothing
+
+
+def test_make_detector_reads_hazards_from_v02_file(monkeypatch, tmp_path):
+    import apa_local.__main__ as m
+    from apa_local.config import Config
+    from apa_local.detections import CombinedDetector, SharedHazards
+    cfg = Config()
+    cfg.detection.source = "yolo"
+    cfg.detection.hazard_models = ["file:/dev/shm/apa_detections.json"]
+    real = m.create_detector
+    monkeypatch.setattr(m, "create_detector", lambda src, model, *a: "standard" if src == "yolo" else real(src, model, *a))
+    det = m.make_detector(cfg)
+    assert isinstance(det, CombinedDetector) and isinstance(det.extras[0], SharedHazards)
+    cfg.detection.hazard_vocab = str(tmp_path / "missing.names.txt")          # no vocab: skipped
+    assert m.make_detector(cfg) == "standard"

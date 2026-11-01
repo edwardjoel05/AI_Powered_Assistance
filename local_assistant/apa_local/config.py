@@ -110,6 +110,10 @@ class DetectionConfig:
     model: str = "models/yolo11s.pt"  # downloaded on first use (~19 MB)
     min_confidence: float = 0.25
     max_age_s: float = 1.0  # shared detections older than this are ignored
+    # How ONNX models run: "auto" = onnxruntime (GPU on the Jetson) if installed, else OpenCV;
+    # "opencv" = OpenCV on the CPU. Next to V0.2 on the Jetson, "opencv" for YOLO11s saves
+    # ~0.6 GB at the same answer speed (RESULTS section 29); hazard models always use auto.
+    backend: str = "auto"
     # Optional open-vocabulary models (YOLOE, YOLO-World; scripts/export_detector.py) run next
     # to the standard one for stairs, doors, railings and poles. Always ONNX through OpenCV.
     # Each one's words and tuned cut-offs are in <model>.names.txt (RESULTS section 23).
@@ -117,6 +121,8 @@ class DetectionConfig:
     hazard_models: list = field(default_factory=list)
     hazard_model: str = ""  # older single-model setting; added to hazard_models
     hazard_min_confidence: float = 0.1  # raw cut-off for models without tuned cut-offs
+    # Words and cut-offs for hazard boxes read from V0.2 ("file:..." in hazard_models).
+    hazard_vocab: str = "vocab/yolov8s-worldv2-tuned.names.txt"
 
 
 @dataclass
