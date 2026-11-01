@@ -1,0 +1,7 @@
+models/
+data/
+*.gguf
+
+# test photos are downloaded, not committed
+test_sets/*/*.jpg
+.ruff_cache/
