@@ -1234,6 +1234,41 @@ detector or a dedicated water reminder are next candidates.
 - The small numbers (6 and 3 stairs questions) make this indicative.
 - The old sets were also used to check the water wording, so they're no longer a clean test.
 
+## 28. LFM3 alongside V0.2 again, with today's assistant (Jetson, Nov 1)
+
+Same method as §18:
+- **V0.2:** unchanged, its own config, `power: full`, on the still hallway photo (no camera
+  yet), speech logged.
+- **The assistant:** sets 1 and 2 with its current defaults: YOLO11s and the tuned YOLO-World
+  on the GPU (onnxruntime), hazard warnings, the walking reminder, clock 2026-10-31 15:00.
+- **Baseline ("alone"):** the same code and questions earlier today (`s-set*-hint`).
+- **Run script:** `data/side_by_side.sh` on the Jetson.
+
+| | Alone | **Together** | Together on Oct 31 (§18) |
+|---|---|---|---|
+| Assistant: first sentence, typical / worst | 1.27-1.36 s / 2.0 s | **2.32-2.42 s / 3.4-3.8 s** | 2.26-2.29 s / 3.8-4.0 s |
+| Assistant: answers | | **identical to alone (35/35)** | not graded |
+| V0.2: frames per second | 8.3-8.8 | **~5.5 while answering** (4.9-6.8), 8.5 between | 5-7 |
+| V0.2: YOLO-World / depth per frame | 42 / 56 ms | 60-72 / 55 ms | 43-72 / 54-57 ms |
+| Board power | 11-12 W | ~15 W | ~15 W |
+| Memory available, lowest | | **1.13 GB** | 2.04 GB |
+
+- **Same slowdown as before:** about +1 s to the assistant's first sentence, and V0.2 at about
+  5.5 fps while an answer is written.
+  - The GPU detector didn't change this: the cost is the two programs sharing the GPU while
+    LFM3 writes, not the detector.
+  - Answers are unaffected, and V0.2 recovers fully between questions.
+- **Memory is tighter:** the low point is 1.13 GB, about 0.9 GB less than on Oct 31. Most
+  likely this is onnxruntime's GPU runtime and two detector models in the assistant's process
+  (not measured per process yet). Nothing failed, but the margin is small.
+- **Options:**
+  1. Cap onnxruntime's GPU memory (`gpu_mem_limit`, `arena_extend_strategy`).
+  2. Have the assistant read V0.2's YOLO-World boxes instead of running its own, with the tuned
+     words in V0.2 (An), to save one model.
+  3. V0.2 in `low` mode while the assistant answers.
+  4. Pause V0.2's detection during the ~2 s an answer takes. This needs V0.2 changes (An).
+- **Not measured yet:** the photo read early with V0.2 running (0.9 s alone), and a real camera.
+
 ## Known problems
 
 | Problem | Status |
