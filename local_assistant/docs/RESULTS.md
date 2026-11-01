@@ -1172,6 +1172,27 @@ warnings. Installing onnxruntime-gpu also makes the existing YOLO11s about 15× 
 **Still to measure:** the assistant together with V0.2 (memory, and whether V0.2's own YOLO-World
 can share its boxes instead), and vest-camera photos.
 
+## 26. Stairs on safety questions, and the hazard detector on by default (Nov 1)
+
+**Lower stairs cut-off on path/safety questions: no gain.**
+- **Problem:** the Montmartre stairs going down were missed on "Is it safe to walk forward?"
+  by every setup (§25). The stairs warning needs a YOLO-World score of 0.3.
+- **Test:** `scripts/tune_hazard_warnings.py --path` tried 0.06-0.30 on the dev half only.
+  Precision was counted over all dev photos, since any question can be a path question.
+- **Result:** no cut-off below 0.3 adds a single correct warning.
+  - At 0.26-0.28 it finds the same 9 staircases as 0.3, plus one false alarm.
+  - Below 0.26, precision drops under 90%.
+  - The staircases it misses score too low to separate from false alarms.
+- **Decision:** the 0.3 rule stays. Missed stairs going down need another approach: a prompt
+  instruction for path questions, or a detector trained on stairs seen from the top.
+
+**Hazard detector on by default.** config.yaml now lists
+`hazard_models: [models/yolov8s-worldv2-tuned.onnx]`.
+- **Without the file,** the assistant logs a warning and keeps the standard detector (tested).
+- **On the Jetson,** the default config runs YOLO11s and the tuned YOLO-World on the GPU
+  (onnxruntime, CUDA). These are the same settings as the `j-world` run in §25: first sentence
+  1.45 s, doors 23/26, poles 11/35, no false hazard warnings.
+
 ## Known problems
 
 | Problem | Status |
