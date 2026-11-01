@@ -4,14 +4,18 @@
     python scripts/get_test_sets.py set2         # one set
     python scripts/get_test_sets.py --force      # download again
 
-All are example images that public GitHub projects ship with their code (sources in
-test_sets/README.md), so this works on the Jetson too. The photos aren't committed to our
-repo; each set's questions.csv is.
+set1, set2 and unseen are example images that public GitHub projects ship with their code
+(sources in test_sets/README.md). `hazards` (stairs, doors, railings, curbs, poles) comes from
+Wikimedia Commons; its URLs, licenses and authors are in test_sets/hazards/sources.csv. The
+photos aren't committed to our repo; each set's questions.csv is.
 """
 
 from __future__ import annotations
 
+import csv
 import sys
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -143,18 +147,39 @@ SETS = {
 WIDTH = 1280
 
 
+# Wikimedia refuses requests without a User-Agent that says who is asking.
+HEADERS = {"User-Agent": "APA-local-assistant-test-sets/1.0 (Villanova student project)"}
+TEST_SETS = Path(__file__).resolve().parents[1] / "test_sets"
+# A set listed in its own sources.csv (photo_file,url,...) instead of SETS above.
+SETS["hazards"] = {r["photo_file"]: r["url"]
+                   for r in csv.DictReader(open(TEST_SETS / "hazards" / "sources.csv"))}
+
+
+def fetch(url: str) -> bytes:
+    """Download, waiting and retrying when the server says "too many requests" (Wikimedia)."""
+    for wait in (5, 15, 45, None):
+        try:
+            data = urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=30).read()
+            time.sleep(0.3)  # stay polite: about 3 photos a second at most
+            return data
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or wait is None:
+                sys.exit(f"couldn't download {url}: {e}")
+            time.sleep(wait)
+        except OSError as e:
+            sys.exit(f"couldn't download {url}: {e}")
+    raise AssertionError("unreachable")
+
+
 def download_set(name: str, force: bool) -> None:
-    out = Path(__file__).resolve().parents[1] / "test_sets" / name
+    out = TEST_SETS / name
     out.mkdir(parents=True, exist_ok=True)
     for photo, source in SETS[name].items():
         url, crop = source if isinstance(source, tuple) else (source, None)
         dest = out / photo
         if dest.exists() and not force:
             continue
-        try:
-            data = urllib.request.urlopen(url, timeout=30).read()
-        except OSError as e:
-            sys.exit(f"couldn't download {url}: {e}")
+        data = fetch(url)
         img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         if isinstance(crop, float):  # e.g. drop the OCR results printed under a sample photo
             img = img[: int(img.shape[0] * crop)]

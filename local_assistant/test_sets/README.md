@@ -61,18 +61,35 @@ like what the vest sees.
   Anything, pytorch/vision, apple/ml-depth-pro, lpiccinelli-eth/UniDepth, lllyasviel/ControlNet,
   LiheYoung/Depth-Anything. Several street photos were taken from a car (dashboard visible).
 
-## `hazards` (started Nov 1 2026, empty until photos are added)
+## `hazards` (213 photos, written Nov 1 2026, before any detector or model saw them)
 
 For testing detectors on the hazards the standard YOLO can't see: stairs, doors, railings,
-curbs and poles (YOLOE add-on, `detection.hazard_model`). Ideally vest-camera photos, with a
-mix of photos that have these things and photos that don't (to count false alarms).
+curbs and poles (YOLOE add-on, `detection.hazard_model`). Real photos from Wikimedia Commons,
+found by searching for each hazard and for plain scenes (park paths, corridors, crowds). Each
+one's URL, license (all free: CC0, CC BY, CC BY-SA, public domain) and author is in
+`hazards/sources.csv`; `python scripts/get_test_sets.py hazards` downloads them.
 
-Same columns as the others plus `objects`: the hazard words actually visible, separated by
-`;` (e.g. `stairs;railing`; empty if none). Use exactly the words in `HAZARD_WORDS`
-(`apa_local/detections.py`).
+| In the photo | stairs | railing | pole | curb | door | none of these |
+|---|---|---|---|---|---|---|
+| Photos | 66 | 81 | 69 | 64 | 53 | 15 |
 
-**Same rule as `unseen`:** write and commit `questions.csv` (questions, right answers and
-`objects`) before running any detector or model on the photos. Then:
+Same columns as the other sets plus `objects`: the hazard words visible, separated by `;`
+(empty if none). Rules used when writing `objects`:
+- Only things clearly visible and near or mid-distance, not tiny far-off ones.
+- `pole`: street-lamp posts, sign and traffic-light poles, utility poles, and upright posts and
+  bollards. Round stone-ball bollards are not poles.
+- `railing`: handrails, balustrades, and fences along a path, ramp, bridge or wall top.
+- `curb`: a raised edge between road and sidewalk, including curb ramps.
+- `door`: any door, including glass, revolving and open doors, gates in a doorway, and a
+  train door.
+
+**Not vest-camera photos.** Many are taken from a standing person's eye level, but some are
+architecture shots. Treat results as "can the detector see these things at all", not as
+vest accuracy.
+
+**Same rule as `unseen`:** the questions, right answers and `objects` were written and
+committed before any detector or model ran on these photos. Don't tune thresholds on this set
+and then report results on it. Split it, or add a new set, if it gets used for tuning.
 
     python scripts/time_detector.py models/yoloe-11s-hazards.onnx --hazards   # detector only
     python -m apa_local test hazards --clock "2026-11-01 15:00" --label base     # without / with
