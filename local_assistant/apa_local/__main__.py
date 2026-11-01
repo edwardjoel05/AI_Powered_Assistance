@@ -546,7 +546,9 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         from . import detections as det_mod
         det_mod.DEFAULT_MIN_CONFIDENCE = args.min_confidence
         det_mod.MIN_CONFIDENCE = {"person": args.min_confidence}
-    rows = [normalize(r) for r in csv.DictReader(log_path.open())]
+    # --split dev|test: only that half of a test set with a "split" column (test_sets/hazards).
+    split = getattr(args, "split", None)
+    rows = [normalize(r) for r in csv.DictReader(log_path.open()) if not split or r.get("split") == split]
     # A test set (test_sets/<set>/questions.csv) has no handled_by column and gives the
     # right answer in "expected" instead of an earlier answer.
     rows = [r for r in rows if r.get("photo_file") and r.get("question")
@@ -622,7 +624,8 @@ def cmd_test(cfg: Config, args: argparse.Namespace) -> None:
     cmd_replay(cfg, argparse.Namespace(log=str(folder / "questions.csv"), frames=str(folder),
                                        label=label, with_profile=False, read_width=args.read_width,
                                        no_detect=args.no_detect, detections=args.detections,
-                                       clock=args.clock, min_confidence=args.min_confidence))
+                                       clock=args.clock, min_confidence=args.min_confidence,
+                                       split=args.split))
     print(f"Label: {label}  (open data/replay.csv and filter the label column)")
 
 
@@ -743,6 +746,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--label", default="", help="name for this run (default: set + date)")
     p.add_argument("--read-width", type=int,
                    help="sharper-photo width for text questions (default from config; 0 = off)")
+    p.add_argument("--split", choices=["dev", "test"],
+                   help="only this half of a set that has a split column (hazards)")
 
     p = sub.add_parser("report", help="plain summary of everything in data/")
     p.add_argument("--data", help="data folder (default: this machine's data/)")
