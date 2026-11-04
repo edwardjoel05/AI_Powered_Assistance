@@ -11,7 +11,7 @@ import pytest
 from src.detector import YoloDetector, parse_yolo_results, resolve_model_path
 
 V0_3_ROOT = Path(__file__).resolve().parents[1]
-STANDALONE_WEIGHTS = V0_3_ROOT / "models" / "yolo11n.pt"
+STANDALONE_WEIGHTS = V0_3_ROOT / "models" / "yolo26n.pt"
 BUS_JPG = Path(__file__).resolve().parent / "fixtures" / "bus.jpg"
 
 

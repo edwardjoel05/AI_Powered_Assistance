@@ -6,7 +6,7 @@ It is deployed as part of the full repository and imports shared detection, dept
 ## Scope
 
 - Waveshare approximately 150-degree-FOV camera on Jetson CSI sensor 0.
-- YOLO11n TensorRT object detection on the Jetson.
+- YOLO26n TensorRT FP16 object detection at 640-pixel input on the Jetson.
 - Forward-path region of interest for warning relevance.
 - Offline left, center, and right spoken warnings.
 - Optional display, telemetry, battery status, and power controls.
@@ -18,6 +18,30 @@ It is deployed as part of the full repository and imports shared detection, dept
 ## Production configuration
 
 `config.yaml` is the only production camera profile. The camera source is `csi0` and the camera layer rejects live USB/V4L2 paths.
+
+YOLO26n is the default detector. Install the pinned runtime requirements into the existing JetPack-compatible environment, then build the engine on the Jetson before starting the service:
+
+```bash
+cd ~/AI_Powered_Assistance/V0.3
+sudo systemctl stop apa-v03.service
+PYTHONPATH=/usr/lib/python3.10/dist-packages .venv/bin/python scripts/export_detector.py
+sudo systemctl start apa-v03.service
+```
+
+The exporter downloads the pretrained weights when needed and reuses an existing engine unless `--rebuild` is supplied. The first build can take several minutes. TensorRT engines are hardware-specific; weights and engines stay outside Git. Keep the previous YOLO11n engine for rollback.
+
+On an already configured Jetson, preserve its device-specific settings and change only `model.engine_path` to `models/yolo26n.engine` and `model.fallback_path` to `models/yolo26n.pt`. Save its original configuration as `config.yolo11n-rollback.yaml` before changing it.
+
+To restore YOLO11n using that saved configuration:
+
+```bash
+sudo systemctl stop apa-v03.service
+cp config.yolo11n-rollback.yaml config.yaml
+sudo systemctl start apa-v03.service
+```
+
+The [upgrade Guide](../docs/YOLO26n_Upgrade_Guide.md) describes deployment and rollback. The [measured comparison](../docs/YOLO26n_Evaluation_2026-11-04.md) found 17.1% lower detector-call latency and 1.70 points higher overall AP on 500 COCO validation images, with mixed per-class results.
+The [deployment record](../docs/YOLO26n_Deployment_2026-11-04.md) records the release tests, live checks, and the pre-existing display-test mismatch on the deployed Jetson.
 
 ```bash
 cd ~/AI_Powered_Assistance/V0.3

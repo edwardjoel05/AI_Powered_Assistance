@@ -22,7 +22,8 @@ The Jetson deployment shall pin NumPy to the ABI supported by JetPack system Ope
 The camera layer shall support NVIDIA Argus CSI cameras and USB V4L2 cameras without changing detector logic.
 The local detector shall support a configurable forward-path region of interest within a wide camera frame.
 The fast object-detection path shall run entirely on the Jetson without a cloud API key.
-The initial fast object-detection path shall use the existing YOLO11n TensorRT engine while newer models are benchmarked separately.
+The production fast object-detection path shall use the selected YOLO26n FP16 TensorRT engine at 640-pixel input.
+The previous YOLO11n engine and explicit rollback configuration shall remain available during the YOLO26n upgrade.
 The fast object-detection path shall remain operable without monocular depth estimation.
 The stereo USB camera shall be captured as a side-by-side MJPEG stream with independently selectable left and right views.
 The initial stereo-camera detector shall infer on one eye while preserving the option to add calibrated stereo depth later.
@@ -50,7 +51,7 @@ The ELP shall return to production consideration only if it reduces distance err
 V0.3 shall use the Waveshare CSI camera as its only live production camera.
 V0.3 shall reject ELP and other USB camera paths at runtime.
 V0.3 shall retain recorded video, still-image, and synthetic sources only for development and repeatable tests.
-V0.3 shall use YOLO11n TensorRT with the central forward-path region of interest and no learned depth in the default safety loop.
+V0.3 shall use YOLO26n TensorRT with the central forward-path region of interest and no learned depth in the default safety loop.
 V0.3 shall keep indoor monocular depth in a separate evaluation configuration.
 The polished visual demonstration shall be planned separately from the V0.3 core runtime.
 The detection region of interest shall prioritize the forward path but shall not be treated as a speed improvement when the TensorRT engine still receives the same fixed input size.

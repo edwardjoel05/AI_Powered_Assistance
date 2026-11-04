@@ -4,7 +4,8 @@ numpy>=1.21,<2
 PyYAML>=6.0
 pytest>=7.0.0
 pyttsx3>=2.90
-ultralytics>=8.3.0
+# Tested YOLO26/export API; retain JetPack's existing torch and OpenCV builds.
+ultralytics==8.4.115
 transformers>=4.45,<6
 Pillow>=10.0
 

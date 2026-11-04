@@ -80,8 +80,8 @@ def resolve_model_paths(
                     return str(candidate.resolve()), str(candidate.resolve())
         return str(override), str(override)
 
-    engine_path = str(model_cfg.get("engine_path", "models/yolo11n.engine"))
-    fallback_path = str(model_cfg.get("fallback_path", "models/yolov8s-worldv2.pt"))
+    engine_path = str(model_cfg.get("engine_path", "models/yolo26n.engine"))
+    fallback_path = str(model_cfg.get("fallback_path", "models/yolo26n.pt"))
 
     def _resolve(path_str: str) -> str:
         p = Path(path_str)
