@@ -1,0 +1,61 @@
+# Offline assistant settings. Paths are relative to local_assistant/.
+# Every key is optional; defaults live in apa_local/config.py.
+
+llm:
+  base_url: http://127.0.0.1:8080/v1   # llama-server (scripts/start_llm_server.sh; MODEL=... picks the model)
+  max_tokens: 120                      # spoken answers are 1-2 sentences
+  max_sentences: 2                     # hard cap; Qwen gave 5 sentences when asked for 1-2
+  temperature: 0.0                     # same photo + question -> same answer
+  presence_penalty: 0.0                # >0 penalizes words from the question ("door", "left")
+  context_tokens: 4096                 # keep equal to llama-server -c
+  send_image: true                     # false if the model has no vision (no --mmproj)
+  image_tokens: 300
+  prewarm: true                        # start reading the image when the button is pressed
+
+stt:
+  backend: sherpa_whisper
+  model_dir: models/sherpa-onnx-whisper-base.en   # tiny.en is ~2x faster but mishears more
+  num_threads: 4
+
+camera:
+  enabled: true
+  source: "1"            # Jetson with V0.2 running: "file:/dev/shm/apa_latest.jpg"
+  max_width: 640         # native aspect ratio kept; smaller = faster (try 448), check accuracy
+  jpeg_quality: 75
+  read_width: 960        # sharper photo for "read the sign"-type questions; 0 = off
+
+detection:
+  source: auto           # auto = YOLO via PyTorch if installed (Mac), else models/yolo11s.onnx via OpenCV
+                         # (Jetson), else none. With V0.2 sharing boxes: "file:/dev/shm/apa_detections.json"
+  model: models/yolo11s.pt
+  min_confidence: 0.25
+
+audio:
+  sample_rate: 16000
+  max_record_s: 15
+
+tts:
+  backend: auto          # auto = the neural voice below if downloaded, else espeak-ng, else say (Mac, ~1.2 s per sentence), else log
+  rate_wpm: 200
+  voice: models/tts/vits-piper-en_US-ryan-medium   # chosen Oct 31; faster: vits-piper-en_US-ryan-low (download_models.sh voice <name>)
+  threads: 4             # CPU threads for the neural voice
+
+trigger:
+  kind: keyboard         # Jetson with a button: gpio
+  gpio_pin: 15           # BOARD numbering
+  active_low: true       # button to GND
+
+hardware:
+  allow_power_commands: false   # true lets "shut down" actually power off (after "yes")
+  volume_step: 10
+  alsa_control: Master          # USB speakers may use "PCM" or "Speaker"; check `amixer scontrols`
+
+memory:
+  profile_path: data/profile.json
+  max_notes: 20
+  history_turns: 3
+  history_answers: false        # true = also give the model its earlier answers (it repeats them)
+
+debug:
+  save_frames: true             # data/frames/<time>.jpg = exactly what the model saw
+  max_saved_frames: 300

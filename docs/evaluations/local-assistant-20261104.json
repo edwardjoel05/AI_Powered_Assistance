@@ -1,0 +1,51 @@
+{
+  "date": "2026-11-04",
+  "main_source_commit": "ebe1120bef631e23fe679e8fbe2e8a9b3a951fcb",
+  "llama_cpp_commit": "f3586e66bc916d672773d4a6505513ba91a3595c",
+  "assistant_tests_passed": 260,
+  "selected_integration_tests_passed": 23,
+  "grounding_check": {
+    "summary": {
+      "grounded_turns": 4,
+      "frame_start": 631,
+      "frame_end": 877,
+      "camera_fps_min": 22.0,
+      "camera_fps_mean": 24.366666666666667,
+      "min_available_memory_mib": 2046.3671875
+    },
+    "turns": [
+      {
+        "question": "What objects can you see?",
+        "completion_s": 1.7993797090002772,
+        "source": "llm",
+        "grounding_used": true,
+        "detector_source": "yolo26n",
+        "frame_id": "1793821755737422669"
+      },
+      {
+        "question": "What is directly ahead?",
+        "completion_s": 1.3193183229996066,
+        "source": "llm",
+        "grounding_used": true,
+        "detector_source": "yolo26n",
+        "frame_id": "1793821758454285541"
+      },
+      {
+        "question": "Describe any people in view.",
+        "completion_s": 1.4305350489994453,
+        "source": "llm",
+        "grounding_used": true,
+        "detector_source": "yolo26n",
+        "frame_id": "1793821760649376238"
+      },
+      {
+        "question": "What do you see on the left?",
+        "completion_s": 1.5876756020006724,
+        "source": "llm",
+        "grounding_used": true,
+        "detector_source": "yolo26n",
+        "frame_id": "1793821763081788462"
+      }
+    ]
+  }
+}

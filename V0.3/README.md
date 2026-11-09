@@ -10,12 +10,16 @@ It is deployed as part of the full repository and imports shared detection, dept
 - Forward-path region of interest for warning relevance.
 - Offline left, center, and right spoken warnings.
 - Optional display, telemetry, battery status, and power controls.
+- Local LFM3-VL-2B photo questions using the same YOLO26n detections and camera owner.
+- Direct-Ethernet dashboard with typed questions, plus the existing push-to-talk controls when USB audio is connected.
 - No ELP, USB camera, binocular, or stereo-depth production path.
 - No learned depth in the default safety loop.
 - Separate indoor monocular-depth evaluation profile only.
 - LiDAR or another ranging sensor is planned for safety-critical metric distance.
 
 ## Production configuration
+
+The published configuration includes the deployed offline assistant provider. Follow [the Jetson assistant instructions](../local_assistant/JETSON.md) to install its separate environment, download the model files, and enable the two local services. The [assistant Guide](../docs/Local_Assistant_Guide.md) records the matched-photo sharing and independent warning requirements. For the recorded boot validation, see [the startup report](../docs/Local_Assistant_Startup_2026-11-09.md).
 
 `config.yaml` is the only production camera profile. The camera source is `csi0` and the camera layer rejects live USB/V4L2 paths.
 

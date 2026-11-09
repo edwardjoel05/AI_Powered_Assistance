@@ -82,8 +82,8 @@ if command -v pactl >/dev/null 2>&1; then
   APA_AUDIO_SINK=$(pactl list short sinks 2>/dev/null | awk '$2 ~ /^alsa_output\.usb-/ {print $2; exit}')
   if [ -n "${APA_AUDIO_SINK}" ]; then
     pactl set-default-sink "${APA_AUDIO_SINK}" >/dev/null 2>&1 || true
-    pactl set-sink-volume "${APA_AUDIO_SINK}" 85% >/dev/null 2>&1 || true
-    echo "audio output=${APA_AUDIO_SINK} volume=85%"
+    pactl set-sink-volume "${APA_AUDIO_SINK}" 15% >/dev/null 2>&1 || true
+    echo "audio output=${APA_AUDIO_SINK} volume=15%"
   else
     echo "no USB audio sink found; using current default"
   fi

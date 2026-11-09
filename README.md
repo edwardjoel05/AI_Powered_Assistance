@@ -34,13 +34,16 @@ See **[`AUTHORS.md`](AUTHORS.md)** and **[`.github/CODEOWNERS`](.github/CODEOWNE
 | [`V0.1/`](V0.1/) | Legacy Jetson detection baseline retained for reference |
 | [`V0.2/`](V0.2/) | Standalone live nav app: capture, world detect, depth HUD, TTS, power UI, autostart |
 | [`V0.3/`](V0.3/) | Waveshare-only production runtime using YOLO26n TensorRT and offline cues |
+| [`local_assistant/`](local_assistant/JETSON.md) | Offline LFM3-VL-2B assistant, shared YOLO26n observations, and typed questions |
 | [`docs/`](docs/) | Roadmap, architecture, **HANDOFF**, plans |
 | [`shared/`](shared/) | Depth, battery, telemetry, detection types |
 
-## Current status (2026-11-04)
+## Current status (2026-11-09)
 
 - **Jetson Orin Nano Super** uses YOLO26n FP16 TensorRT as its production detector. Compared with the existing YOLO11n engine, mean detector-call latency was 17.1% lower, with overall mAP50–95 improving from 41.11% to 42.80% on the same 500 COCO validation images. See the [evaluation](docs/YOLO26n_Evaluation_2026-11-04.md) for measurement limits and per-class differences.
 - **V0.3** makes Waveshare CSI sensor 0 the only supported production camera and removes the ELP stereo camera from the production path.
+- **Local assistant:** LFM3-VL-2B Q4_K_M now answers typed questions using a matched camera photo and confidence-filtered YOLO26n detections. Use **Ask locally** at `http://192.168.137.2:8080/` on the direct Ethernet connection. See the [Jetson setup](local_assistant/JETSON.md) and [communication verification](docs/YOLO26n_LLM_Communication_2026-11-04.md).
+- The camera application, model server, and assistant bridge started automatically after the [November 9 reboot check](docs/Local_Assistant_Startup_2026-11-09.md). The initial interaction uses typed questions; live USB microphone/speaker tests remain pending.
 - Learned monocular depth is retained only as an indoor evaluation profile; LiDAR or another ranging sensor is planned for safety-critical metric distance.
 - Still needed: ranging-sensor integration, reliable speaker connection, wearable packaging, and haptics.
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 import numpy as np
 
 from shared.detection_types import Detection
+from src.display import draw_speaker_indicator
 from src.overlay import collect_overlay_labels, draw_detections
 
 
@@ -34,3 +35,15 @@ def test_label_positioned_under_box_not_identical_to_input() -> None:
     below_box = annotated[85:110, 20:140]
     original_below = frame[85:110, 20:140]
     assert not np.array_equal(below_box, original_below)
+
+
+def test_speaker_indicator_draws_ready_and_active_states() -> None:
+    ready = np.zeros((240, 640, 3), dtype=np.uint8)
+    active = ready.copy()
+
+    draw_speaker_indicator(ready, "USB SPEAKER READY", active=False, phase_s=0.0)
+    draw_speaker_indicator(active, "SPEAKER CHECK", active=True, phase_s=0.25)
+
+    assert np.count_nonzero(ready) > 0
+    assert np.count_nonzero(active) > 0
+    assert not np.array_equal(ready, active)

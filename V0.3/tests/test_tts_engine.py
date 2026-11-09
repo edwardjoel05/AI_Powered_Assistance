@@ -82,6 +82,34 @@ def test_engine_disabled_does_not_speak() -> None:
         engine.close()
 
 
+def test_engine_reports_active_speech_state() -> None:
+    started = threading.Event()
+    release = threading.Event()
+
+    class BlockingBackend:
+        def speak(self, phrase: str) -> None:
+            started.set()
+            release.wait(timeout=1.0)
+
+        def close(self) -> None:
+            return None
+
+    engine = TtsEngine(backend=BlockingBackend())
+    try:
+        assert engine.speak("speaker check") is True
+        assert started.wait(timeout=1.0)
+        assert engine.is_speaking is True
+        release.set()
+        deadline = time.time() + 1.0
+        while engine.is_speaking and time.time() < deadline:
+            time.sleep(0.01)
+        assert engine.is_speaking is False
+        assert engine.last_error is None
+    finally:
+        release.set()
+        engine.close()
+
+
 def test_engine_ignores_empty_phrase() -> None:
     backend = RecordingBackend()
     engine = TtsEngine(backend=backend, enabled=True)

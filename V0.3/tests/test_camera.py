@@ -36,6 +36,9 @@ def test_waveshare_pipeline_targets_sensor_zero() -> None:
     pipeline = build_waveshare_pipeline(flip_method=2)
     assert "nvarguscamerasrc sensor-id=0" in pipeline
     assert "nvvidconv flip-method=2" in pipeline
+    assert "max-buffers=1" in pipeline
+    assert "drop=true" in pipeline
+    assert "sync=false" in pipeline
 
 
 def test_waveshare_pipeline_rejects_invalid_flip_method() -> None:

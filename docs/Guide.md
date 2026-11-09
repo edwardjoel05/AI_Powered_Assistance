@@ -1,6 +1,8 @@
 # AI Powered Assistance Product Guide
 The product shall be a wearable vest centered on an NVIDIA Jetson Orin Nano Super.
 The local safety pipeline shall operate without a network connection.
+The local assistant shall use main's LFM3-VL-2B Q4_K_M model for supplemental questions while YOLO26n remains the independent production detector.
+Detailed local-assistant requirements shall be maintained in Local_Assistant_Guide.md.
 The local safety pipeline shall start without a monitor or sighted assistance.
 The local pipeline shall detect immediate indoor collision and fall hazards.
 The local pipeline shall estimate distance to the detected hazard rather than only scene-wide depth.
@@ -55,4 +57,4 @@ V0.3 shall use YOLO26n TensorRT with the central forward-path region of interest
 V0.3 shall keep indoor monocular depth in a separate evaluation configuration.
 The polished visual demonstration shall be planned separately from the V0.3 core runtime.
 The detection region of interest shall prioritize the forward path but shall not be treated as a speed improvement when the TensorRT engine still receives the same fixed input size.
-Any smaller-input or INT8 detector shall be accepted only after an on-Jetson latency and obstacle-recall comparison against the current YOLO11n FP16 TensorRT engine.
+Any smaller-input or INT8 detector shall be accepted only after an on-Jetson latency and obstacle-recall comparison against the current YOLO26n FP16 TensorRT engine.

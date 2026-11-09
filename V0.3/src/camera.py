@@ -53,7 +53,7 @@ def build_waveshare_pipeline(
         f"framerate={fps}/1 ! "
         f"{nvvidconv} ! video/x-raw, format=BGRx ! "
         "videoconvert ! video/x-raw, format=BGR ! "
-        "appsink drop=1"
+        "appsink max-buffers=1 drop=true sync=false"
     )
 
 

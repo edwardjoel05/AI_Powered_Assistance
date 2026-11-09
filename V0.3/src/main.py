@@ -22,10 +22,17 @@ for path in (str(REPO_ROOT), str(V0_3_ROOT)):
         sys.path.insert(0, path)
 
 from src.camera import FrameSource, is_supported_v03_source  # noqa: E402
+from src.audio_scope import AudioScopeMonitor  # noqa: E402
+from src.cloud_assistant import CloudAssistant  # noqa: E402
 from src.cue_policy import CuePolicy  # noqa: E402
 from src.detector import YoloDetector  # noqa: E402
 from src.display import DisplayWindow  # noqa: E402
 from src.overlay import draw_detections  # noqa: E402
+from src.physical_button import PhysicalButton  # noqa: E402
+from src.relevance_filter import (  # noqa: E402
+    NavigationRelevanceConfig,
+    filter_navigation_relevant,
+)
 from src.roi import (  # noqa: E402
     crop_for_detection,
     parse_normalized_roi,
@@ -113,7 +120,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-display", action="store_true")
     parser.add_argument("--no-tts", action="store_true")
     parser.add_argument("--no-depth", action="store_true")
-    parser.add_argument("--tts-backend", default=None, choices=["log", "pyttsx3"])
+    parser.add_argument(
+        "--tts-backend", default=None, choices=["log", "pyttsx3", "piper"]
+    )
     parser.add_argument("--max-frames", type=int, default=0)
     parser.add_argument("--device", default=None)
     parser.add_argument("--log-every", type=float, default=None)
@@ -131,6 +140,13 @@ def run_loop(args: argparse.Namespace) -> int:
     tts_cfg = config.get("tts") or {}
     depth_cfg = config.get("depth") or {}
     runtime_cfg = config.get("runtime") or {}
+    audio_scope_cfg = config.get("audio_scope") or {}
+    cloud_cfg = config.get("cloud") or {}
+    web_dashboard_cfg = config.get("web_dashboard") or {}
+    physical_button_cfg = config.get("physical_button") or {}
+    relevance_cfg = NavigationRelevanceConfig.from_mapping(
+        config.get("navigation_relevance")
+    )
 
     if args.source is not None:
         source = parse_source(args.source)
@@ -159,6 +175,13 @@ def run_loop(args: argparse.Namespace) -> int:
     print(f"TTS: enabled={tts_enabled} backend={tts_backend}")
     print(f"Depth: enabled={depth_enabled}")
     print(f"Detection ROI: {','.join(f'{value:g}' for value in detection_roi)}")
+    print(
+        "Navigation relevance: "
+        f"enabled={relevance_cfg.enabled} "
+        f"dynamic={','.join(sorted(relevance_cfg.dynamic_labels))} "
+        f"static_area>={relevance_cfg.min_static_area_ratio:.3f} "
+        f"static_bottom>={relevance_cfg.min_static_bottom_ratio:.2f}"
+    )
 
     frame_source = FrameSource(
         source=source,
@@ -235,7 +258,45 @@ def run_loop(args: argparse.Namespace) -> int:
             volume=float(tts_cfg.get("volume", 1.0)),
             enabled=True,
             queue_maxsize=1,
+            model_path=(
+                str((V0_3_ROOT / str(tts_cfg.get("model_path"))).resolve())
+                if tts_cfg.get("model_path")
+                else None
+            ),
+            speaker_sink_match=str(
+                tts_cfg.get("speaker_sink_match", "USB_PnP_Audio_Device")
+            ),
+            length_scale=float(tts_cfg.get("length_scale", 0.90)),
         )
+
+    scene_publisher = None
+    if str(cloud_cfg.get("provider", "")) == "local":
+        try:
+            from src.local_assistant import LocalAssistant
+            from src.scene_share import ScenePublisher
+            sys.path.insert(0, str(REPO_ROOT / "local_assistant"))
+            from apa_local.frame_share import FrameSharer
+            from apa_local.detection_share import DetectionSharer
+            local_cfg = dict(cloud_cfg)
+            local_cfg.update(config.get("local_assistant") or {})
+            voice_cfg = dict(tts_cfg)
+            voice_cfg["enabled"] = tts_enabled
+            if voice_cfg.get("model_path"):
+                voice_cfg["model_path"] = str((V0_3_ROOT / voice_cfg["model_path"]).resolve())
+            cloud = LocalAssistant(local_cfg, voice_cfg, safety_busy=lambda: bool(tts and tts.is_busy))
+            scene_publisher = ScenePublisher(FrameSharer(interval_s=0), DetectionSharer(interval_s=0))
+            cloud.scene_provider = scene_publisher.snapshot
+        except Exception as exc:
+            print(f"Local assistant unavailable: {exc}", flush=True)
+            cloud = CloudAssistant({"enabled": False})
+    else:
+        cloud = CloudAssistant(cloud_cfg)
+    cloud.start()
+    cloud_start_status = cloud.status()
+    print(
+        f"Cloud assistant: {cloud_start_status.state} "
+        f"({cloud_start_status.detail})"
+    )
 
     display: DisplayWindow | None = None
     power_cfg = config.get("power") or {}
@@ -243,12 +304,27 @@ def run_loop(args: argparse.Namespace) -> int:
     if power_mode not in ("full", "low"):
         power_mode = "full"
     want_display = not args.no_display and bool(display_cfg.get("enabled", True))
+    display_refresh_every = max(1, int(display_cfg.get("refresh_every_n_frames", 1)))
+    audio_scope: AudioScopeMonitor | None = None
+    dashboard_enabled = want_display and bool(audio_scope_cfg.get("enabled", False))
+    if dashboard_enabled:
+        audio_scope = AudioScopeMonitor(audio_scope_cfg)
+        audio_scope.start()
+        initial_scope = audio_scope.snapshot()
+        print(
+            f"Audio scopes: mic={initial_scope.mic_status} "
+            f"speaker={initial_scope.speaker_status}"
+        )
     if want_display:
         display = DisplayWindow(
             window_name=str(display_cfg.get("window_name", "AI Powered Assistance V0.3")),
             fullscreen=bool(display_cfg.get("fullscreen", True)),
             show_fps=bool(display_cfg.get("show_fps", True)),
             power_mode=power_mode,
+            dashboard_enabled=dashboard_enabled,
+            dashboard_width=int(display_cfg.get("dashboard_width", 1920)),
+            dashboard_height=int(display_cfg.get("dashboard_height", 1080)),
+            audio_panel_width=int(display_cfg.get("audio_panel_width", 480)),
         )
         try:
             display.open()
@@ -259,6 +335,36 @@ def run_loop(args: argparse.Namespace) -> int:
         except cv2.error as exc:
             print(f"Display open failed; headless. ({exc})")
             display = None
+
+    web_dashboard = None
+    if bool(web_dashboard_cfg.get("enabled", False)):
+        from src.web_dashboard import WebDashboard
+
+        web_dashboard = WebDashboard(
+            host=str(web_dashboard_cfg.get("host", "192.168.137.2")),
+            port=int(web_dashboard_cfg.get("port", 8080)),
+            max_fps=float(web_dashboard_cfg.get("fps", 8.0)),
+            jpeg_quality=int(web_dashboard_cfg.get("jpeg_quality", 72)),
+        )
+        try:
+            web_dashboard.start()
+            print(f"Live Ethernet dashboard: {web_dashboard.url}")
+        except OSError as exc:
+            print(f"Live Ethernet dashboard unavailable: {exc}")
+            web_dashboard = None
+
+    physical_button = PhysicalButton(physical_button_cfg)
+    if physical_button.start():
+        print(
+            "Physical PTT ready: hold BOARD pin "
+            f"{physical_button.input_pin} button to talk; release to send",
+            flush=True,
+        )
+    elif physical_button.enabled:
+        print(
+            f"Physical PTT unavailable: {physical_button.error or 'GPIO setup failed'}",
+            flush=True,
+        )
 
     print(f"Model loaded: {detector.model_path}")
 
@@ -330,6 +436,7 @@ def run_loop(args: argparse.Namespace) -> int:
     )
 
     frame_count = 0
+    camera_frame_count = 0
     processed_count = 0
     cue_count = 0
     last_log = time.perf_counter()
@@ -359,6 +466,28 @@ def run_loop(args: argparse.Namespace) -> int:
         fps_window_frames = 0
         instant_fps = 0.0
 
+    def begin_ptt(raw_frame, source_name: str) -> None:
+        if cloud.begin(raw_frame):
+            print(f"Push-to-talk recording started ({source_name})", flush=True)
+        else:
+            current = cloud.status()
+            print(
+                f"Push-to-talk unavailable ({source_name}): {current.state} "
+                f"({current.detail})",
+                flush=True,
+            )
+
+    def end_ptt(source_name: str) -> None:
+        if cloud.end():
+            print(f"Push-to-talk submitted ({source_name})", flush=True)
+        else:
+            current = cloud.status()
+            print(
+                f"Push-to-talk release ignored ({source_name}): {current.state} "
+                f"({current.detail})",
+                flush=True,
+            )
+
     try:
         while True:
             iter_started = time.perf_counter()
@@ -371,6 +500,31 @@ def run_loop(args: argparse.Namespace) -> int:
             if not ok or frame is None:
                 print("Frame capture ended.")
                 break
+            camera_frame_count += 1
+            cloud.enforce_recording_timeout()
+            if tts is not None and not tts.is_busy:
+                cloud.resume_after_safety()
+            for button_action in physical_button.actions():
+                if button_action == "ptt_start":
+                    print("Physical PTT button pressed", flush=True)
+                    begin_ptt(frame, "physical button")
+                elif button_action == "ptt_stop":
+                    print("Physical PTT button released", flush=True)
+                    end_ptt("physical button")
+            if web_dashboard is not None:
+                current_cloud = cloud.status()
+                web_dashboard.update_status(
+                    current_cloud.state, current_cloud.detail,
+                    answer=getattr(cloud, "last_answer", ""),
+                )
+                for web_action in web_dashboard.actions():
+                    if isinstance(web_action, tuple) and web_action[0] == "ask_text":
+                        if not hasattr(cloud, "ask_text") or not cloud.ask_text(web_action[1], frame):
+                            print("Local text question not accepted: assistant busy or unavailable", flush=True)
+                    elif web_action == "ptt_start":
+                        begin_ptt(frame, "web")
+                    elif web_action == "ptt_stop":
+                        end_ptt("web")
 
             if paused:
                 if last_annotated is None:
@@ -393,8 +547,16 @@ def run_loop(args: argparse.Namespace) -> int:
                         frame, detection_roi
                     )
                     result = detector.detect(detector_frame)
-                    last_detections = translate_detections(
+                    translated_detections = translate_detections(
                         result["detections"], roi_bounds
+                    )
+                    if scene_publisher is not None:
+                        scene_publisher.offer(frame, translated_detections)
+                    last_detections = filter_navigation_relevant(
+                        translated_detections,
+                        frame_width=frame.shape[1],
+                        frame_height=frame.shape[0],
+                        config=relevance_cfg,
                     )
                     last_result_ms = float(result["inference_ms"])
                     last_det_count = len(last_detections)
@@ -432,6 +594,7 @@ def run_loop(args: argparse.Namespace) -> int:
                     frame_w = frame.shape[1]
                     candidate = cue_policy.evaluate(detections, frame_w)
                     if candidate is not None and tts is not None:
+                        cloud.interrupt_for_safety()
                         if tts.speak(candidate.phrase):
                             cue_policy.mark_spoken(candidate)
                             cue_count += 1
@@ -466,7 +629,15 @@ def run_loop(args: argparse.Namespace) -> int:
                 )
                 last_log = now
 
-            if display is not None and last_annotated is not None:
+            refresh_display = (
+                display is not None
+                and last_annotated is not None
+                and (
+                    camera_frame_count == 1
+                    or camera_frame_count % display_refresh_every == 0
+                )
+            )
+            if refresh_display and display is not None and last_annotated is not None:
                 if paused:
                     status = "PAUSED"
                 elif power_mode == "low":
@@ -482,6 +653,8 @@ def run_loop(args: argparse.Namespace) -> int:
                     status = "FULL POWER (uncapped)"
                 tel_lines = telemetry.sample().hud_lines()
                 batt_line = battery.sample().hud_line()
+                scope = audio_scope.snapshot() if audio_scope is not None else None
+                cloud_status = cloud.status()
                 action = display.show(
                     last_annotated if paused else annotated,
                     fps=instant_fps,
@@ -492,7 +665,24 @@ def run_loop(args: argparse.Namespace) -> int:
                     status_text=status,
                     telemetry_lines=tel_lines,
                     battery_line=batt_line,
+                    mic_waveform=scope.mic_samples if scope is not None else None,
+                    speaker_waveform=(
+                        scope.speaker_samples if scope is not None else None
+                    ),
+                    mic_status=scope.mic_status if scope is not None else "DISABLED",
+                    speaker_status=(
+                        scope.speaker_status if scope is not None else "DISABLED"
+                    ),
+                    cloud_state=cloud_status.state,
+                    cloud_detail=cloud_status.detail,
+                    physical_button_pressed=physical_button.pressed,
                 )
+                if action.ptt_start:
+                    begin_ptt(frame, "display")
+                if action.ptt_stop:
+                    end_ptt("display")
+                if web_dashboard is not None and display.latest_frame is not None:
+                    web_dashboard.publish(display.latest_frame)
                 if action.toggle_power:
                     power_mode = display.power_mode
                     detect_every, depth_every, min_frame_interval = apply_power_mode(
@@ -515,6 +705,12 @@ def run_loop(args: argparse.Namespace) -> int:
                             tts.close()
                         except Exception:
                             pass
+                    if audio_scope is not None:
+                        audio_scope.close()
+                    cloud.close()
+                    physical_button.close()
+                    if web_dashboard is not None:
+                        web_dashboard.stop()
                     try:
                         frame_source.release()
                     except Exception:
@@ -542,6 +738,9 @@ def run_loop(args: argparse.Namespace) -> int:
             if paused:
                 time.sleep(0.03)
 
+            if display is None and web_dashboard is not None and annotated is not None:
+                web_dashboard.publish(annotated)
+
             if args.max_frames > 0 and processed_count >= args.max_frames:
                 break
 
@@ -556,6 +755,14 @@ def run_loop(args: argparse.Namespace) -> int:
             print(f"Saved frame: {save_path}")
         if tts is not None:
             tts.close()
+        if audio_scope is not None:
+            audio_scope.close()
+        cloud.close()
+        if scene_publisher is not None:
+            scene_publisher.close()
+        physical_button.close()
+        if web_dashboard is not None:
+            web_dashboard.stop()
         frame_source.release()
         if display is not None:
             display.close()
