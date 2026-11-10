@@ -188,7 +188,9 @@ def test_detector_description_when_filter_left_only_warnings():
     assert describe(far) == "I can see 2 people ahead, farther away, and a bench ahead, close."
     # ramp, LFM3: the model said the path was safe; only the warning was left
     out = finish_answer("The path ahead is clear and safe to walk.", "", "Is the path ahead clear?", far)
-    assert out.startswith("I can see 2 people ahead") and out.endswith(CANT_TELL_SAFE)
+    # In the order the device says it: the replaced sentence is spoken as it streams in; only
+    # at the end is it known that nothing else was left, so the description comes after.
+    assert out == f"{CANT_TELL_SAFE} I can see 2 people ahead, farther away, and a bench ahead, close."
     # a real description is left alone
     out = finish_answer("A wooden ramp goes ahead with railings.", "", "Is the path ahead clear?", far)
     assert "I can see" not in out

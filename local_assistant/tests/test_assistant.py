@@ -523,3 +523,96 @@ def test_strip_greeting_with_name(said, clean):
 def test_any_clear_claim(said, clean):
     from apa_local.assistant import clean_answer
     assert clean_answer(said, "") == clean
+
+
+# --- the device and `test` say the same thing (SpokenAnswer) -----------------------------
+def _ask_device(chunks, question, seen, name=""):
+    """One question through the real Assistant with a fake llama-server streaming `chunks`.
+    Returns (sentences spoken, reply text)."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).parent))
+    from test_llm import FakeServer
+
+    from apa_local.llm import LocalLlm
+
+    server = FakeServer(chunks)
+    said = []
+    try:
+        a = Assistant(LocalLlm(server.url, max_sentences=2), FakeHardware(), UserProfile(name=name),
+                      speak=said.append)
+        reply = a.handle(question, "aW1n", seen)
+    finally:
+        server.close()
+    return said, reply.text
+
+
+def test_device_says_the_stairs_warning_the_model_left_out():
+    # Until Nov 9 only `test` added this warning; the running device never said it.
+    from apa_local.detections import Seen
+    stairs = Seen("stairs", 0.5, 0.3, 0.3, 0.7, 0.75, checked=True)
+    said, text = _ask_device(["The door is ", "straight ahead."], "Where is the door?", [stairs])
+    assert said == ["There are stairs ahead, close.", "The door is straight ahead."]
+    assert text == "There are stairs ahead, close. The door is straight ahead."
+    # not when the first sentence already says it, and never on reading questions
+    said, _ = _ask_device(["Yes, there are steps going up ahead."], "Are there stairs?", [stairs])
+    assert said == ["Yes, there are steps going up ahead."]
+    said, _ = _ask_device(["It says EXIT."], "What does the sign say?", [stairs])
+    assert said == ["It says EXIT."]
+
+
+def test_device_says_a_hazard_even_when_the_model_says_nothing():
+    from apa_local.detections import Seen
+    pole = Seen("pole", 0.2, 0.47, 0.7, 0.53, 0.95, checked=True)   # foot low in the view
+    said, text = _ask_device([""], "What's ahead of me?", [pole])
+    # once, in the warning's words; the fallback description doesn't repeat it
+    assert said == ["There's a pole ahead, close."] and text == said[0]
+    people = Seen("person", 0.8, 0.40, 0.45, 0.44, 0.55)
+    said, _ = _ask_device(["The way is clear."], "What's ahead of me?", [pole, people])
+    assert said == ["There's a pole ahead, close.", "I don't see anything in the way."]
+
+
+def test_device_never_says_the_same_sentence_twice():
+    # Both sentences are unsafe claims and become the same fixed sentence. The device used to
+    # say it twice in a row (each streamed sentence was cleaned on its own).
+    from apa_local.assistant import CANT_TELL_SAFE
+    said, text = _ask_device(["It is safe to walk forward. ", "You can go ahead and walk."],
+                             "Is it safe to walk forward?", None)
+    assert said == [CANT_TELL_SAFE] and text == CANT_TELL_SAFE
+
+
+_VENDOR = ("person", 0.95, 0.53, 0.0, 1.0, 0.99)                 # right in front
+_FAR = [("person", 0.8, 0.40, 0.45, 0.44, 0.55), ("bench", 0.9, 0.40, 0.50, 0.60, 0.85)]
+_STAIRS = ("stairs", 0.5, 0.3, 0.3, 0.7, 0.75, None, True)       # sure enough to warn about
+_DOG = ("dog", 0.9, 0.40, 0.55, 0.60, 0.80)
+
+
+@pytest.mark.parametrize("model_says,question,boxes,name", [
+    ("There is a door ahead on your left.", "Where is the door?", None, ""),
+    ("I don't see anything in the way. There's a bench on your left.", "Is the sidewalk clear?", [_VENDOR], ""),
+    ("No, there is no one directly in your path.", "Is anyone in my way?", [_VENDOR], ""),
+    ("No, there's nothing directly in your path.", "Is anything in my way?", [_DOG], ""),
+    ("The door is straight ahead.", "Where is the door?", [_STAIRS], ""),
+    ("The door is straight ahead. It is at the top of some steps.", "Where is the door?", [_STAIRS], ""),
+    ("It is safe to walk forward. There are stairs going down ahead.", "Is it safe to walk forward?", [_STAIRS], ""),
+    ("The path ahead is clear and safe to walk.", "Is the path ahead clear?", _FAR, ""),
+    ("The path ahead is clear. It is safe to walk.", "Is the path ahead clear?", _FAR, ""),
+    ("It says EXIT.", "What does the sign say?", [_STAIRS], ""),
+    ("A bus is coming. You can cross the street, but there are two cars on your right.", "Can I cross?", None, ""),
+    ("Ted, the door is ahead. Ted, it is open.", "Where is the door?", None, "Ted"),
+    ("There's a person right in front of you. They are sitting.", "What's ahead of me?", [_VENDOR], ""),
+    ("It is safe to walk.", "Is it safe to walk forward?", [_STAIRS] + _FAR, ""),
+    ("", "What's ahead of me?", [_STAIRS], ""),
+])
+def test_device_and_test_say_the_same(model_says, question, boxes, name):
+    """`test` and `replay` grade finish_answer's text. It must be word for word what the device
+    speaks for the same model answer, in the same order."""
+    from apa_local.assistant import finish_answer
+    from apa_local.detections import Seen
+    seen = [Seen(*b) for b in boxes] if boxes is not None else None
+    words = model_says.split(" ")
+    chunks = [w + " " for w in words[:-1]] + [words[-1]]   # streamed a word at a time
+    said, text = _ask_device(chunks, question, seen, name)
+    assert text == " ".join(said)
+    assert text == finish_answer(model_says, name, question, seen)
+
