@@ -581,6 +581,17 @@ class CombinedDetector:
         return (seen or []) + kept
 
 
+def add_hazards(seen: list[Seen] | None, frame, extras) -> list[Seen] | None:
+    """Boxes that came from somewhere else (the vest's YOLO26n, which only knows everyday
+    objects) plus what the hazard models find in the same photo: stairs, doors, railings and
+    poles, each kept once. A failing hazard model never costs the given boxes."""
+    class _Given:
+        def detect(self, _frame):
+            return seen
+
+    return CombinedDetector(_Given(), extras).detect(frame) if extras else seen
+
+
 class SharedDetections:
     """Reads the boxes V0.2 shared (see detection_share.py). Old files are ignored so the
     model never hears about a scene from seconds ago."""

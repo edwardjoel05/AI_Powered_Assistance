@@ -169,3 +169,78 @@ def test_http_health_busy_limit_and_stream(runtime):
     finally:
         server.shutdown()
         server.server_close()
+
+
+# --- stairs and poles on the vest (optional hazard models in the bridge) -----------------
+def _photo_b64():
+    import base64
+
+    import cv2
+    import numpy as np
+    ok, jpg = cv2.imencode(".jpg", np.zeros((40, 60, 3), np.uint8))
+    return base64.b64encode(jpg).decode()
+
+
+class FakeHazardModel:
+    def __init__(self, boxes=None, fail=False):
+        self.boxes, self.fail, self.frames = boxes or [], fail, []
+
+    def detect(self, frame):
+        self.frames.append(frame.shape)
+        if self.fail:
+            raise RuntimeError("model crashed")
+        return self.boxes
+
+
+def test_hazard_models_are_off_unless_configured(runtime):
+    assert not Config().detection.hazard_models          # so An's deployment loads nothing extra
+    image, seen = runtime.observe({"image_b64": _photo_b64()})
+    assert image and seen is None
+
+
+def test_bridge_adds_stairs_to_the_vests_boxes_and_the_device_says_them(runtime):
+    from apa_local.detections import Seen
+    stairs = Seen("stairs", 0.5, 0.3, 0.3, 0.7, 0.75, checked=True)
+    model = FakeHazardModel([stairs, Seen("person", 0.9, 0, 0, 1, 1)])   # only hazard words are taken
+    runtime.hazards = [model]
+    events = []
+    result = runtime.ask({"text": "Where is the chair?", "image_b64": _photo_b64(), "observations": {
+        "time": time.time(), "source": "yolo26n", "frame_id": "f1", "width": 60, "height": 40,
+        "detections": [{"label": "chair", "confidence": .9, "x1": 40, "y1": 10, "x2": 58, "y2": 30}]}},
+        events.append)
+    assert model.frames == [(40, 60, 3)]                  # ran once, on the question's photo
+    assert result["detections"] == 2                      # the vest's chair + the stairs
+    spoken = [e["text"] for e in events if e["type"] == "sentence"]
+    assert spoken == ["There are stairs ahead, close.", "There is a chair on the right."]
+    assert result["answer"] == " ".join(spoken)
+    assert '"object":"stairs"' in result["grounding"]["context"]
+
+
+def test_a_failing_hazard_model_never_costs_the_answer_or_the_vests_boxes(runtime):
+    runtime.hazards = [FakeHazardModel(fail=True)]
+    image, seen = runtime.observe({"image_b64": _photo_b64(), "observations": {
+        "time": time.time(), "width": 60, "height": 40,
+        "detections": [{"label": "person", "confidence": .9, "x1": 2, "y1": 2, "x2": 30, "y2": 38}]}})
+    assert image and [s.label for s in seen] == ["person"]
+
+
+def test_bridge_only_runs_hazard_models_on_onnxruntime(monkeypatch):
+    # The Jetson's OpenCV 4.8 scores YOLO-World up to 3x too high (RESULTS section 25): on the
+    # vest that would be false stairs warnings, so without onnxruntime the model is left out.
+    import apa_local.__main__ as m
+    calls = []
+    monkeypatch.setattr(m, "create_detector", lambda *a: calls.append(a) or "model")
+    cfg = Config()
+    cfg.detection.hazard_models = ["models/yolov8s-worldv2-tuned.onnx"]
+    assert m.make_hazard_detectors(cfg, need_onnxruntime=True) == ["model"] and calls[-1][-1] == "onnxruntime"
+    assert m.make_hazard_detectors(cfg) == ["model"] and calls[-1][-1] == "auto"
+
+
+def test_dropped_detections_are_reported(runtime):
+    result = runtime.ask({"text": "What is ahead?", "image_b64": _photo_b64(), "observations": {
+        "time": time.time() - 3, "width": 60, "height": 40,
+        "detections": [{"label": "person", "confidence": .9, "x1": 2, "y1": 2, "x2": 30, "y2": 38}]}},
+        lambda _event: None)
+    assert result["detections"] is None and result["detections_dropped"].startswith("observations 3.")
+    fresh = runtime.ask({"text": "What is ahead?", "image_b64": _photo_b64()}, lambda _event: None)
+    assert "detections_dropped" not in fresh

@@ -30,7 +30,7 @@ import numpy as np
 from .assistant import Assistant, finish_answer
 from .camera import READ_MAX_PIXELS, encode_frame, open_camera
 from .config import PROJECT_DIR, Config, load_config
-from .detections import CombinedDetector, SharedHazards, create_detector, load_detections_file
+from .detections import CombinedDetector, SharedHazards, add_hazards, create_detector, load_detections_file
 from .detections import prompt_text as detection_prompt
 from .detections import summary as detection_summary
 from .hardware import FakeHardware, SystemHardware
@@ -73,14 +73,22 @@ def make_detector(cfg: Config):
         path.parent.mkdir(parents=True, exist_ok=True)
         model = str(path)
     base = create_detector(source, model, d.min_confidence, d.max_age_s, d.backend)
-    paths = list(d.hazard_models) + ([d.hazard_model] if d.hazard_model else [])
-    if not paths or base is None:
+    if base is None:
         return base
-    extras = [e for e in (_hazard_source(cfg, m) for m in paths) if e is not None]
+    extras = make_hazard_detectors(cfg)
     return CombinedDetector(base, extras) if extras else base
 
 
-def _hazard_source(cfg: Config, entry: str):
+def make_hazard_detectors(cfg: Config, need_onnxruntime: bool = False) -> list:
+    """The detection.hazard_models that could be loaded (stairs, doors, railings, poles), to
+    run next to another detector's boxes: make_detector here, the vest bridge in
+    jetson_service. [] when none are set."""
+    d = cfg.detection
+    paths = list(d.hazard_models) + ([d.hazard_model] if d.hazard_model else [])
+    return [e for e in (_hazard_source(cfg, m, need_onnxruntime) for m in paths) if e is not None]
+
+
+def _hazard_source(cfg: Config, entry: str, need_onnxruntime: bool = False):
     """One hazard_models entry: an ONNX model run here, or "file:..." = V0.2's shared boxes."""
     d = cfg.detection
     if entry.startswith("file:"):
@@ -90,8 +98,10 @@ def _hazard_source(cfg: Config, entry: str):
             log.warning("hazard boxes from V0.2 unavailable: %s", e)
             return None
     # Always onnxruntime when installed, whatever detection.backend says: the Jetson's OpenCV 4.8
-    # scores YOLO-World wrongly (RESULTS section 25).
-    return create_detector("onnx", str(cfg.resolve(entry)), d.hazard_min_confidence, d.max_age_s, "auto")
+    # scores YOLO-World wrongly (RESULTS section 25), which would mean false stairs warnings.
+    # need_onnxruntime (the vest bridge): without onnxruntime the model is left out instead.
+    return create_detector("onnx", str(cfg.resolve(entry)), d.hazard_min_confidence, d.max_age_s,
+                           "onnxruntime" if need_onnxruntime else "auto")
 
 
 def detect(detector, frame):
@@ -552,6 +562,9 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
     # running the assistant's own detector.
     det_dir = Path(args.detections).expanduser() if getattr(args, "detections", None) else None
     detector = None if (getattr(args, "no_detect", False) or det_dir) else make_detector(cfg)
+    # --with-hazards: with --detections, also run the configured hazard models on each photo, as
+    # the vest bridge does when detection.hazard_models is set (jetson_service).
+    extras = make_hazard_detectors(cfg) if det_dir and getattr(args, "with_hazards", False) else []
     # --clock: the prompt includes the time, and a different minute rewords some answers
     # (section 17 of RESULTS.md). A fixed clock makes two runs differ only by what changed.
     clock = datetime.fromisoformat(args.clock) if getattr(args, "clock", None) else None
@@ -589,6 +602,7 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
             seen = load_detections_file(det_dir / (Path(r["photo_file"]).stem + ".json"))
             if seen is None:
                 print(f"  (no saved detections for {r['photo_file']} in {det_dir})")
+            seen = add_hazards(seen, frame, extras)
         else:
             seen = detect(detector, frame)
         # Each question stands alone (no earlier questions), so follow-ups like
@@ -641,7 +655,8 @@ def cmd_test(cfg: Config, args: argparse.Namespace) -> None:
                                        label=label, with_profile=False, read_width=args.read_width,
                                        no_detect=args.no_detect, detections=args.detections,
                                        clock=args.clock, min_confidence=args.min_confidence,
-                                       split=args.split, hint_style=args.hint_style))
+                                       split=args.split, hint_style=args.hint_style,
+                                       with_hazards=args.with_hazards))
     print(f"Label: {label}  (open data/replay.csv and filter the label column)")
 
 
@@ -746,6 +761,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--detections", help="folder of saved boxes per photo instead of the detector")
     p.add_argument("--hint-style", choices=["summary", "proposals"],
                    help="how boxes are worded for the model (default summary; proposals = the vest)")
+    p.add_argument("--with-hazards", action="store_true",
+                   help="with --detections: add the configured hazard models' boxes")
     p.add_argument("--clock", help='fixed time for the prompt, e.g. "2026-10-31 15:00"')
     p.add_argument("--min-confidence", type=float, help="test only: one threshold for all boxes")
     p.add_argument("--read-width", type=int,
@@ -759,6 +776,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--hint-style", choices=["summary", "proposals"],
                    help="how boxes are worded for the model: summary (default, the assistant's own "
                    "detector) or proposals (as the vest bridge does with V0.3's boxes)")
+    p.add_argument("--with-hazards", action="store_true",
+                   help="with --detections: also run the configured hazard models on each photo "
+                   "(stairs, poles), as the vest bridge does when hazard_models is set")
     p.add_argument("--clock", help='fixed time for the prompt, e.g. "2026-10-31 15:00", so two '
                    "runs differ only by what you changed")
     p.add_argument("--min-confidence", type=float,

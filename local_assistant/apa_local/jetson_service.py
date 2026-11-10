@@ -21,7 +21,7 @@ import numpy as np
 from .assistant import Assistant
 from .camera import SharedFrameCamera, encode_frame
 from .config import Config, load_config
-from .detections import parse_shared, prompt_text
+from .detections import add_hazards, parse_shared, prompt_text
 from .hardware import SystemHardware
 from .llm import LocalLlm
 from .profile import UserProfile
@@ -56,6 +56,17 @@ class Runtime:
             history_answers=cfg.memory.history_answers,
         )
         self.assistant.hint_style = HINT_STYLE
+        # Optional: stairs, doors, railings and poles. The vest's YOLO26n only knows everyday
+        # objects, so without this the assistant can never warn about stairs or poles there.
+        # Off unless detection.hazard_models is set in config.jetson.yaml; the model then runs
+        # once per question on the question's photo (JETSON.md, "Stairs and poles").
+        self.hazards = []
+        if cfg.detection.hazard_models or cfg.detection.hazard_model:
+            from .__main__ import make_hazard_detectors
+            self.hazards = make_hazard_detectors(cfg, need_onnxruntime=True)
+            log.info("Hazard models loaded: %d of %d", len(self.hazards),
+                     len(cfg.detection.hazard_models) + bool(cfg.detection.hazard_model))
+        self.dropped = ""
         self.lock = threading.Lock()
         self.stt = None
         try:
@@ -82,9 +93,14 @@ class Runtime:
             if image and before == frame_path.stat().st_mtime:
                 frame_stamp = before
         observations = payload.get("observations")
+        self.dropped = ""
         if observations is not None:
             age = time.time() - float(observations.get("time", 0))
             seen = parse_shared(observations) if 0 <= age <= 1.0 else None
+            if seen is None:
+                # Otherwise invisible: the answer simply comes without detector support.
+                self.dropped = f"observations {age:.2f} s old"
+                log.warning("Detections not used: %s", self.dropped)
         elif not explicit_image and self.cfg.detection.source.startswith("file:"):
             seen = None
             try:
@@ -102,6 +118,13 @@ class Runtime:
         # the whole photo contains no people or obstacles.
         if seen == []:
             seen = None
+        if image and getattr(self, "hazards", None):
+            try:
+                import cv2
+                photo = cv2.imdecode(np.frombuffer(base64.b64decode(image), np.uint8), cv2.IMREAD_COLOR)
+                seen = add_hazards(seen, photo, self.hazards) or None
+            except Exception:
+                log.exception("Hazard models failed; answering without them")
         return image, seen
 
     def ask(self, payload: dict, emit) -> dict:
@@ -141,6 +164,8 @@ class Runtime:
                   "source": reply.source, "first_sentence_s": first[0] if first else None,
                   "total_s": time.perf_counter() - started, "speech_to_text_s": stt_s,
                   "image_sent": image is not None, "detections": len(seen) if seen is not None else None}
+        if getattr(self, "dropped", ""):
+            result["detections_dropped"] = self.dropped
         observations = payload.get("observations") or {}
         context = prompt_text(seen, HINT_STYLE) if image and not is_reading_question(question) else ""
         result["grounding"] = {"used": bool(context and reply.source == "llm"),
