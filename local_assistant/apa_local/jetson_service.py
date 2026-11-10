@@ -129,7 +129,18 @@ class Runtime:
                 seen = add_hazards(seen, frame, self.hazards) or None
             except Exception:
                 log.exception("Hazard models failed; answering without them")
+        self.frame = frame  # for reading_image, once the question is known
         return image, seen
+
+    def reading_image(self, question: str):
+        """A sharper photo for questions about text, as the assistant makes on its own
+        (reading_photo): at 640 px small signs are misread. Only when the vest sent a bigger
+        frame, as it does for spoken questions; the dashboard's typed ones arrive at 640."""
+        frame = getattr(self, "frame", None)
+        if frame is None or frame.shape[1] <= self.cfg.camera.max_width:
+            return None
+        from .__main__ import reading_photo
+        return reading_photo(self.cfg, question, frame=frame)
 
     def ask(self, payload: dict, emit) -> dict:
         started = time.perf_counter()
@@ -151,6 +162,8 @@ class Runtime:
         if len(question) > 512:
             raise ValueError("Question is too long")
         emit({"type": "question", "text": question, "speech_to_text_s": stt_s})
+        if image:
+            image = self.reading_image(question) or image
         first = []
 
         def say(text):

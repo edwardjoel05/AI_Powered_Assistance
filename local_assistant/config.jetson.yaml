@@ -14,6 +14,7 @@ camera:
   source: file:/dev/shm/apa_latest.jpg
   max_width: 640
   jpeg_quality: 75
+  read_width: 960   # sharper photo for "read the sign" questions when the vest sent a bigger frame; 0 = off
 detection:
   source: file:/dev/shm/apa_detections.json
   max_age_s: 1.0

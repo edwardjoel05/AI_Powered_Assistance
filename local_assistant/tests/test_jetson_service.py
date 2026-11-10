@@ -171,6 +171,27 @@ def test_http_health_busy_limit_and_stream(runtime):
         server.server_close()
 
 
+def test_reading_questions_get_a_sharper_photo_when_the_vest_sent_a_bigger_frame(runtime):
+    import base64
+
+    import cv2
+    import numpy as np
+    from apa_local.assistant import Reply
+
+    def width(b64):
+        return cv2.imdecode(np.frombuffer(base64.b64decode(b64), np.uint8), cv2.IMREAD_COLOR).shape[1]
+
+    got = []
+    runtime.assistant.handle = lambda q, image, seen: got.append(width(image)) or Reply("ok", "llm")
+    big = base64.b64encode(cv2.imencode(".jpg", np.zeros((720, 1280, 3), np.uint8))[1]).decode()
+    runtime.ask({"text": "What does the sign say?", "image_b64": big}, lambda e: None)   # as `test` does
+    runtime.ask({"text": "Is anyone in my way?", "image_b64": big}, lambda e: None)
+    runtime.ask({"text": "What does the sign say?", "image_b64": _photo_b64()}, lambda e: None)  # 60 px wide
+    runtime.cfg.camera.read_width = 0
+    runtime.ask({"text": "What does the sign say?", "image_b64": big}, lambda e: None)   # switched off
+    assert got == [960, 640, 60, 640]
+
+
 # --- stairs and poles on the vest (optional hazard models in the bridge) -----------------
 def _photo_b64():
     import base64

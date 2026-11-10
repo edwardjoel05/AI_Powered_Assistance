@@ -22,6 +22,8 @@ The detector never waits for language generation. Scene publication has one pend
 
 Each question now takes a matched photo/detection snapshot from that publisher. Its frame identifier and observations stay with the queued question while the camera continues. Up to six proposals include labels, confidence, normalized boxes, and image-relative position; navigation-relevant detections are prioritized, and other confident objects can help general questions too. The prompt calls these fallible proposals and never treats box size as measured distance. For text-reading questions, the existing OCR-oriented prompt still omits detector hints to avoid distracting the model from signs or route numbers.
 
+For questions about text ("What does the sign say?") the bridge sends the model a sharper photo, `camera.read_width: 960` instead of 640, as the assistant does on its own. It can only do so when the vest sent a frame that large, which it does for spoken questions; the dashboard's typed questions arrive at 640. On the old test questions the sharper photo gave a clearly better answer on 3 of 9 text questions and a worse one on none (`docs/RESULTS.md` section 30). `read_width: 0` switches it off.
+
 The per-turn `grounding` diagnostic in the application log records the source, frame identifier, actual detector context, and whether it was used for model generation. It stays out of the everyday dashboard controls. Independent obstacle warnings remain authoritative to the existing application; the LLM cannot change detector behavior.
 
 ## Reproducing the runtime
