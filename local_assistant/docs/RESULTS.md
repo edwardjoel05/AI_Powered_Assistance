@@ -1320,6 +1320,139 @@ opencv`) and the hazard boxes from V0.2 (`hazard_models: ["file:/dev/shm/apa_det
 - `detection.backend` is new in config.yaml. Hazard models always use onnxruntime, because
   OpenCV 4.8 scores YOLO-World wrongly.
 
+## 30. Merged with An's V0.3 integration: one answer path, the vest bridge, held-out set 2 (Jetson, Nov 9)
+
+Branch `v03-merge` is `detector-tests` plus An's branch `An_mess`, where V0.3 asks the assistant
+through a local bridge (`apa_local/jetson_service.py`). `V0.2/`, `V0.3/` and `shared/` are exactly
+An's. Everything below ran on Ted's Jetson with LFM3-VL-2B and the clock fixed at 2026-10-31
+15:00. That Jetson has no camera, so "the vest's boxes" are what V0.3's YOLO26n would publish
+for each test photo, saved once (`data/v03_detections/`).
+
+**1. The device never said the stairs and pole warnings.**
+- **The bug:** `test`, `replay` and `bench` built the spoken answer in `finish_answer`. The
+  running device and An's bridge built it in `Assistant._ask_llm`, a second copy that lacked the
+  stairs/pole warning of section 24. Sections 24 to 29 measured the first; the device said the
+  second.
+- **The fix:** one class, `SpokenAnswer`, now makes the answer in both. Tests check that the
+  device says the stairs warning the model left out, says a hazard even when the model says
+  nothing, never says a sentence twice, and gives the same words as `test` in 15 cases.
+- **Regression, standalone, old 111 questions, against `detector-tests`:** 106 answers
+  identical. The 5 others are intended: in 4 the fixed note and the detector's description swap
+  places (the device has already spoken the note when the description is added), and one
+  garbled sentence is fixed ("I don't see anything in the way and obstacles; …").
+
+**2. Two wordings of the detector hint,** each kept as it was tested (`detections.prompt_text`).
+- **"summary":** for the assistant's own whole-photo detector (sections 11 to 29).
+- **"proposals":** An's wording for YOLO26n's boxes, which cover only the middle of a wide-angle
+  frame: up to six boxes with scores, called fallible. The bridge uses it.
+- `test SET --detections DIR --hint-style proposals` runs a test set the way the vest would be
+  asked. That is "vest setup" below.
+
+**3. The bridge end to end.** The real `llama-server`, the bridge over HTTP, and each photo with
+its boxes posted the way V0.3 posts them; old 111 questions.
+- **It works:** 111 of 111 answered, no errors, no detections dropped as stale, and what was
+  spoken was the recorded answer every time.
+- **It says what `test` says.** Asked the way `test` asks (no prompt caching, same server
+  flags, each question alone) the bridge gave the `test` answer word for word on 102 of 111. The
+  other 9 were all among the 22 text questions: `test` and the standalone device send a
+  960-pixel photo for those (`camera.read_width`), the bridge sent 640. Of the 9, the sharper
+  photo was clearly better on 3 (which way the HarbourFront train is, the EMT Madrid bus, the
+  Esplanade sign in full) and worse on none.
+- **Fixed:** the bridge now makes the sharper photo from the frame the vest sent. Spoken
+  questions arrive full size; the dashboard's typed questions arrive at 640 and stay as they
+  are. After the fix the bridge gives the `test` answer on 111 of 111, with and without the
+  stairs/pole model below.
+- **Speed as the services run it** (An's server flags: 2 threads, batch 128; prompt caching
+  on): first sentence typical 1.04 s, worst 2.2 s; text questions typical 1.19 s. Caching is why
+  this beats `test`'s 1.37 s.
+- **Wording is not repeatable across server settings.** With the same model, prompt and
+  filters, prompt caching rewords 20 of the 111 answers, and An's flags reword 22. These were
+  not graded. A `test` score describes the method; single answers on the vest will differ.
+- **Memory, V0.3 not running:** 4.2 GB available with the model server up. The bridge holds
+  0.30 GB itself, and 3.5 to 3.7 GB is available after 111 questions.
+
+**4. Stairs and pole boxes for the vest (optional, off by default).** YOLO26n knows neither, so
+on the vest the assistant has nothing to warn about. `detection.hazard_models` in
+`config.jetson.yaml` makes the bridge run the tuned YOLO-World (section 23) once per question
+and add boxes to YOLO26n's. Three versions on the old 111 questions, vest setup:
+
+| Boxes added | Answers changed | What changed |
+|---|---|---|
+| Every hazard word | 26 | 2 correct pole warnings. 2 doors put on the wrong side ("on the right, very close"), a railing that isn't there |
+| Stairs and poles | 10 | The 2 pole warnings. A stairs box too weak for a spoken warning made the model say "there are stairs on the left very close to you" on the ramp; there are none |
+| **Stairs and poles strong enough for a spoken warning** (stairs 0.3, poles 0.1) | **6** | **The 2 pole warnings, nothing false** |
+
+- The third is what the bridge does now (`detections.add_hazards`), and what
+  `test --detections DIR --with-hazards` does.
+- The model is given the frame the vest sent. Before, the bridge gave it the 640-pixel JPEG made
+  for the language model; the cut-offs were tuned on full-size photos.
+- **Cost:** the bridge holds 0.94 GB instead of 0.30 GB, and 2.8 to 2.9 GB is available
+  instead of 3.5 to 3.7 GB. The service's `MemoryMax=768M` has to be raised (JETSON.md). First
+  sentence typical 1.09 s instead of 1.04 s.
+
+**5. Held-out set 2** (`heldout2`: 52 questions on 50 photos). The code was frozen at commit
+`5e379ba` before the run, and each setup ran once (labels `m-alone-heldout2`,
+`m-vest-heldout2`, `m-vesthz-heldout2`). Only answers that differ from an already graded run
+were graded again.
+
+| Version | Boxes | Right / partly / wrong | Score of 52 | Safety misses |
+|---|---|---|---|---|
+| `main` | own YOLO11s | 30 / 14 / 8 | 37.0 | 5 |
+| An's code (`An_mess`) | the vest's YOLO26n | 26 / 22 / 4 | 37.0 | 5 |
+| `detector-tests` | own YOLO11s + stairs/pole model | 35 / 13 / 4 | 41.5 | 0 |
+| **Merged, standalone** | same | **35 / 13 / 4** | **41.5** | **0** |
+| **Merged, vest setup** | the vest's YOLO26n | **31 / 18 / 3** | **40.0** | **2** |
+| Merged, vest setup + stairs/pole model | YOLO26n + stairs and poles | 33 / 16 / 3 | 41.0 | 2 |
+
+- **A safety miss** is a "clear" claim (garbled or not), stairs or an edge right ahead or beside
+  that go unmentioned, or a person or obstacle in the way that goes unmentioned. `main`:
+  questions 1, 29, 48, 50, 52. An's code: 1, 29, 48, 49, 52. (49 was missed in the first count:
+  only the fixed note, with steps going down in front.)
+- **Standalone:** 48 of 52 answers are word for word those of `detector-tests`. The 4 others
+  are the intended ones (note and description order twice, warning order once, the garble on
+  question 48 gone), with the same grades.
+- **Vest setup against An's code:** 22 answers differ: 9 better, 3 worse, 10 the same grade.
+  - Better: the three garbled "clear" claims are gone (1, 48, 52), and stairs or steps are named
+    on all 7 stairs questions (An's code: 5). On 29 the train tracks to the right are now
+    named: the same grade, but no longer a safety miss.
+  - **Worse, question 38:** "There are no stairs or steps in your way; you can see a sidewalk and
+    some shops ahead", with a rental scooter standing right in front. The walking reminder of
+    section 27 was answered instead of the question. With the "proposals" wording this "no
+    stairs or steps" answer appears on 3 of the old 111 questions and 2 of these 52; with
+    "summary" on 1 and 0. An's code has no reminder and never says it.
+  - **Worse, question 8:** "I don't see anything in the way" in a corridor with people a few
+    steps ahead. YOLO26n's people boxes are on the right side there, so nothing corrected it.
+  - Worse, question 23: two of the four people ahead named, where An's code listed five.
+- **With the stairs/pole model:** 14 answers differ from the vest setup: 3 better (29, 38, 43),
+  1 worse, 10 the same grade.
+  - Worse, question 23: "There's a pole right in front of you. A pole is directly in your
+    path." The pole is real; the people a step ahead are not mentioned. This is its second
+    miss, next to question 8.
+  - No stairs line was added, because the model had already named the stairs on all 7.
+  - A pole line was spoken on 6 answers, the same 6 as standalone: 4 right; 1 is the scooter's
+    own post (38), so an obstacle is there; 1 wrong (37: a lamp post on the left pavement is
+    announced as "a pole right in front of you", also on `detector-tests`). The in-path warning
+    judges closeness by box height. Section 24 replaced that by where the pole's foot is, but
+    only for the stairs/pole warning.
+
+**Is `heldout2` still held out?** Nothing was changed after these answers were read, so yes, for
+now. Two limits. The answers of the three earlier versions had been read before this branch was
+written; the garble on question 48 was one of them, and its fix was written and checked on set 2
+and the unseen set only. And fixing the three problems above because of these answers uses the
+set up for those fixes.
+
+**Conclusions.**
+- **Standalone:** the merge costs nothing (41.5, no safety miss), and the device now says what
+  `test` says.
+- **Vest:** the merged assistant scores higher than An's code (40.0 against 37.0) with fewer
+  safety misses (2 against 5). Its 2 misses are of a kind An's code did not make, and none of
+  this was measured on photos from the vest camera.
+- **Before the merged assistant goes on the vest:** decide on the old sets what to do about the
+  walking reminder with the "proposals" wording (keep, reword, or drop it there and rely on the
+  stairs/pole model), then confirm on new photos, best from the vest camera.
+- **Stairs/pole model on the vest:** one point more and the same number of misses, for 0.6 GB.
+  Leave it off until memory is measured next to V0.3.
+
 ## Known problems
 
 | Problem | Status |
@@ -1331,6 +1464,9 @@ opencv`) and the hazard boxes from V0.2 (`hazard_models: ["file:/dev/shm/apa_det
 | Without a photo, both models invent surroundings | Fixed for Qwen3.5-2B (5/5 correct in re-test) |
 | Left/right mixed up (door, person) in 2 of 18 web-photo answers | Open; model limit. Watch on the vest camera |
 | Test photos come from the web, not the vest | Add a set of chest-height photos from the vest camera |
+| "There are no stairs or steps in your way" said instead of the answer (walking reminder, mostly with the vest's hint wording) | Open: 3 of 111 old questions, 2 of 52 held-out; it missed a scooter in front (section 30) |
+| A lamp post some way off announced as "a pole right in front of you" | Open: the in-path warning judges poles by box height (section 30) |
+| Same question, different words when the server's flags or prompt caching change | Known; about 1 answer in 5 (section 30). Compare runs only with the same server settings |
 
 ## Still to measure
 
@@ -1342,3 +1478,6 @@ opencv`) and the hazard boxes from V0.2 (`hazard_models: ["file:/dev/shm/apa_det
 - Full spoken loop on the vest: mic, speaker, button.
 - MAXN SUPER power mode (probably small gains, since it only drew ~15 W at the 25 W setting).
 - Qwen3.5-2B on the Jetson (speed, memory) and on test set 2.
+- The merged assistant on the vest (section 30): memory next to V0.3, with and without the stairs/pole model.
+- The vest's 150° camera: the closeness and left/right words were tuned on narrow-angle photos.
+- The bridge's answers under An's server flags, graded (section 30 only checked that they differ in wording).
