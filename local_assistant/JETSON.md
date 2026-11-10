@@ -59,6 +59,18 @@ Wait for `ready: true`; the HTTP bridge may be available while the model is stil
 The model unit uses `After=local-fs.target`, with both local units wanted by `multi-user.target`. Keep this ordering: the initial `After=multi-user.target` combined with the bridge following the model created a boot ordering cycle and caused systemd to drop the bridge's startup job. This was found and corrected on November 9; starting a service manually alone does not validate automatic startup.
 The November 9 software-reboot check verified automatic startup of the detector, model, and bridge, followed by a real typed photo answer and command answer. See `docs/Local_Assistant_Startup_2026-11-09.md` in the repository for evidence. A complete power-off/on cycle remains untested.
 
+## Stairs and poles (optional, off by default)
+
+YOLO26n only knows everyday objects, so on the vest the assistant has no stairs or pole boxes to warn about. Setting `detection.hazard_models: [models/yolov8s-worldv2-tuned.onnx]` in `config.jetson.yaml` makes the bridge run the tuned YOLO-World model once per question, on the question's photo, and add its boxes to YOLO26n's.
+
+Before turning it on:
+
+- Install onnxruntime-gpu into `local_assistant/.venv` (see `docs/REFERENCE.md`). Without it the bridge leaves the model out, because JetPack's OpenCV 4.8 scores YOLO-World wrongly.
+- Copy `models/yolov8s-worldv2-tuned.onnx` and its `.names.txt`.
+- Raise `MemoryMax` in `apa-local-assistant.service`. Next to V0.2 the onnxruntime GPU runtime took about 0.6 GB and the model about 0.36 GB (`docs/RESULTS.md` section 29). This has not been measured next to V0.3.
+
+Not yet tested on the vest. On the old 111 test questions with V0.3's boxes it added two pole warnings, both correct, and its door boxes made two "Where is the door?" answers wrong.
+
 ## Verification and recovery
 
 ```bash

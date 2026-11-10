@@ -17,6 +17,10 @@ camera:
 detection:
   source: file:/dev/shm/apa_detections.json
   max_age_s: 1.0
+  # Optional, off by default: stairs, doors, railings and poles, which YOLO26n can't see. The
+  # model runs once per question on the question's photo. Read "Stairs and poles" in JETSON.md
+  # first: it needs onnxruntime-gpu, the model file and a higher MemoryMax for the bridge.
+  # hazard_models: [models/yolov8s-worldv2-tuned.onnx]
 stt:
   backend: sherpa_whisper
   model_dir: models/sherpa-onnx-whisper-base.en
