@@ -1,6 +1,9 @@
+.venv/
 models/
 data/
 *.gguf
+__pycache__/
+*.pyc
 
 # test photos are downloaded, not committed
 test_sets/*/*.jpg

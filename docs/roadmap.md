@@ -13,7 +13,7 @@ Affordable, real-time wearable navigation aid for people with visual impairment.
 | `local-model-prototype-1/` | Mac webcam demo (YOLO + depth browser) | Complete |
 | **V0.1** | Jetson: camera → YOLO/TRT → DP overlay | **Complete on hardware (2026-08-01)** |
 | **V0.2** | TTS cues + live Jetson nav stack | **Live on hardware** — world model, CSI, depth HUD, power UI, autostart (see `docs/HANDOFF.md`) |
-| **V0.3** | Depth packaging / distance-aware cues | **Partial** — metric depth already in V0.2 HUD; still need cue phrasing + reliability |
+| **V0.3** | Waveshare-only production camera, TensorRT detection, and offline cues | **Implemented in code** — Jetson validation and LiDAR integration remain |
 | **V0.4** | Indoor nav class discipline | **Partial** — YOLO-World nav vocab + priorities live; still tune false positives |
 | V0.5 | Wearable form (headless, battery, mount) | Planned |
 | V0.6+ | Haptics, field robustness | Planned |
@@ -36,12 +36,13 @@ Affordable, real-time wearable navigation aid for people with visual impairment.
 
 ## Near-term priorities
 
-1. Hardware: **wider camera + speaker**  
-2. Confirm **autostart** every cold boot  
-3. Tune world classes / conf to cut junk labels  
-4. Speak distance in TTS phrases (not only HUD)  
-5. Wearable power/mount  
-6. Haptics spike  
+1. Integrate and validate LiDAR or another ranging sensor with Waveshare detections
+2. Confirm **V0.3 autostart** after a cold boot
+3. Tune detector classes and confidence using representative navigation footage
+4. Restore a reliable attached speaker and measure detection-to-speech latency
+5. Complete wearable power and mounting
+6. Build the separate visual demonstration
+7. Add haptics
 
 ## Agent continuity
 

@@ -1,0 +1,143 @@
+# V0.3 production profile: Waveshare approximately 150-degree-FOV CSI camera.
+camera:
+  source: csi0
+  device_index: 0
+  width: 1280
+  height: 720
+  fps: 30
+model:
+  backend: coco
+  engine_path: models/yolo26n.engine
+  fallback_path: models/yolo26n.pt
+  image_size: 640
+  conf_threshold: 0.30
+  iou_threshold: 0.45
+  device: auto
+  every_n_frames: 1
+  detection_roi: [0.15, 0.0, 0.85, 1.0]
+navigation_relevance:
+  enabled: true
+  dynamic_labels:
+    - person
+    - bicycle
+    - car
+    - motorcycle
+    - bus
+    - truck
+    - dog
+    - cat
+  min_static_area_ratio: 0.06
+  min_static_bottom_ratio: 0.60
+  forward_center_x: [0.20, 0.80]
+display:
+  enabled: true
+  window_name: "AI Powered Assistance V0.3 - Waveshare"
+  fullscreen: true
+  show_fps: true
+  line_width: 2
+  dashboard_width: 1280
+  dashboard_height: 720
+  audio_panel_width: 320
+  refresh_every_n_frames: 3
+audio_scope:
+  enabled: true
+  sample_rate: 16000
+  window_seconds: 0.50
+  mic_source_match: "USB_Lavalier_Microphone"
+  speaker_monitor_match: "USB_PnP_Audio_Device"
+web_dashboard:
+  enabled: true
+  host: "192.168.137.2"
+  port: 8080
+  fps: 8.0
+  jpeg_quality: 72
+physical_button:
+  enabled: true
+  input_board_pin: 15
+  drive_board_pin: 16
+  debounce_ms: 40
+  poll_ms: 10
+cloud:
+  enabled: true
+  provider: local
+  model: gemini-3.8-live
+  api_key_env: GEMINI_API_KEY
+  input_sample_rate: 16000
+  frame_width: 640
+  jpeg_quality: 70
+  max_record_seconds: 15.0
+  answer_timeout_seconds: 45.0
+  session_max_seconds: 90.0
+  reconnect_min_seconds: 3.0
+  reconnect_max_seconds: 30.0
+  safety_resume_timeout_seconds: 12.0
+  mic_source_match: "USB_Lavalier_Microphone"
+  speaker_sink_match: "USB_PnP_Audio_Device"
+local_assistant:
+  enabled: true
+  service_url: http://127.0.0.1:8082
+  answer_timeout_seconds: 45.0
+tts:
+  enabled: true
+  backend: piper
+  model_path: models/piper/en_US-lessac-medium.onnx
+  speaker_sink_match: "USB_PnP_Audio_Device"
+  length_scale: 0.90
+  rate: 175
+  volume: 1.0
+  cooldown_seconds: 2.0
+  announcement_mode: new_objects
+  object_match_iou: 0.10
+  object_absence_seconds: 10.0
+  new_object_min_interval_seconds: 0.75
+  min_confidence: 0.35
+  class_min_confidence:
+    backpack: 0.80
+    suitcase: 0.80
+  direction_bins:
+    left_max: 0.33
+    right_min: 0.67
+  class_priority:
+    person: 100
+    bicycle: 90
+    car: 90
+    motorcycle: 90
+    bus: 85
+    truck: 85
+    chair: 75
+    bench: 70
+    couch: 65
+    dog: 60
+    cat: 55
+    backpack: 45
+    suitcase: 45
+  allow_unknown: false
+  max_labels_per_utterance: 1
+  phrase_template: "{label} {direction}"
+  direction_words:
+    left: "on the left"
+    center: "ahead"
+    right: "on the right"
+depth:
+  enabled: false
+power:
+  default_mode: full
+  low_frame_interval_s: 0.5
+  low_fps_cap: 2.0
+  full_detect_every_n: 1
+  full_depth_every_n: 1
+  low_detect_every_n: 1
+  low_depth_every_n: 1
+  nvpmodel_full: 1
+  nvpmodel_low: 1
+  apply_nvpmodel_on_toggle: true
+  jetson_clocks: false
+battery:
+  enabled: true
+  i2c_bus: 7
+  i2c_addr: "0x41"
+  empty_v: 9.6
+  full_v: 12.6
+  min_interval_s: 1.0
+runtime:
+  log_every_seconds: 2.0

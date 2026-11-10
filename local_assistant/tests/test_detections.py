@@ -45,8 +45,34 @@ def test_summary_groups_and_filters_weak_non_people():
 
 def test_prompt_text():
     assert prompt_text(None) == ""
-    assert "found no people" in prompt_text([])
+    assert prompt_text([]) == ""
     assert "Detector found: person ahead, very close, in your path" in prompt_text([CONCOURSE_MAN])
+
+
+def test_detector_prompt_includes_confidence_and_non_navigation_objects():
+    bottle = Seen("bottle", 0.89, 0.05, 0.3, 0.2, 0.65)
+    text = prompt_text([bottle, PHANTOM_TRAIN])
+    assert '"object":"bottle","confidence":0.89,"position":"on the left"' in text
+    assert "train" not in text
+    assert "fallible proposals" in text and "not measured distance" in text
+    assert prompt_text([PHANTOM_TRAIN]) == ""
+
+
+def test_invalid_detector_boxes_are_not_sent_to_the_model():
+    from apa_local.detections import parse_shared
+    good = {"label": "person", "confidence": .9, "x1": 10, "y1": 10, "x2": 90, "y2": 90}
+    data = {"width": 100, "height": 100, "detections": [good,
+        dict(good, confidence=float("nan")), dict(good, x2=5), dict(good, x1=float("inf"))]}
+    assert len(parse_shared(data)) == 1
+
+
+def test_tuned_hazard_boxes_reach_the_model_below_the_general_cutoff():
+    # A hazard model's box passed its own tuned cut-off (checked), e.g. a pole at 0.12. The
+    # general table would want 0.25; the merge of the two prompt versions dropped such boxes.
+    pole = Seen("pole", 0.12, 0.45, 0.2, 0.5, 0.9, checked=True)
+    text = prompt_text([pole])
+    assert "Detector found: pole ahead" in text and '"object":"pole"' in text
+    assert prompt_text([Seen("pole", 0.12, 0.45, 0.2, 0.5, 0.9)]) == ""  # unchecked: too weak
 
 
 def test_path_warning():

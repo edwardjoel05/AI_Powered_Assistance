@@ -1,13 +1,12 @@
-# V0.2 TTS navigation cues
-#
-# Unit tests (cue_policy + log TTS) need only:
+# V0.2 standalone runtime.
+# NumPy must remain on the 1.x ABI for JetPack 6 system OpenCV/PyTorch wheels.
+numpy>=1.21,<2
 PyYAML>=6.0
 pytest>=7.0.0
 pyttsx3>=2.90
+ultralytics>=8.3.0
+transformers>=4.45,<6
+Pillow>=10.0
 
-# Full main.py pipeline also needs V0.1 detection stack:
-#   pip install -r ../V0.1/requirements-jetson.txt
-# (ultralytics, opencv-python, numpy)
-#
-# Note: on macOS, pyttsx3 pulls pyobjc (large). For CI/headless use
-#   --tts-backend log  (no speakers required).
+# Jetson uses the NVIDIA-provided CUDA PyTorch and system OpenCV builds.
+# Do not install generic opencv-python or a PyPI CUDA torch wheel on the Jetson.

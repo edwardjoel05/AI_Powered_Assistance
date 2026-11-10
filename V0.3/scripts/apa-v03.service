@@ -1,0 +1,26 @@
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / Jetson lead
+[Unit]
+Description=AI Powered Assistance V0.3 Waveshare launch
+After=display-manager.service multi-user.target
+Wants=display-manager.service
+
+[Service]
+Type=simple
+User=aditano
+Group=aditano
+PAMName=login
+Environment=HOME=/home/aditano
+Environment=USER=aditano
+Environment=DISPLAY=:0
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=XAUTHORITY=/home/aditano/.Xauthority
+Environment=APA_CONFIG=/home/aditano/AI_Powered_Assistance/V0.3/config.yaml
+WorkingDirectory=/home/aditano/AI_Powered_Assistance/V0.3
+ExecStartPre=/bin/sleep 25
+ExecStart=/bin/bash /home/aditano/AI_Powered_Assistance/V0.3/scripts/run_live.sh
+Restart=on-failure
+RestartSec=10
+KillMode=mixed
+
+[Install]
+WantedBy=graphical.target

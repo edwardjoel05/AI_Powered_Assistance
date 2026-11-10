@@ -1,0 +1,86 @@
+# Default forward-path profile for the stereo USB camera on the Jetson.
+# config.yaml remains available as the legacy CSI + YOLO-World + depth profile.
+camera:
+  source: /dev/v4l/by-id/usb-3D_USB_Camera_3D_USB_Camera-video-index0
+  device_index: 0
+  # The camera emits both 1280x720 eyes in one 2560x720 MJPEG frame.
+  width: 2560
+  height: 720
+  fps: 60
+  fourcc: MJPG
+  layout: stereo-sbs
+  eye: left
+model:
+  backend: coco
+  engine_path: models/yolo11n.engine
+  fallback_path: models/yolo11n.pt
+  image_size: 640
+  conf_threshold: 0.30
+  iou_threshold: 0.45
+  device: auto
+  every_n_frames: 1
+  # Focus on the central 70% of the wide view where the wearer is walking.
+  # This improves relevance. TensorRT and disabling software depth provide
+  # most of the latency improvement because the engine input remains 640px.
+  detection_roi: [0.15, 0.0, 0.85, 1.0]
+display:
+  enabled: true
+  window_name: "AI Powered Assistance — Fast Path"
+  fullscreen: true
+  show_fps: true
+  line_width: 2
+tts:
+  enabled: true
+  backend: pyttsx3
+  rate: 175
+  volume: 1.0
+  cooldown_seconds: 2.0
+  min_confidence: 0.35
+  direction_bins:
+    left_max: 0.33
+    right_min: 0.67
+  class_priority:
+    person: 100
+    bicycle: 90
+    car: 90
+    motorcycle: 90
+    bus: 85
+    truck: 85
+    chair: 75
+    bench: 70
+    couch: 65
+    dog: 60
+    cat: 55
+    backpack: 45
+    suitcase: 45
+  allow_unknown: false
+  max_labels_per_utterance: 1
+  phrase_template: "{label} {direction}"
+  direction_words:
+    left: "on the left"
+    center: "ahead"
+    right: "on the right"
+depth:
+  enabled: false
+power:
+  default_mode: full
+  low_frame_interval_s: 0.5
+  low_fps_cap: 2.0
+  full_detect_every_n: 1
+  full_depth_every_n: 1
+  low_detect_every_n: 1
+  low_depth_every_n: 1
+  # Stay in the live-switchable 25 W mode while power stability is unresolved.
+  nvpmodel_full: 1
+  nvpmodel_low: 1
+  apply_nvpmodel_on_toggle: true
+  jetson_clocks: false
+battery:
+  enabled: true
+  i2c_bus: 7
+  i2c_addr: "0x41"
+  empty_v: 9.6
+  full_v: 12.6
+  min_interval_s: 1.0
+runtime:
+  log_every_seconds: 2.0

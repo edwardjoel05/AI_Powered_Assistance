@@ -21,3 +21,14 @@ __pycache__/
 # Generated test media and runtime output
 V0.1/tests/fixtures/bus.mp4
 *.log
+.cache/
+# Generated Jetson models/backups and local credentials stay on the device.
+V0.3/models/*
+!V0.3/models/.gitkeep
+V0.3/backups/
+*.gguf
+*.safetensors
+.env
+.env.*
+!.env.example
+*.env

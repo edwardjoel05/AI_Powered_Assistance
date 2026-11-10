@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -179,15 +180,29 @@ def describe(seen: list[Seen] | None, max_items: int = 3) -> str:
 
 def prompt_text(seen: list[Seen] | None) -> str:
     """The line added to the photo message, or "" when there's nothing to add."""
-    if seen is None:
+    if not seen:
         return ""
-    found = summary(seen)
-    if not found:
-        return ("An object detector also checked this photo and found no people, vehicles or "
-                "furniture.")
-    return ("An object detector also checked this photo. It is more reliable than you about "
-            "where people and obstacles are, so mention anything it marks as in the user's path; "
-            f"don't read the list out. Detector found: {found}.")
+    # Retain navigation priority while allowing questions about other COCO
+    # objects (e.g. bottles or keyboards) to benefit from the same detector.
+    # `checked` boxes already passed a cut-off tuned for their model and word (hazard models),
+    # which can be below the general table: a pole at 0.12 must still reach the model.
+    candidates = [s for s in seen
+                  if s.checked or s.confidence >= MIN_CONFIDENCE.get(s.label, DEFAULT_MIN_CONFIDENCE)]
+    candidates.sort(key=lambda s: (not in_path(s), s.label != "person", -s.confidence))
+    evidence = [{"object": s.label, "confidence": round(s.confidence, 2),
+                 "position": position(s),
+                 "box": [round(v, 3) for v in (s.x1, s.y1, s.x2, s.y2)]}
+                for s in candidates[:6]]
+    if not evidence:
+        return ""
+    found = summary(candidates)
+    return ("An object detector also checked this photo. These are fallible proposals, "
+            "not proof that an object or hazard exists. Use them with the image; say when uncertain. "
+            "Coverage may be partial, so missing detections do not mean the scene is empty. "
+            "Boxes are normalized image coordinates, not measured distance. "
+            "Prioritize people or objects marked in the user's path; don't read scores or boxes aloud. "
+            + (f"Detector found: {found}. " if found else "")
+            + "Object proposals: " + json.dumps(evidence, separators=(",", ":")))
 
 
 # When the assistant itself warns about stairs and poles (RESULTS section 24). Chosen on the
@@ -591,9 +606,28 @@ class SharedHazards:
 def parse_shared(data: dict) -> list[Seen]:
     """V0.2's shared format (detection_share.py) -> Seen boxes, 0-1 of the frame."""
     w, h = float(data["width"]), float(data["height"])
-    return [Seen(str(d["label"]), float(d["confidence"]), float(d["x1"]) / w, float(d["y1"]) / h,
-                 float(d["x2"]) / w, float(d["y2"]) / h, d.get("distance_m"))
-            for d in data.get("detections", [])]
+    if not all(math.isfinite(v) and v > 0 for v in (w, h)):
+        raise ValueError("Invalid detection frame dimensions")
+    result = []
+    for d in data.get("detections", [])[:32]:
+        try:
+            confidence = float(d["confidence"])
+            box = [float(d[k]) / scale for k, scale in
+                   (("x1", w), ("y1", h), ("x2", w), ("y2", h))]
+            if not all(math.isfinite(v) for v in [confidence, *box]) or not 0 <= confidence <= 1:
+                continue
+            x1, y1, x2, y2 = [max(0.0, min(1.0, v)) for v in box]
+            if x2 <= x1 or y2 <= y1:
+                continue
+            depth = d.get("distance_m")
+            if depth is not None:
+                depth = float(depth)
+                if not math.isfinite(depth) or depth <= 0:
+                    depth = None
+            result.append(Seen(str(d["label"])[:64], confidence, x1, y1, x2, y2, depth))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return result
 
 
 def load_detections_file(path: str | Path) -> list[Seen] | None:

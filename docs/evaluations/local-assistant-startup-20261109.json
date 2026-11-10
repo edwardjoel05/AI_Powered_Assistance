@@ -1,0 +1,51 @@
+{
+  "date": "2026-11-09",
+  "passed": true,
+  "active": [
+    "active",
+    "active",
+    "active"
+  ],
+  "enabled": [
+    "enabled",
+    "enabled",
+    "enabled"
+  ],
+  "health": {
+    "ready": true,
+    "stt_ready": true,
+    "busy": false,
+    "model": "lfm3-vl-2b"
+  },
+  "model_restarts": "0",
+  "ordering_cycles": [],
+  "engine_hashes": {
+    "yolo26n.engine": "4b556ed9ba9cdb34e38cc020f058429ba904dd7b3d1ba4b15086615582ac8fc6",
+    "yolo11n.engine": "34b27cfa3f1b99db3f1ebbf612d6518dfdbaa3af54c71a6ec8f64fb7f4f52ab8"
+  },
+  "startup_summary": {
+    "frame_start": 1,
+    "frame_end": 115,
+    "fps_mean": 18.833333333333336,
+    "fps_min": 0.2,
+    "min_available_memory_mib": 2398.6328125
+  },
+  "turns": [
+    {
+      "question": "What objects can you see?",
+      "completion_s": 3.5750044349999968,
+      "source": "llm",
+      "image_sent": true,
+      "grounding_used": false,
+      "frame_id": "1794246146751684882"
+    },
+    {
+      "question": "What time is it?",
+      "completion_s": 0.10940338300000008,
+      "source": "command",
+      "image_sent": true,
+      "grounding_used": false,
+      "frame_id": "1794246151249449818"
+    }
+  ]
+}

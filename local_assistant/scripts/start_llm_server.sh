@@ -43,7 +43,10 @@ if [ -z "$BIN" ]; then
   fi
 fi
 
-COMMON=(-c "$CTX" -ngl 99 -np 1 --port "$PORT" --host 127.0.0.1)
+COMMON=(-c "$CTX" -ngl 99 -np 1 --port "$PORT" --host 127.0.0.1
+        --threads "${THREADS:-2}" --threads-batch "${THREADS_BATCH:-2}"
+        --batch-size "${BATCH:-128}" --ubatch-size "${UBATCH:-128}"
+        --log-verbosity "${LLAMA_LOG_VERBOSITY:-3}")
 # Newer llama-server keeps old prompts in a RAM cache of up to 8 GB by default. On the
 # 8 GB Jetson that cache grew with every new photo until the board ran out of memory and
 # froze (Oct 26, after ~80 test questions). We don't use it: reading the photo early reuses

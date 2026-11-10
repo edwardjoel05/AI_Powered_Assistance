@@ -16,7 +16,6 @@ import yaml
 
 V0_2_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = V0_2_ROOT.parent
-V0_1_ROOT = REPO_ROOT / "V0.1"
 
 for path in (str(REPO_ROOT), str(V0_2_ROOT)):
     if path not in sys.path:
@@ -27,6 +26,11 @@ from src.cue_policy import CuePolicy  # noqa: E402
 from src.detector import YoloDetector  # noqa: E402
 from src.display import DisplayWindow  # noqa: E402
 from src.overlay import draw_detections  # noqa: E402
+from src.roi import (  # noqa: E402
+    crop_for_detection,
+    parse_normalized_roi,
+    translate_detections,
+)
 from src.tts_engine import TtsEngine  # noqa: E402
 from shared.depth_estimate import DepthEstimator, DistanceEstimate  # noqa: E402
 from shared.jetson_telemetry import JetsonTelemetry  # noqa: E402
@@ -70,39 +74,27 @@ def resolve_model_paths(
     if model_override:
         override = Path(model_override)
         if not override.is_absolute() and not override.exists():
-            for base in (V0_2_ROOT, V0_1_ROOT, REPO_ROOT):
+            for base in (V0_2_ROOT, REPO_ROOT):
                 candidate = base / model_override
                 if candidate.exists():
                     return str(candidate.resolve()), str(candidate.resolve())
         return str(override), str(override)
 
-    engine_path = str(model_cfg.get("engine_path", "../V0.1/models/yolo11n.engine"))
-    fallback_path = str(model_cfg.get("fallback_path", "../V0.1/yolo11n.pt"))
+    engine_path = str(model_cfg.get("engine_path", "models/yolo11n.engine"))
+    fallback_path = str(model_cfg.get("fallback_path", "models/yolov8s-worldv2.pt"))
 
     def _resolve(path_str: str) -> str:
         p = Path(path_str)
         if p.is_absolute():
             return str(p)
-        for base in (V0_2_ROOT, V0_1_ROOT, REPO_ROOT):
+        for base in (V0_2_ROOT, REPO_ROOT):
             candidate = (base / path_str).resolve()
             if candidate.exists():
                 return str(candidate)
-        cleaned = path_str
-        for prefix in ("../V0.1/", "V0.1/"):
-            if cleaned.startswith(prefix):
-                candidate = (V0_1_ROOT / cleaned[len(prefix) :]).resolve()
-                if candidate.exists():
-                    return str(candidate)
         return str((V0_2_ROOT / path_str).resolve())
 
     engine = _resolve(engine_path)
     fallback = _resolve(fallback_path)
-    if not Path(fallback).exists():
-        prototype = (
-            REPO_ROOT / "local-model-prototype-1" / "webcam-yolo-app" / "yolov8n.pt"
-        )
-        if prototype.exists():
-            fallback = str(prototype)
     return engine, fallback
 
 
@@ -110,9 +102,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="AI Powered Assistance V0.2: detection + depth distance + TTS"
     )
-    parser.add_argument("--config", default=str(V0_2_ROOT / "config.yaml"))
+    parser.add_argument("--config", default=str(V0_2_ROOT / "config.waveshare.yaml"))
     parser.add_argument("--source", default=None)
     parser.add_argument("--model", default=None)
+    parser.add_argument(
+        "--roi",
+        default=None,
+        help="Detector ROI as normalized x1,y1,x2,y2 fractions",
+    )
     parser.add_argument("--no-display", action="store_true")
     parser.add_argument("--no-tts", action="store_true")
     parser.add_argument("--no-depth", action="store_true")
@@ -144,15 +141,24 @@ def run_loop(args: argparse.Namespace) -> int:
         source = camera_cfg["device_index"]
     device = resolve_device(args.device or model_cfg.get("device", "auto"))
     engine_path, fallback_path = resolve_model_paths(model_cfg, args.model)
+    detection_roi = parse_normalized_roi(
+        args.roi if args.roi is not None else model_cfg.get("detection_roi")
+    )
 
     tts_enabled = bool(tts_cfg.get("enabled", True)) and not args.no_tts
     tts_backend = args.tts_backend or str(tts_cfg.get("backend", "log"))
     depth_enabled = bool(depth_cfg.get("enabled", True)) and not args.no_depth
 
     print(f"Opening source: {source}")
+    print(
+        "Camera layout: "
+        f"{camera_cfg.get('layout', 'mono')} "
+        f"eye={camera_cfg.get('eye', 'left')}"
+    )
     print(f"Using device: {device}")
     print(f"TTS: enabled={tts_enabled} backend={tts_backend}")
     print(f"Depth: enabled={depth_enabled}")
+    print(f"Detection ROI: {','.join(f'{value:g}' for value in detection_roi)}")
 
     from src.camera import is_gstreamer_source  # type: ignore
 
@@ -172,6 +178,13 @@ def run_loop(args: argparse.Namespace) -> int:
         fps=int(camera_cfg["fps"]),
         fourcc=str(camera_cfg.get("fourcc", "MJPG")),
         use_v4l2=use_v4l2,
+        layout=str(camera_cfg.get("layout", "mono")),
+        eye=str(camera_cfg.get("eye", "left")),
+        flip_method=(
+            int(camera_cfg["flip_method"])
+            if camera_cfg.get("flip_method") is not None
+            else None
+        ),
     )
     frame_source.open()
 
@@ -185,7 +198,7 @@ def run_loop(args: argparse.Namespace) -> int:
         if wp.is_file():
             world_resolved = str(wp.resolve())
         else:
-            for base in (V0_2_ROOT, V0_1_ROOT, REPO_ROOT, V0_1_ROOT / "models"):
+            for base in (V0_2_ROOT, REPO_ROOT, V0_2_ROOT / "models"):
                 cand = (base / str(world_cfg)).resolve()
                 if cand.is_file():
                     world_resolved = str(cand)
@@ -224,6 +237,7 @@ def run_loop(args: argparse.Namespace) -> int:
             image_size=int(depth_cfg.get("image_size", 384)),
             box_percentile=float(depth_cfg.get("box_percentile", 18)),
             frame_percentile=float(depth_cfg.get("frame_percentile", 5)),
+            local_files_only=bool(depth_cfg.get("local_files_only", False)),
         )
         print(f"Depth model ready: {depth.model_name}")
 
@@ -390,8 +404,13 @@ def run_loop(args: argparse.Namespace) -> int:
 
                 run_detect = run_heavy
                 if run_detect:
-                    result = detector.detect(frame)
-                    last_detections = result["detections"]
+                    detector_frame, roi_bounds = crop_for_detection(
+                        frame, detection_roi
+                    )
+                    result = detector.detect(detector_frame)
+                    last_detections = translate_detections(
+                        result["detections"], roi_bounds
+                    )
                     last_result_ms = float(result["inference_ms"])
                     last_det_count = len(last_detections)
                     last_heavy_t = now_gate

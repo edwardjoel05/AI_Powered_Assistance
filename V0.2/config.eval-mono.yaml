@@ -1,0 +1,48 @@
+# Still-frame evaluation profile for comparing individual camera views.
+camera:
+  source: synthetic
+  device_index: 0
+  width: 1280
+  height: 720
+  fps: 30
+  fourcc: MJPG
+  layout: mono
+  eye: left
+model:
+  backend: coco
+  engine_path: models/yolo11n.engine
+  fallback_path: models/yolo11n.pt
+  image_size: 640
+  conf_threshold: 0.30
+  iou_threshold: 0.45
+  device: auto
+  every_n_frames: 1
+  detection_roi: [0.0, 0.0, 1.0, 1.0]
+display:
+  enabled: false
+  show_fps: true
+  line_width: 2
+tts:
+  enabled: false
+  backend: log
+depth:
+  enabled: false
+power:
+  default_mode: full
+  full_detect_every_n: 1
+  full_depth_every_n: 1
+  low_detect_every_n: 1
+  low_depth_every_n: 1
+  nvpmodel_full: 1
+  nvpmodel_low: 1
+  apply_nvpmodel_on_toggle: true
+  jetson_clocks: false
+battery:
+  enabled: true
+  i2c_bus: 7
+  i2c_addr: "0x41"
+  empty_v: 9.6
+  full_v: 12.6
+  min_interval_s: 1.0
+runtime:
+  log_every_seconds: 1.0

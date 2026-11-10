@@ -30,41 +30,45 @@ Git history and source-file headers record implementation authorship.
 
 | Path | Description |
 |------|-------------|
-| [`V0.2/`](V0.2/) | **Live nav app (current):** world detect, depth HUD, TTS cues, power UI, autostart |
-| [`local_assistant/`](local_assistant/) | **Offline voice assistant (current):** push-to-talk questions answered by a local vision-language model (LFM3-VL-2B) on the Jetson; start with its [README](local_assistant/README.md) |
-| [`shared/`](shared/) | Depth, battery, telemetry, detection types (used by V0.2 and local_assistant) |
+| [`local-model-prototype-1/`](local-model-prototype-1/) | Mac webcam prototype (YOLO + depth via browser) |
+| [`V0.1/`](V0.1/) | Legacy Jetson detection baseline retained for reference |
+| [`V0.2/`](V0.2/) | Standalone live nav app: capture, world detect, depth HUD, TTS, power UI, autostart |
+| [`V0.3/`](V0.3/) | Waveshare-only production runtime using YOLO26n TensorRT and offline cues |
+| [`local_assistant/`](local_assistant/JETSON.md) | Offline LFM3-VL-2B assistant, shared YOLO26n observations, and typed questions |
+| [`shared/`](shared/) | Depth, battery, telemetry, detection types |
 | [`docs/`](docs/) | Roadmap, architecture, **HANDOFF**, plans |
-| [`V0.1/`](V0.1/) | Earlier version: Jetson capture + detector + overlay + display (V0.2 builds on it) |
 | [`push_to_talk/`](push_to_talk/) | Push-to-talk with a cloud model (Gemini, needs internet); `local_assistant/` is the offline version |
 | [`experiments/`](experiments/) | Side experiments (spatial assistant), not part of the device |
-| [`local-model-prototype-1/`](local-model-prototype-1/) | First Mac webcam prototype (YOLO + depth via browser) |
 
-## Current status (2026-08-01)
+## Current status (2026-11-09)
 
-- **Jetson Orin Nano Super** running **V0.2 live**: CSI IMX219, YOLO-World (doors/stairs/…), depth distance HUD, battery/temp/watts, FULL/LOW power, pause/desktop/shutdown UI, boot autostart.
-- Still needed: **wider camera**, **speaker**, wearable packaging, haptics later.
+- **Jetson Orin Nano Super** uses YOLO26n FP16 TensorRT as its production detector. Compared with the existing YOLO11n engine, mean detector-call latency was 17.1% lower, with overall mAP50–95 improving from 41.11% to 42.80% on the same 500 COCO validation images. See the [evaluation](docs/YOLO26n_Evaluation_2026-11-04.md) for measurement limits and per-class differences.
+- **V0.3** makes Waveshare CSI sensor 0 the only supported production camera and removes the ELP stereo camera from the production path.
+- **Local assistant:** LFM3-VL-2B Q4_K_M now answers typed questions using a matched camera photo and confidence-filtered YOLO26n detections. Use **Ask locally** at `http://192.168.137.2:8080/` on the direct Ethernet connection. See the [Jetson setup](local_assistant/JETSON.md) and [communication verification](docs/YOLO26n_LLM_Communication_2026-11-04.md).
+- The camera application, model server, and assistant bridge started automatically after the [November 9 reboot check](docs/Local_Assistant_Startup_2026-11-09.md). The initial interaction uses typed questions; live USB microphone/speaker tests remain pending.
+- Learned monocular depth is retained only as an indoor evaluation profile; LiDAR or another ranging sensor is planned for safety-critical metric distance.
+- Still needed: ranging-sensor integration, reliable speaker connection, wearable packaging, and haptics.
 
 ## Quick start
 
-### Mac (tests / headless smoke)
+### Development tests / headless smoke
 
 ```bash
-cd V0.2
+cd V0.3
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt -r ../V0.1/requirements-jetson.txt
-python ../V0.1/scripts/download_test_model.py
+pip install -r requirements.txt
 pytest tests/ -q
-python src/main.py --source ../V0.1/tests/fixtures/bus.jpg --no-display --tts-backend log --max-frames 10
+python src/main.py --source tests/fixtures/bus.jpg --no-display --tts-backend log --max-frames 10
 ```
 
 ### Jetson (live)
 
 ```bash
 # from Mac: find board
-./V0.2/scripts/find_jetson.sh
+./V0.3/scripts/find_jetson.sh
 ssh aditano@aditano-desktop.local
 
-bash ~/AI_Powered_Assistance/V0.2/scripts/run_live.sh --tts-backend log
+bash ~/AI_Powered_Assistance/V0.3/scripts/run_live.sh --tts-backend log
 ```
 
 Full setup, power modes, and deploy notes: **`docs/HANDOFF.md`**.

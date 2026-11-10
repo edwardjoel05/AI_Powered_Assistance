@@ -28,7 +28,7 @@ class DetectionSharer:
         self.interval_s = interval_s
         self._last = 0.0
 
-    def offer(self, detections, width: int, height: int, distances=None) -> bool:
+    def offer(self, detections, width: int, height: int, distances=None, *, captured_at: float | None = None) -> bool:
         """Call after each detection pass; writes at most every interval_s. Never raises: a
         failed write must not break obstacle detection."""
         now = time.monotonic()
@@ -42,7 +42,8 @@ class DetectionSharer:
                 if distances is not None and i < len(distances) and distances[i] is not None:
                     item["distance_m"] = round(float(distances[i]), 2)
                 items.append(item)
-            payload = {"time": time.time(), "width": width, "height": height, "detections": items}
+            payload = {"time": time.time() if captured_at is None else captured_at,
+                       "width": width, "height": height, "detections": items}
             self.tmp.write_text(json.dumps(payload))
             os.replace(self.tmp, self.path)  # atomic: the reader never sees half a file
             return True
