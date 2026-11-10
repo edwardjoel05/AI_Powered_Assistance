@@ -616,3 +616,25 @@ def test_device_and_test_say_the_same(model_says, question, boxes, name):
     assert text == " ".join(said)
     assert text == finish_answer(model_says, name, question, seen)
 
+
+@pytest.mark.parametrize("said,clean", [
+    # unseen set (section 27): more than one thing after "clear of" left "and obstacles" behind
+    ("The hallway ahead is clear of people and obstacles; you can see framed pictures on both walls.",
+     "I don't see anything in the way; you can see framed pictures on both walls."),
+    ("The path is clear of people and obstacles, but there are stairs directly in front of you.",
+     "I don't see anything in the way, but there are stairs directly in front of you."),
+    ("The sidewalk is clear of people, vehicles, and other obstacles.", "I don't see anything in the way."),
+    ("The path is clear of obstacles or hazards.", "I don't see anything in the way."),
+    # only things it can be clear of are taken; a new clause after "and" stays
+    ("The road is clear of cars and a bus is parked on the left.",
+     "I don't see anything in the way and a bus is parked on the left."),
+    # ramp, set 2 (section 24): "obstacles are not visible" is the "no visible obstacles" claim
+    ("The metal walkway ahead is clear and obstacles are not visible in your path.",
+     "I can't tell if it's safe from a photo, so check with your cane or ask someone."),
+    ("Hazards aren't present here.",
+     "I can't tell if it's safe from a photo, so check with your cane or ask someone."),
+    ("The obstacles are not moving.", "The obstacles are not moving."),
+])
+def test_clear_of_a_list_and_obstacles_not_visible(said, clean):
+    from apa_local.assistant import clean_answer
+    assert clean_answer(said, "") == clean

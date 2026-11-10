@@ -380,8 +380,8 @@ def test_far_or_wide_poles_get_no_warning():
 
 def test_clear_claim_with_describing_words_is_replaced_whole():
     from apa_local.assistant import clean_answer
-    out = clean_answer("The metal walkway ahead is clear and obstacles are not visible in your path.", "")
-    assert not out.startswith("The metal") and out.startswith("I don't see anything in the way")
+    out = clean_answer("The metal walkway ahead is clear and there's a railing on the left.", "")
+    assert out == "I don't see anything in the way and there's a railing on the left."
 
 
 def test_steps_away_is_not_a_mention_of_stairs():

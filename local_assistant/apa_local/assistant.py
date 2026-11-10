@@ -65,7 +65,16 @@ _CLEAR_CLAIM = re.compile(
     r"space|coast)"
     r"(?: ahead| in front of you| forward| ahead of you| on (?:the|your) (?:left|right))?"
     r" (?:looks|is|seems|appears)(?: to be)?(?: completely| totally| mostly)?"
-    r" (?:clear|safe|free)(?: of (?:any |immediate |visible |other )?[a-z]+)?\b", re.I)
+    r" (?:clear|safe|free)(?: of (?:any |immediate |visible |other )?[a-z]+"
+    # "...is clear of people and obstacles; you can see framed pictures" left "and obstacles"
+    # behind ("I don't see anything in the way and obstacles;", unseen set, section 27). More
+    # things it is clear of belong to the claim, but only these words, and not when a verb
+    # follows ("...and obstacles are not visible" is a clause of its own).
+    r"(?:(?:, and|, or|,| and| or) (?:any |other )?(?:people|pedestrians|persons|vehicles|cars|"
+    r"traffic|obstacles|obstructions|hazards|objects|debris|furniture|bicycles|bikes|animals|"
+    r"clutter|barriers)\b"
+    r"(?! (?:is|are|was|were|can|could|do|does|will|would|may|might|should|appears?|seems?|looks?)\b)"
+    r"){0,3})?\b", re.I)
 NOT_CLEAR = "I don't see anything in the way"
 # Catch-all for "<anything> is clear" that the list above doesn't name: on the held-out set
 # LFM3 said "The wooden boardwalk ahead is clear…" (Oct 29). Sentences about text, the photo
@@ -108,7 +117,12 @@ _NO_HAZARD = re.compile(
     r"(?:[a-z]+,?\s+(?:or\s+|and\s+)?){0,3}?"
     r"(?:hazards?|dangers?|unsafe conditions|safety (?:issues|concerns|risks)|risks?|obstacles?|"
     r"obstructions?|edges?|drop-?offs?|traffic|vehicles|cars)\b"
-    r"|\bnothing (?:dangerous|unsafe|hazardous)\b", re.I)
+    r"|\bnothing (?:dangerous|unsafe|hazardous)\b"
+    # the same claim the other way round: "...is clear and obstacles are not visible in your
+    # path" (ramp, set 2, section 24) was left as "I don't see anything in the way and
+    # obstacles are not visible in your path", without the people the detector saw ahead
+    r"|\b(?:hazards?|dangers?|obstacles?|obstructions?)\s+(?:are|is)(?:n't|\s+not)\s+"
+    r"(?:visible|present|apparent|evident|seen|detected|in sight|in (?:the|your) (?:way|path))\b", re.I)
 _CONDITIONAL = re.compile(r"\b(?:if|whether|not sure|can't tell|cannot tell)\b", re.I)
 CANT_TELL_SAFE = "I can't tell if it's safe from a photo, so check with your cane or ask someone."
 
