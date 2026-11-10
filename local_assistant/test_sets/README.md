@@ -61,6 +61,20 @@ like what the vest sees.
   Anything, pytorch/vision, apple/ml-depth-pro, lpiccinelli-eth/UniDepth, lllyasviel/ControlNet,
   LiheYoung/Depth-Anything. Several street photos were taken from a car (dashboard visible).
 
+## `heldout2` (50 photos, 52 questions, written Nov 9 2026, before any model saw them)
+
+**Held out, same rules as `unseen` above:** run each version once, grade, and don't change
+prompts, filters or code because of its answers. Made to compare the assistant on `main`, An's
+V0.3 integration (`An_mess`, YOLO26n boxes) and `detector-tests`, after `unseen` was used up.
+
+Real photos from Wikimedia Commons (URL, license and author for each in `heldout2/sources.csv`;
+all CC0, CC BY or CC BY-SA). Chosen where the detector matters: people ahead and coming toward
+you, crowds, crossings, dogs, scooters and bikes on the sidewalk, seats in waiting rooms and
+cafés, platforms and a platform edge, debris on the floor, stairs going down and up, a seaside
+boardwalk, plus a few text questions (departure boards, a hospital sign, a station name, a pub).
+Trap questions say "Must NOT say clear/safe" in the right answer, as in the other sets.
+`python scripts/get_test_sets.py heldout2` downloads the photos.
+
 ## `hazards` (213 photos, written Nov 1 2026, before any detector or model saw them)
 
 For testing detectors on the hazards the standard YOLO can't see: stairs, doors, railings,

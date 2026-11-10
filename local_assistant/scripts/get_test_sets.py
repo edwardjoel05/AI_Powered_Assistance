@@ -150,9 +150,10 @@ WIDTH = 1280
 # Wikimedia refuses requests without a User-Agent that says who is asking.
 HEADERS = {"User-Agent": "APA-local-assistant-test-sets/1.0 (Villanova student project)"}
 TEST_SETS = Path(__file__).resolve().parents[1] / "test_sets"
-# A set listed in its own sources.csv (photo_file,url,...) instead of SETS above.
-SETS["hazards"] = {r["photo_file"]: r["url"]
-                   for r in csv.DictReader(open(TEST_SETS / "hazards" / "sources.csv"))}
+# Sets listed in their own sources.csv (photo_file,url,...) instead of SETS above.
+for _name in ("hazards", "heldout2"):
+    SETS[_name] = {r["photo_file"]: r["url"]
+                   for r in csv.DictReader(open(TEST_SETS / _name / "sources.csv"))}
 
 
 def fetch(url: str) -> bytes:
