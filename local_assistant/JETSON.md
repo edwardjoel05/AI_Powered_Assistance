@@ -61,15 +61,15 @@ The November 9 software-reboot check verified automatic startup of the detector,
 
 ## Stairs and poles (optional, off by default)
 
-YOLO26n only knows everyday objects, so on the vest the assistant has no stairs or pole boxes to warn about. Setting `detection.hazard_models: [models/yolov8s-worldv2-tuned.onnx]` in `config.jetson.yaml` makes the bridge run the tuned YOLO-World model once per question, on the question's photo, and add its boxes to YOLO26n's.
+YOLO26n only knows everyday objects, so on the vest the assistant has no stairs or pole boxes to warn about. Setting `detection.hazard_models: [models/yolov8s-worldv2-tuned.onnx]` in `config.jetson.yaml` makes the bridge run the tuned YOLO-World model once per question, on the question's photo, and add its stairs and pole boxes to YOLO26n's. Only boxes strong enough for the assistant's own spoken warning are added (stairs scored 0.3 or more, poles 0.1 or more). Its door and railing boxes and weaker stairs boxes are left out: with V0.3's boxes on the old 111 test questions they put two doors on the wrong side and made the model call a ramp stairs (`docs/RESULTS.md` section 30).
 
 Before turning it on:
 
 - Install onnxruntime-gpu into `local_assistant/.venv` (see `docs/REFERENCE.md`). Without it the bridge leaves the model out, because JetPack's OpenCV 4.8 scores YOLO-World wrongly.
 - Copy `models/yolov8s-worldv2-tuned.onnx` and its `.names.txt`.
-- Raise `MemoryMax` in `apa-local-assistant.service`. Next to V0.2 the onnxruntime GPU runtime took about 0.6 GB and the model about 0.36 GB (`docs/RESULTS.md` section 29). This has not been measured next to V0.3.
+- Raise `MemoryMax` in `apa-local-assistant.service` from 768M to about 1536M: with the model the bridge grows past the current limit. On Ted's Jetson, without V0.3 running, the bridge itself held 0.30 GB without the model and 0.94 GB with it after 111 questions, and the Jetson had about 0.8 GB less memory available (2.9 GB instead of 3.7 GB, with the language model loaded). This has not been measured next to V0.3.
 
-Not yet tested on the vest. On the old 111 test questions with V0.3's boxes it added two pole warnings, both correct, and its door boxes made two "Where is the door?" answers wrong.
+Not yet tested on the vest or with its camera. On the old 111 test questions with V0.3's boxes it changed 6 answers and added two pole warnings, both correct. `python -m apa_local test SET --detections DIR --hint-style proposals --with-hazards` runs a test set the same way.
 
 ## Verification and recovery
 

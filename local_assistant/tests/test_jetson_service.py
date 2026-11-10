@@ -201,7 +201,12 @@ def test_hazard_models_are_off_unless_configured(runtime):
 def test_bridge_adds_stairs_to_the_vests_boxes_and_the_device_says_them(runtime):
     from apa_local.detections import Seen
     stairs = Seen("stairs", 0.5, 0.3, 0.3, 0.7, 0.75, checked=True)
-    model = FakeHazardModel([stairs, Seen("person", 0.9, 0, 0, 1, 1)])   # only hazard words are taken
+    # Only stairs and poles strong enough for a spoken warning are taken: door boxes put doors
+    # on the wrong side, and a weak stairs box made the model call a ramp stairs (RESULTS 30).
+    model = FakeHazardModel([stairs, Seen("person", 0.9, 0, 0, 1, 1),
+                             Seen("door", 0.8, 0.7, 0.1, 0.95, 0.9, checked=True),
+                             Seen("railing", 0.8, 0.0, 0.4, 0.3, 0.6, checked=True),
+                             Seen("stairs", 0.2, 0.0, 0.5, 0.2, 0.9, checked=True)])
     runtime.hazards = [model]
     events = []
     result = runtime.ask({"text": "Where is the chair?", "image_b64": _photo_b64(), "observations": {
@@ -214,6 +219,21 @@ def test_bridge_adds_stairs_to_the_vests_boxes_and_the_device_says_them(runtime)
     assert spoken == ["There are stairs ahead, close.", "There is a chair on the right."]
     assert result["answer"] == " ".join(spoken)
     assert '"object":"stairs"' in result["grounding"]["context"]
+    assert "door" not in result["grounding"]["context"] and "railing" not in result["grounding"]["context"]
+
+
+def test_hazard_models_see_the_frame_the_vest_sent_not_the_smaller_jpeg(runtime):
+    import base64
+
+    import cv2
+    import numpy as np
+    ok, jpg = cv2.imencode(".jpg", np.zeros((720, 1280, 3), np.uint8))
+    model = FakeHazardModel()
+    runtime.hazards = [model]
+    image, _ = runtime.observe({"image_b64": base64.b64encode(jpg).decode()})
+    assert model.frames == [(720, 1280, 3)]               # as `test --with-hazards` gives it
+    small = cv2.imdecode(np.frombuffer(base64.b64decode(image), np.uint8), cv2.IMREAD_COLOR)
+    assert small.shape[1] == runtime.cfg.camera.max_width < 1280   # what the language model gets
 
 
 def test_a_failing_hazard_model_never_costs_the_answer_or_the_vests_boxes(runtime):
@@ -222,6 +242,17 @@ def test_a_failing_hazard_model_never_costs_the_answer_or_the_vests_boxes(runtim
         "time": time.time(), "width": 60, "height": 40,
         "detections": [{"label": "person", "confidence": .9, "x1": 2, "y1": 2, "x2": 30, "y2": 38}]}})
     assert image and [s.label for s in seen] == ["person"]
+
+
+def test_weak_hazard_boxes_alone_leave_the_vest_without_boxes(runtime):
+    from apa_local.detections import Seen, add_hazards
+    weak = FakeHazardModel([Seen("stairs", 0.2, 0.0, 0.5, 0.2, 0.9, checked=True)])
+    runtime.hazards = [weak]
+    image, seen = runtime.observe({"image_b64": _photo_b64()})
+    assert image and seen is None                         # not "the detector found nothing"
+    chair = Seen("chair", 0.9, 0.6, 0.2, 0.9, 0.8)
+    assert add_hazards([chair], None, [weak]) == [chair] and add_hazards([], None, [weak]) == []
+    assert add_hazards(None, None, [weak]) is None and add_hazards(None, None, []) is None
 
 
 def test_bridge_only_runs_hazard_models_on_onnxruntime(monkeypatch):

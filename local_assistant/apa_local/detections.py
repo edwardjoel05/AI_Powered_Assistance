@@ -583,13 +583,24 @@ class CombinedDetector:
 
 def add_hazards(seen: list[Seen] | None, frame, extras) -> list[Seen] | None:
     """Boxes that came from somewhere else (the vest's YOLO26n, which only knows everyday
-    objects) plus what the hazard models find in the same photo: stairs, doors, railings and
-    poles, each kept once. A failing hazard model never costs the given boxes."""
+    objects) plus the stairs and poles the hazard models find in the same photo, each kept
+    once. Only boxes strong enough for the assistant's own spoken warning (HAZARD_WARN) are
+    added. On the old 111 questions with the vest's boxes (RESULTS section 30) both pole
+    warnings were right, but the same models' door boxes put two doors on the wrong side ("on
+    the right, very close"), a railing box added a railing that isn't there, and a weak stairs
+    box on a ramp made the model say "there are stairs on the left very close to you". A
+    failing hazard model never costs the given boxes."""
+    if not extras:
+        return seen
+
     class _Given:
         def detect(self, _frame):
             return seen
 
-    return CombinedDetector(_Given(), extras).detect(frame) if extras else seen
+    given = seen or []
+    found = CombinedDetector(_Given(), extras, keep=list(HAZARD_WARN)).detect(frame) or []
+    added = [s for s in found[len(given):] if trusted(s)]
+    return given + added if (seen is not None or added) else None
 
 
 class SharedDetections:

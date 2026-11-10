@@ -78,6 +78,7 @@ class Runtime:
         image = payload.get("image_b64")
         explicit_image = bool(image)
         frame_stamp = None
+        frame = None
         if image:
             import cv2
             frame = cv2.imdecode(np.frombuffer(base64.b64decode(image, validate=True), np.uint8), cv2.IMREAD_COLOR)
@@ -120,9 +121,12 @@ class Runtime:
             seen = None
         if image and getattr(self, "hazards", None):
             try:
-                import cv2
-                photo = cv2.imdecode(np.frombuffer(base64.b64decode(image), np.uint8), cv2.IMREAD_COLOR)
-                seen = add_hazards(seen, photo, self.hazards) or None
+                # The frame as the vest sent it, as `test --with-hazards` does: the cut-offs were
+                # tuned on full-size photos, not on the smaller JPEG made for the language model.
+                if frame is None:  # the shared-file camera only hands over that smaller JPEG
+                    import cv2
+                    frame = cv2.imdecode(np.frombuffer(base64.b64decode(image), np.uint8), cv2.IMREAD_COLOR)
+                seen = add_hazards(seen, frame, self.hazards) or None
             except Exception:
                 log.exception("Hazard models failed; answering without them")
         return image, seen
