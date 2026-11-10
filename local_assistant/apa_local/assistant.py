@@ -397,6 +397,9 @@ class Assistant:
     history_turns: int = 3
     history_answers: bool = False
     now: Callable[[], datetime] = datetime.now
+    # How detector boxes are worded for the model (detections.prompt_text): "summary" for the
+    # assistant's own whole-photo detector, "proposals" for the vest program's boxes.
+    hint_style: str = "summary"
 
     def __post_init__(self) -> None:
         self.history: list[Turn] = []
@@ -570,7 +573,8 @@ class Assistant:
         now = self.now()
         self._prewarmed = (image_b64, now)  # reuse the same clock text so the prefix matches
         messages, _ = build_messages("", image_b64, self.profile, self._recent_history(),
-                                     self.budget, now, self.history_answers, prompt_text(seen))
+                                     self.budget, now, self.history_answers,
+                                     prompt_text(seen, self.hint_style))
         try:
             self.llm.chat(messages, max_tokens=1)
             return True
@@ -591,7 +595,7 @@ class Assistant:
         # Text questions read the sign, not the scene: with the detector's "bus on the left,
         # 2 cars" in the prompt, "Which buses stop here?" got "a white bus and a yellow taxi"
         # instead of the route numbers (Jetson, set 2). The safety check below still uses `seen`.
-        hint = "" if is_reading_question(question) else prompt_text(seen)
+        hint = "" if is_reading_question(question) else prompt_text(seen, self.hint_style)
         messages, est = build_messages(question, image_b64, self.profile, self._recent_history(),
                                        self.budget, now, self.history_answers, hint)
         answer = SpokenAnswer(question, seen, self.profile.name)  # the same steps as `test`

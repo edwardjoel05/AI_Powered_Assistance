@@ -594,7 +594,8 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         # Each question stands alone (no earlier questions), so follow-ups like
         # "how far is it now?" lose their context; the frame is what's being compared.
         messages, _ = build_messages(r["question"], image, profile, [], budget, now=clock,
-                                     detections="" if is_reading_question(r["question"]) else detection_prompt(seen))
+                                     detections="" if is_reading_question(r["question"])
+                                     else detection_prompt(seen, getattr(args, "hint_style", None) or "summary"))
         res = llm.chat(messages, cache_prompt=False)
         res.text = finish_answer(res.text, profile.name if profile else "", r["question"], seen)  # as `run` does
         firsts.append(res.first_sentence_s or 0)
@@ -640,7 +641,7 @@ def cmd_test(cfg: Config, args: argparse.Namespace) -> None:
                                        label=label, with_profile=False, read_width=args.read_width,
                                        no_detect=args.no_detect, detections=args.detections,
                                        clock=args.clock, min_confidence=args.min_confidence,
-                                       split=args.split))
+                                       split=args.split, hint_style=args.hint_style))
     print(f"Label: {label}  (open data/replay.csv and filter the label column)")
 
 
@@ -743,6 +744,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--with-profile", action="store_true", help="include this machine's profile")
     p.add_argument("--no-detect", action="store_true", help="don't use the object detector")
     p.add_argument("--detections", help="folder of saved boxes per photo instead of the detector")
+    p.add_argument("--hint-style", choices=["summary", "proposals"],
+                   help="how boxes are worded for the model (default summary; proposals = the vest)")
     p.add_argument("--clock", help='fixed time for the prompt, e.g. "2026-10-31 15:00"')
     p.add_argument("--min-confidence", type=float, help="test only: one threshold for all boxes")
     p.add_argument("--read-width", type=int,
@@ -753,6 +756,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--no-detect", action="store_true", help="don't use the object detector")
     p.add_argument("--detections", help="folder of saved boxes per photo (<photo>.json, e.g. from "
                    "scripts/export_v02_detections.py) instead of the assistant's own detector")
+    p.add_argument("--hint-style", choices=["summary", "proposals"],
+                   help="how boxes are worded for the model: summary (default, the assistant's own "
+                   "detector) or proposals (as the vest bridge does with V0.3's boxes)")
     p.add_argument("--clock", help='fixed time for the prompt, e.g. "2026-10-31 15:00", so two '
                    "runs differ only by what you changed")
     p.add_argument("--min-confidence", type=float,

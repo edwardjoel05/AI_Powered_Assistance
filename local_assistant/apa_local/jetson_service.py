@@ -30,6 +30,9 @@ from .stt import create_stt
 
 log = logging.getLogger(__name__)
 MAX_BODY = 2 * 1024 * 1024
+# The vest's boxes cover only the middle of a wide-angle frame, so the model gets them as
+# fallible proposals (detections.prompt_text), not as the assistant's own detector's summary.
+HINT_STYLE = "proposals"
 
 
 class Runtime:
@@ -52,6 +55,7 @@ class Runtime:
             history_turns=cfg.memory.history_turns,
             history_answers=cfg.memory.history_answers,
         )
+        self.assistant.hint_style = HINT_STYLE
         self.lock = threading.Lock()
         self.stt = None
         try:
@@ -128,6 +132,7 @@ class Runtime:
             emit({"type": "sentence", "text": text})
 
         self.assistant.speak = say
+        self.assistant.hint_style = HINT_STYLE
         try:
             reply = self.assistant.handle(question, image, seen)
         finally:
@@ -137,7 +142,7 @@ class Runtime:
                   "total_s": time.perf_counter() - started, "speech_to_text_s": stt_s,
                   "image_sent": image is not None, "detections": len(seen) if seen is not None else None}
         observations = payload.get("observations") or {}
-        context = prompt_text(seen) if image and not is_reading_question(question) else ""
+        context = prompt_text(seen, HINT_STYLE) if image and not is_reading_question(question) else ""
         result["grounding"] = {"used": bool(context and reply.source == "llm"),
                                "source": observations.get("source", "shared detector"),
                                "frame_id": observations.get("frame_id"), "context": context}

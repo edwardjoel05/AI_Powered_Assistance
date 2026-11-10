@@ -178,8 +178,31 @@ def describe(seen: list[Seen] | None, max_items: int = 3) -> str:
     return f"I can see {joined}."
 
 
-def prompt_text(seen: list[Seen] | None) -> str:
-    """The line added to the photo message, or "" when there's nothing to add."""
+def prompt_text(seen: list[Seen] | None, style: str = "summary") -> str:
+    """The line added to the photo message, or "" when there's nothing to add.
+
+    Two wordings, each kept the way it was tested:
+    - "summary": for a detector that saw the whole photo (the assistant's own YOLO11s and
+      hazard models). Every test-set result in RESULTS.md up to section 29 used this wording.
+    - "proposals": for boxes from the vest program (V0.3: YOLO26n on the middle part of a
+      wide-angle frame; `jetson_service`). See _proposals_text."""
+    if style == "proposals":
+        return _proposals_text(seen)
+    if seen is None:
+        return ""
+    found = summary(seen)
+    if not found:
+        return ("An object detector also checked this photo and found no people, vehicles or "
+                "furniture.")
+    return ("An object detector also checked this photo. It is more reliable than you about "
+            "where people and obstacles are, so mention anything it marks as in the user's path; "
+            f"don't read the list out. Detector found: {found}.")
+
+
+def _proposals_text(seen: list[Seen] | None) -> str:
+    """An's wording for the vest (docs/Local_Assistant_Guide.md): up to six boxes with scores,
+    called fallible proposals. V0.3 only looks at the middle of the frame, so no boxes is never
+    reported as "found nothing"."""
     if not seen:
         return ""
     # Retain navigation priority while allowing questions about other COCO
