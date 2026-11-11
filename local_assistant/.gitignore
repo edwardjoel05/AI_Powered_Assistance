@@ -6,5 +6,5 @@ __pycache__/
 *.pyc
 
 # test photos are downloaded, not committed
-test_sets/*/*.jpg
+test_sets/**/*.jpg
 .ruff_cache/
