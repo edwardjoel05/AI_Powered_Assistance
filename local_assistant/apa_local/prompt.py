@@ -81,7 +81,7 @@ def is_reading_question(question: str) -> bool:
 _WALKING = re.compile(
     r"\b(?:safe|clear|walk|go forward|move forward|my way|the way|path|obstacle|blocking|"
     r"anything in)\b", re.I)
-# Chosen on the dev half of test_sets/hazards (Jetson): stairs mentioned in 5 of 6 walking
+# Chosen on the dev half of test_sets/detector/hazards (Jetson): stairs mentioned in 5 of 6 walking
 # questions at stairs (2 without it). "Look for stairs...; if there are any, say that first" was
 # tried first and made two answers unsafe ("There is nothing in your way" beside crates): with
 # no stairs, the model took it as having nothing to report.

@@ -574,10 +574,10 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         from . import detections as det_mod
         det_mod.DEFAULT_MIN_CONFIDENCE = args.min_confidence
         det_mod.MIN_CONFIDENCE = {"person": args.min_confidence}
-    # --split dev|test: only that half of a test set with a "split" column (test_sets/hazards).
+    # --split dev|test: only that half of a test set with a "split" column (detector/hazards).
     split = getattr(args, "split", None)
     rows = [normalize(r) for r in csv.DictReader(log_path.open()) if not split or r.get("split") == split]
-    # A test set (test_sets/<set>/questions.csv) has no handled_by column and gives the
+    # A test set (test_sets/<group>/<set>/questions.csv) has no handled_by column and gives the
     # right answer in "expected" instead of an earlier answer.
     rows = [r for r in rows if r.get("photo_file") and r.get("question")
             and r.get("handled_by", "llm") == "llm"]
@@ -643,14 +643,15 @@ TEST_SETS = PROJECT_DIR / "test_sets"
 
 def cmd_test(cfg: Config, args: argparse.Namespace) -> None:
     """Ask a test set's questions about its photos; each answer is printed next to what is
-    really in the photo. Shortcut for `replay` on test_sets/<set>/questions.csv."""
-    folder = TEST_SETS / args.set
+    really in the photo. Shortcut for `replay` on test_sets/<group>/<set>/questions.csv."""
+    from .test_sets import all_sets, set_name
+    name = set_name(args.set, TEST_SETS)
+    folder = TEST_SETS / name
     if not (folder / "questions.csv").is_file():
-        sets = sorted(d.name for d in TEST_SETS.iterdir() if (d / "questions.csv").is_file())
-        sys.exit(f"No test set {args.set!r}. Choose from: {', '.join(sets)}")
+        sys.exit(f"No test set {args.set!r}. Choose from: {', '.join(all_sets(TEST_SETS))}")
     if not any(folder.glob("*.jpg")):
-        sys.exit(f"No photos in {folder}. Get them with: python scripts/get_test_sets.py {args.set}")
-    label = args.label or f"{args.set}-{datetime.now():%m%d-%H%M}"
+        sys.exit(f"No photos in {folder}. Get them with: python scripts/get_test_sets.py {name}")
+    label = args.label or f"{name.rsplit('/', 1)[-1]}-{datetime.now():%m%d-%H%M}"
     cmd_replay(cfg, argparse.Namespace(log=str(folder / "questions.csv"), frames=str(folder),
                                        label=label, with_profile=False, read_width=args.read_width,
                                        no_detect=args.no_detect, detections=args.detections,
@@ -769,7 +770,8 @@ def main(argv: list[str] | None = None) -> None:
                    help="sharper-photo width for text questions (default from config; 0 = off)")
 
     p = sub.add_parser("test", help="run a test set: questions about photos with known answers")
-    p.add_argument("set", help="test set name, e.g. set1 or set2 (folders in test_sets/)")
+    p.add_argument("set", help="test set, e.g. dev/general_1 or just general_1 (folders in "
+                   "test_sets/; old names like set1 still work)")
     p.add_argument("--no-detect", action="store_true", help="don't use the object detector")
     p.add_argument("--detections", help="folder of saved boxes per photo (<photo>.json, e.g. from "
                    "scripts/export_v02_detections.py) instead of the assistant's own detector")

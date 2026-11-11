@@ -32,7 +32,7 @@ def main() -> None:
     before = avail_gb()
     det = make_detector(load_config(sys.argv[1] if len(sys.argv) > 1 else None))
     loaded = avail_gb()
-    photos = sorted(glob.glob("test_sets/hazards/*.jpg"))[:40]
+    photos = sorted(glob.glob("test_sets/detector/hazards/*.jpg"))[:40]
     t = time.perf_counter()
     for f in photos:
         det.detect(cv2.imread(f))

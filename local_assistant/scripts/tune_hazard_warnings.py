@@ -1,5 +1,5 @@
 """Choose when the assistant itself warns about stairs and poles ahead (RESULTS section 24),
-on the DEV half of test_sets/hazards only.
+on the DEV half of test_sets/detector/hazards only.
 
     python scripts/tune_hazard_warnings.py [models/yolov8s-worldv2-tuned.onnx]
     python scripts/tune_hazard_warnings.py --path    # stairs on path/safety questions (section 26)
@@ -47,7 +47,7 @@ def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     model = args[0] if args else str(LA / "models" / "yolov8s-worldv2-tuned.onnx")
     det = OnnxDetector(model)
-    folder = LA / "test_sets" / "hazards"
+    folder = LA / "test_sets" / "detector" / "hazards"
     rows = [r for r in csv.DictReader(open(folder / "questions.csv")) if r["split"] == "dev"]
     truth = {r["photo_file"]: set(filter(None, r["objects"].split(";"))) for r in rows}
     boxes = {p: det.detect(cv2.imread(str(folder / p))) for p in truth}

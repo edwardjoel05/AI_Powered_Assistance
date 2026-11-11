@@ -1,5 +1,5 @@
 """Tune an open-vocabulary detector's words, per-word cut-offs and input size on the DEV half
-of test_sets/hazards (RESULTS section 23). Never looks at the test half.
+of test_sets/detector/hazards (RESULTS section 23). Never looks at the test half.
 
     python scripts/tune_open_vocab.py yoloe      # YOLOE-11s
     python scripts/tune_open_vocab.py world      # YOLO-World v2 s
@@ -115,7 +115,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("kind", choices=list(MODELS))
     a = ap.parse_args()
-    folder = LA / "test_sets" / "hazards"
+    folder = LA / "test_sets" / "detector" / "hazards"
     rows = [r for r in csv.DictReader(open(folder / "questions.csv")) if r["split"] == "dev"]
     truth = {r["photo_file"]: {w for w in r["objects"].split(";") if w} for r in rows}
     t = Tuner(a.kind, [folder / p for p in truth], truth)
@@ -149,7 +149,7 @@ def main() -> None:
     _, per = t.score(vocab, imgsz)
 
     stem = MODELS[a.kind].removesuffix(".pt").removesuffix("-seg")
-    lines = [f"# tuned on test_sets/hazards dev split; input size {imgsz}"]
+    lines = [f"# tuned on test_sets/detector/hazards dev split; input size {imgsz}"]
     for label in vocab:
         w = word_of(label)
         cut = per[w]["cutoff"] if w and per[w]["cutoff"] is not None else None

@@ -129,8 +129,8 @@ def in_path(s: Seen) -> bool:
 # photos (a "train" on an empty pier at 0.46, a "stop sign" in a mall at 0.43, a "tv" for a
 # classroom notice board at 0.45), so they need more confidence before the AI hears about them.
 # The hazard words start at YOLOE's own default (0.25): COCO has none of them, so the only
-# other source is V0.2's shared boxes. To be tuned on the hazard photos (test_sets/hazards),
-# never on set 1/2/unseen.
+# other source is V0.2's shared boxes. To be tuned on the hazard photos (test_sets/detector/hazards),
+# never on the dev/ sets (set1, set2, unseen).
 MIN_CONFIDENCE = {"person": 0.35, **{w: 0.25 for w in HAZARD_WORDS}}
 DEFAULT_MIN_CONFIDENCE = 0.5
 # Friendlier names for some YOLO (COCO) classes.
@@ -229,7 +229,7 @@ def _proposals_text(seen: list[Seen] | None) -> str:
 
 
 # When the assistant itself warns about stairs and poles (RESULTS section 24). Chosen on the
-# dev half of test_sets/hazards with tuned YOLO-World (scripts/tune_hazard_warnings.py): at
+# dev half of test_sets/detector/hazards with tuned YOLO-World (scripts/tune_hazard_warnings.py): at
 # these settings every dev warning was right (stairs 9/9, poles 11/11). Stairs need a high
 # score: at 0.1 a quarter of the warnings were wrong (ramps and curbs called stairs). A pole
 # only matters in the walking path, so it must overlap the middle of the view.

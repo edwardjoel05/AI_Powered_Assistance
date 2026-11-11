@@ -4,6 +4,11 @@ What we measured, newest summary first. Terms like *token* and *image reading* a
 glossary in [REFERENCE.md](REFERENCE.md). To regenerate numbers from your own logs:
 `python -m apa_local report`.
 
+**Test set names:** this file uses the names from before Nov 11 2026. The folders are now
+`set1` = `dev/general_1`, `set2` = `dev/general_2`, `unseen` = `dev/general_3`,
+`heldout2` = `test/heldout_nov9`, `hazards` = `detector/hazards` (see
+[test_sets/README.md](../test_sets/README.md)). The old names still work in commands.
+
 ## Where things stand (Oct 31 2026)
 
 | Question | Answer |

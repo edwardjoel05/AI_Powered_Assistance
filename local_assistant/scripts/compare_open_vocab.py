@@ -1,4 +1,4 @@
-"""Compare open-vocabulary detectors on test_sets/hazards (RESULTS section 22).
+"""Compare open-vocabulary detectors on test_sets/detector/hazards (RESULTS section 22).
 
     python scripts/compare_open_vocab.py          # runs all variants (~2 min on a Mac), prints the table
 
@@ -78,7 +78,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", choices=["dev", "test"], help="only that half of the set")
     split = ap.parse_args().split
-    folder = LA / "test_sets" / "hazards"
+    folder = LA / "test_sets" / "detector" / "hazards"
     truth = {r["photo_file"]: {w for w in r["objects"].split(";") if w}
              for r in csv.DictReader(open(folder / "questions.csv"))
              if not split or r.get("split") == split}
