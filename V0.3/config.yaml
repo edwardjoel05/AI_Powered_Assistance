@@ -53,8 +53,8 @@ web_dashboard:
   jpeg_quality: 72
 physical_button:
   enabled: true
-  input_board_pin: 15
-  drive_board_pin: 16
+  input_board_pin: 29
+  drive_board_pin: null
   debounce_ms: 40
   poll_ms: 10
 cloud:

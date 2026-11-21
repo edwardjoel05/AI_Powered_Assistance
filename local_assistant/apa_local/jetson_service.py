@@ -143,7 +143,28 @@ class Runtime:
                                "frame_id": observations.get("frame_id"), "context": context}
         if reply.llm is not None:
             result["llm"] = asdict(reply.llm)
+        self.save_turn(image, result)
         return result
+
+    def save_turn(self, image, result):
+        """Keep the photo the model saw next to its question and answer, for review
+        (data/vest_turns/NNNNN.jpg + .json). Numbered, not timed: this board's clock
+        restarts at the same time on every boot. Never fails a turn."""
+        try:
+            folder = self.cfg.resolve("data/vest_turns")
+            folder.mkdir(parents=True, exist_ok=True)
+            numbers = [int(f.stem) for f in folder.glob("*.json") if f.stem.isdigit()]
+            name = f"{max(numbers, default=0) + 1:05d}"
+            if image:
+                (folder / f"{name}.jpg").write_bytes(base64.b64decode(image))
+            record = {k: result.get(k) for k in ("question", "answer", "source", "speech_to_text_s",
+                                                  "first_sentence_s", "total_s", "detections")}
+            record.update(board_time=time.strftime("%Y-%m-%d %H:%M:%S"),
+                          photo=f"{name}.jpg" if image else None,
+                          grounding=result.get("grounding", {}).get("context"))
+            (folder / f"{name}.json").write_text(json.dumps(record, indent=1))
+        except Exception:
+            log.exception("Could not save the turn for review")
 
 
 class Handler(BaseHTTPRequestHandler):

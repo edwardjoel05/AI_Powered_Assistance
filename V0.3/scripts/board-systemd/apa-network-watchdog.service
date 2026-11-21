@@ -1,0 +1,16 @@
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / Jetson lead
+[Unit]
+Description=APA Internet connection watchdog
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /home/aditano/AI_Powered_Assistance/V0.3/scripts/network_watchdog.py
+Environment=PYTHONUNBUFFERED=1
+Environment=APA_NETWORK_CHECK_SECONDS=30
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
