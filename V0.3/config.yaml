@@ -77,6 +77,8 @@ local_assistant:
   enabled: true
   service_url: http://127.0.0.1:8082
   answer_timeout_seconds: 45.0
+  # Answers in a different voice from the safety cues (tts.model_path), so they're easy to tell apart.
+  voice_model_path: models/piper/en_US-ryan-medium.onnx
 tts:
   enabled: true
   backend: piper

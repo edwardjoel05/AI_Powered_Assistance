@@ -122,3 +122,103 @@ def test_dashboard_local_question_authorization_and_answer():
             assert "chair" in json.load(response)["answer"]
     finally:
         dashboard.stop()
+
+
+# --- Answers and safety cues: the cue goes first, the answer is never lost ---
+
+def _speaking_assistant(monkeypatch, busy, timeout=0.5):
+    """A LocalAssistant with a fake speaker; returns it and the list of
+    sentences that played to the end."""
+    import src.local_assistant as la
+    played = []
+
+    class FakePlayer:
+        def __init__(self, _sink, _rate):
+            self.stopped = False
+            self.data = []
+
+        def write(self, audio):
+            if self.stopped:
+                raise BrokenPipeError("player stopped")
+            self.data.append(audio)
+
+        def close(self):
+            played.append(b"".join(self.data).decode())
+
+        def stop(self):
+            self.stopped = True
+
+    monkeypatch.setattr(la, "_PulsePlayer", FakePlayer)
+    monkeypatch.setattr(la, "SAFETY_SETTLE_SECONDS", 0.01)
+    assistant = LocalAssistant({"enabled": True, "safety_resume_timeout_seconds": timeout},
+                               {"model_path": "voice.onnx"}, safety_busy=busy)
+    assistant._speaker_sink = "speaker"
+    assistant._load_voice = lambda: 22050
+    assistant._audio_chunks = lambda text: iter([text.encode()])
+    return assistant, played
+
+
+def _busy_for(calls):
+    """safety_busy that reports a cue playing for the first `calls` checks."""
+    state = {"n": 0}
+
+    def busy():
+        state["n"] += 1
+        return state["n"] <= calls
+    return busy
+
+
+def test_answer_without_a_cue_is_spoken_at_once(monkeypatch):
+    assistant, played = _speaking_assistant(monkeypatch, busy=lambda: False)
+    start = time.monotonic()
+    assistant._say_sentence("There is a door ahead.")
+    assert played == ["There is a door ahead."]
+    assert time.monotonic() - start < 0.05
+
+
+def test_cue_while_the_answer_is_coming_does_not_lose_it(monkeypatch):
+    # Nov 20: "person ahead" fired while the model was thinking, and the whole
+    # answer was silently dropped.
+    assistant, played = _speaking_assistant(monkeypatch, busy=_busy_for(5))
+    assistant.interrupt_for_safety()
+    assistant._say_sentence("You are in a kitchen.")
+    assert played == ["You are in a kitchen."]
+    assert not assistant._interrupt.is_set()
+
+
+def test_sentence_cut_off_by_a_cue_is_said_again(monkeypatch):
+    assistant, played = _speaking_assistant(monkeypatch, busy=lambda: False)
+    attempts = {"n": 0}
+
+    def chunks(_text):
+        attempts["n"] += 1
+        yield b"The pot "
+        if attempts["n"] == 1:
+            assistant.interrupt_for_safety()  # stops the player: next write breaks
+        yield b"is on your right."
+    assistant._audio_chunks = chunks
+    assistant._say_sentence("The pot is on your right.")
+    assert attempts["n"] == 2
+    assert played == ["The pot is on your right."]
+
+
+def test_broken_pipe_without_a_cue_is_still_an_error(monkeypatch):
+    assistant, _played = _speaking_assistant(monkeypatch, busy=lambda: False)
+
+    def chunks(_text):
+        assistant._player.stopped = True  # speaker died on its own
+        yield b"Hello."
+    assistant._audio_chunks = chunks
+    with pytest.raises(BrokenPipeError):
+        assistant._say_sentence("Hello.")
+
+
+def test_answer_is_dropped_when_cues_never_stop(monkeypatch):
+    assistant, played = _speaking_assistant(monkeypatch, busy=lambda: True, timeout=0.05)
+    assistant.interrupt_for_safety()
+    assistant._say_sentence("First sentence.")
+    start = time.monotonic()
+    assistant._say_sentence("Second sentence.")
+    assert played == []
+    assert assistant._answer_dropped
+    assert time.monotonic() - start < 0.02  # the rest of the answer doesn't wait again

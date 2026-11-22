@@ -281,6 +281,9 @@ def run_loop(args: argparse.Namespace) -> int:
             local_cfg.update(config.get("local_assistant") or {})
             voice_cfg = dict(tts_cfg)
             voice_cfg["enabled"] = tts_enabled
+            # Answers may use their own voice, so they're easy to tell from cues.
+            if local_cfg.get("voice_model_path"):
+                voice_cfg["model_path"] = local_cfg["voice_model_path"]
             if voice_cfg.get("model_path"):
                 voice_cfg["model_path"] = str((V0_3_ROOT / voice_cfg["model_path"]).resolve())
             cloud = LocalAssistant(local_cfg, voice_cfg, safety_busy=lambda: bool(tts and tts.is_busy))
@@ -594,8 +597,9 @@ def run_loop(args: argparse.Namespace) -> int:
                     frame_w = frame.shape[1]
                     candidate = cue_policy.evaluate(detections, frame_w)
                     if candidate is not None and tts is not None:
-                        cloud.interrupt_for_safety()
+                        # Only a cue that will really be spoken may pause an answer.
                         if tts.speak(candidate.phrase):
+                            cloud.interrupt_for_safety()
                             cue_policy.mark_spoken(candidate)
                             cue_count += 1
 
