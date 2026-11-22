@@ -296,6 +296,21 @@ def run_loop(args: argparse.Namespace) -> int:
         cloud = CloudAssistant(cloud_cfg)
     cloud.start()
     cloud_start_status = cloud.status()
+
+    recorder = None
+    recording_cfg = config.get("recording") or {}
+    if recording_cfg.get("enabled", False):
+        try:
+            from src.frame_recorder import FrameRecorder
+            recorder = FrameRecorder(
+                recording_cfg.get("dir", "~/apa-recordings"),
+                interval_seconds=float(recording_cfg.get("interval_seconds", 2.0)),
+                jpeg_quality=int(recording_cfg.get("jpeg_quality", 90)),
+                min_free_gb=float(recording_cfg.get("min_free_gb", 5.0)),
+            )
+            print(f"Recording a frame every {recorder.interval:g} s to {recorder.folder}", flush=True)
+        except Exception as exc:
+            print(f"Frame recording unavailable: {exc}", flush=True)
     print(
         f"Cloud assistant: {cloud_start_status.state} "
         f"({cloud_start_status.detail})"
@@ -561,6 +576,9 @@ def run_loop(args: argparse.Namespace) -> int:
                         frame_height=frame.shape[0],
                         config=relevance_cfg,
                     )
+                    if recorder is not None:
+                        recorder.offer(frame, translated_detections, last_detections,
+                                       frame_index=camera_frame_count)
                     last_result_ms = float(result["inference_ms"])
                     last_det_count = len(last_detections)
                     last_heavy_t = now_gate
@@ -601,6 +619,8 @@ def run_loop(args: argparse.Namespace) -> int:
                         if tts.speak(candidate.phrase):
                             cloud.interrupt_for_safety()
                             cue_policy.mark_spoken(candidate)
+                            if recorder is not None:
+                                recorder.note_cue(candidate.phrase)
                             cue_count += 1
 
                 processed_count += 1
@@ -764,6 +784,9 @@ def run_loop(args: argparse.Namespace) -> int:
         cloud.close()
         if scene_publisher is not None:
             scene_publisher.close()
+        if recorder is not None:
+            recorder.close()
+            print(f"Recorded {recorder.saved} frames to {recorder.folder} ({recorder.dropped} dropped)", flush=True)
         physical_button.close()
         if web_dashboard is not None:
             web_dashboard.stop()
