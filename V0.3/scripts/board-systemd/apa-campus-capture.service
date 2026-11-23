@@ -1,0 +1,25 @@
+# Campus photo capture for LFM3 LoRA training (Nov 2026). Replaces the vest program while
+# on; switch with scripts/campus_mode.sh on|off. Not enabled by default.
+[Unit]
+Description=APA campus photo capture (instead of the vest program)
+After=nvargus-daemon.service multi-user.target
+Conflicts=apa-v03.service apa-local-assistant.service apa-local-llm.service
+
+[Service]
+Type=simple
+User=aditano
+Group=aditano
+PAMName=login
+Environment=HOME=/home/aditano
+Environment=USER=aditano
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=PYTHONUNBUFFERED=1
+WorkingDirectory=/home/aditano/AI_Powered_Assistance/V0.3
+# nvargus and PulseAudio need a moment after boot
+ExecStartPre=/bin/sleep 15
+ExecStart=/home/aditano/AI_Powered_Assistance/V0.3/.venv/bin/python scripts/campus_capture.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
