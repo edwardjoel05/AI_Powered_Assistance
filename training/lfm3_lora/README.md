@@ -14,7 +14,8 @@ On the board (from the Mac: `ssh -o HostKeyAlias=jetson-second aditano@192.168.5
 
 ```bash
 cd ~/AI_Powered_Assistance/V0.3
-scripts/campus_mode.sh on        # capture instead of the vest; survives reboots
+scripts/campus_mode.sh arm       # capture from the next power-on (what we did Nov 23)
+scripts/campus_mode.sh on        # capture now and after every boot
 scripts/campus_mode.sh status    # photos so far, battery, last log lines
 scripts/campus_mode.sh off       # back to the normal vest
 ```
@@ -42,9 +43,10 @@ rsync -a -e 'ssh -o HostKeyAlias=jetson-second' aditano@192.168.55.1:campus-phot
 $PY select_frames.py data/raw/session*          # ~600 photos: ~500 train, ~100 test
 ```
 
-- The view is the vest's current camera crop (`mode4`). If the vest switches to the full
-  sensor, use `--view full`. **Decide before labelling**, because answers must only
-  mention what's in the view the model will see.
+- The view is the full sensor (`full`, 640×481), matching the vest since Nov 23
+  (`V0.3/config.yaml` camera 1640×1232). If the vest goes back to the 1280×720 crop,
+  use `--view mode4`, **before labelling**: answers must only mention what's in the
+  view the model will see.
 - `--add` adds a later day's sessions without touching photos that are already labelled.
 
 ## 3. Labels (a separate Claude session)

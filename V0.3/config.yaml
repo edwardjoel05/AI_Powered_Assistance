@@ -2,8 +2,8 @@
 camera:
   source: csi0
   device_index: 0
-  width: 1280
-  height: 720
+  width: 1640
+  height: 1232
   fps: 30
 model:
   backend: coco

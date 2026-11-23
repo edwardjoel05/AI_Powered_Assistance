@@ -32,9 +32,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 V03 = Path(__file__).resolve().parents[1]
-for p in (str(V03), str(V03.parent)):
-    if p not in sys.path:
-        sys.path.insert(0, p)
+# The venv's OpenCV has no GStreamer, so it can't open the CSI camera; JetPack's system
+# OpenCV can. run_live.sh puts it first on PYTHONPATH for the vest; do the same here.
+SYSTEM_DIST = "/usr/lib/python3.10/dist-packages"
+for p in (str(V03.parent), str(V03), SYSTEM_DIST):  # SYSTEM_DIST ends up first
+    while p in sys.path:  # it may already be there, but after the venv's packages
+        sys.path.remove(p)
+    sys.path.insert(0, p)
 
 STOP_HOLD_SECONDS = 3.0
 LOW_BATTERY_PERCENT = 12.0

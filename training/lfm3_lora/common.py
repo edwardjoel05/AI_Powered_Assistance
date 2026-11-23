@@ -23,7 +23,7 @@ VIEWS = {
     "mode4": (0.1098, 0.2078, 0.7805, 0.5844),
     "full": (0.0, 0.0, 1.0, 1.0),
 }
-DEFAULT_VIEW = os.environ.get("APA_LORA_VIEW", "mode4")
+DEFAULT_VIEW = os.environ.get("APA_LORA_VIEW", "full")  # vest switched to full sensor Nov 23
 
 
 def vest_view(image, view: str = DEFAULT_VIEW):
