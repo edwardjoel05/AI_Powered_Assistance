@@ -2,6 +2,8 @@
 
   python make_check_page.py train-000.jsonl          # -> data/labels/check-train-000.html
   python make_check_page.py train-000.jsonl --kinds walking find   # only these kinds
+  python make_check_page.py "train-fast-*.jsonl" train-000.jsonl --match "stairs?|curb|road" \
+      --name hazards --per-page 100        # several files, only answers matching, in pages
 
 Ted was at every spot, so he knows where the curb, the stairs and the doors really are;
 the labeller only has the photo. Walking and find answers come first (where the style
@@ -12,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import re
 
 from common import DATA, read_jsonl
 
@@ -71,15 +74,27 @@ document.addEventListener('input',refresh);refresh();
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("file", help="a labels file in data/labels/, e.g. train-000.jsonl")
+    ap.add_argument("files", nargs="+", help="labels files in data/labels/ (globs allowed), e.g. train-000.jsonl")
     ap.add_argument("--kinds", nargs="*", help="only these question kinds")
+    ap.add_argument("--match", help="only answers matching this regex (case-insensitive)")
+    ap.add_argument("--name", help="page name (default: the file name)")
+    ap.add_argument("--per-page", type=int, default=0, help="split into pages of this many answers")
     args = ap.parse_args()
     labels = DATA / "labels"
-    rows = read_jsonl(labels / args.file)
+    rows = [r for f in args.files for p in sorted(labels.glob(f)) for r in read_jsonl(p)]
     if args.kinds:
         rows = [r for r in rows if r["kind"] in args.kinds]
-    rows.sort(key=lambda r: ORDER.get(r["kind"], 9))
-    name = args.file.removesuffix(".jsonl")
+    if args.match:
+        rows = [r for r in rows if re.search(args.match, r["answer"], re.I)]
+    rows.sort(key=lambda r: (ORDER.get(r["kind"], 9), r["id"]))
+    name = args.name or args.files[0].removesuffix(".jsonl")
+    size = args.per_page or len(rows) or 1
+    for k in range(0, max(len(rows), 1), size):
+        page = f"{name}-{k // size + 1}" if args.per_page else name
+        write_page(labels, page, rows[k:k + size])
+
+
+def write_page(labels, name: str, rows: list[dict]) -> None:
     items = []
     for i, r in enumerate(rows):
         e = {k: html.escape(str(r[k])) for k in ("id", "question", "answer", "kind")}
