@@ -31,6 +31,11 @@ def test_thin_evenly_keeps_keepers_and_hits_target():
     assert {"s3", "s97"} <= {f["id"] for f in out}
 
 
+def test_warmup_static_is_skipped():
+    fs = frames(30)
+    assert [f["id"] for f in sf.drop_warmup(fs, 20)][0] == "s20"
+
+
 def test_blur_filter_keeps_keepers():
     fs = frames(10, keepers={0})
     for f in fs:

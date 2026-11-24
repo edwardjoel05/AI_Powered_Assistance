@@ -59,6 +59,12 @@ def load_frames(sessions: list[Path]) -> list[dict]:
     return frames
 
 
+def drop_warmup(frames: list[dict], seconds: float) -> list[dict]:
+    """The camera gives coloured static for ~17 s after it starts (seen Nov 24). Static
+    scores as very *sharp*, so it must go before the blur filter."""
+    return [f for f in frames if f["run_seconds"] >= seconds]
+
+
 def drop_blurry(frames: list[dict], quantile: float, floor: float) -> list[dict]:
     """Per session, drop frames below max(floor, the session's `quantile` sharpness)."""
     out = []
@@ -116,6 +122,8 @@ def main() -> None:
     ap.add_argument("--target", type=int, default=600)
     ap.add_argument("--test-fraction", type=float, default=0.15)
     ap.add_argument("--block-minutes", type=float, default=3.0)
+    ap.add_argument("--warmup-seconds", type=float, default=20.0,
+                    help="skip the start of each session (camera static)")
     ap.add_argument("--blur-quantile", type=float, default=0.25,
                     help="drop the blurriest this share of each session")
     ap.add_argument("--blur-floor", type=float, default=40.0, help="always drop below this sharpness")
@@ -145,6 +153,8 @@ def main() -> None:
 
     frames = load_frames(args.sessions)
     print(f"{len(frames)} frames in {len(args.sessions)} session(s)")
+    frames = drop_warmup(frames, args.warmup_seconds)
+    print(f"{len(frames)} after skipping the first {args.warmup_seconds:g} s of each session")
     frames = drop_blurry(frames, args.blur_quantile, args.blur_floor)
     print(f"{len(frames)} after the blur filter")
     hashes = {}
