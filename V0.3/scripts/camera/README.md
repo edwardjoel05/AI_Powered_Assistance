@@ -12,5 +12,8 @@ sha256 c6b8caff…38ec). Install on the board:
 
 Undo: delete the file and restart nvargus-daemon. nvargus logs "Invalid isp config
 attribute: em.*" for a few lines on R36; those lines are ignored and the fix still works.
-The remote-control test showed the lens also passes infrared, so strong sunlight may
-still shift colours a little.
+The module is a Waveshare IMX219-160 IR-CUT (Amazon B08RBVTLGH, 162° FOV). Its IR-cut
+filter is controlled by the unlabeled "IO" pad (small plated hole beside the lens holder,
+between the two big 3.3 V screw rings). Tested Nov 23: left unconnected it sits low, so
+the filter is in DAY mode (IR blocked), which is what we want. Pulling it to 3.3 V through
+330 ohm clicks the filter into night mode and the image turns purple. Don't connect it.
