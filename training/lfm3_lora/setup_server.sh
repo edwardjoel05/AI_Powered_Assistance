@@ -34,7 +34,8 @@ source "$LORA_HOME/venv/bin/activate"
 # PyTorch wheel matching the driver: cu128 needs a 12.8+ driver, else cu126, else cu124.
 if [ "${cuda_major:-0}" -ge 128 ]; then idx=cu128; elif [ "${cuda_major:-0}" -ge 126 ]; then idx=cu126; else idx=cu124; fi
 "$UV" pip install torch torchvision --index-url "https://download.pytorch.org/whl/$idx"
-"$UV" pip install -U transformers peft accelerate pillow huggingface_hub safetensors sentencepiece numpy
+# No -U: it would replace the matched torch with PyPI's latest and break torchvision.
+"$UV" pip install transformers peft accelerate pillow huggingface_hub safetensors sentencepiece numpy
 
 echo "== llama.cpp (converter only)"
 if [ ! -d "$LORA_HOME/llama.cpp" ]; then
@@ -51,8 +52,10 @@ from PIL import Image
 mid = sys.argv[1]
 print("torch", torch.__version__, "cuda", torch.cuda.is_available(), "| transformers", transformers.__version__, "| peft", peft.__version__)
 t = time.time()
-proc = AutoProcessor.from_pretrained(mid)
-model = AutoModelForImageTextToText.from_pretrained(mid, dtype=torch.bfloat16, device_map="cuda")
+rev = "23387beda43c60310348e83e25f78f33c3140d3a" if mid == "LiquidAI/LFM3-VL-2B" else None  # reviewed custom code
+proc = AutoProcessor.from_pretrained(mid, revision=rev, trust_remote_code=True)
+model = AutoModelForImageTextToText.from_pretrained(mid, revision=rev, trust_remote_code=True,
+                                                    dtype=torch.bfloat16, device_map="cuda")
 print(f"loaded in {time.time()-t:.0f}s; {sum(p.numel() for p in model.parameters())/1e9:.2f}B params; "
       f"GPU memory {torch.cuda.memory_allocated()/1e9:.1f} GB")
 img = Image.new("RGB", (640, 360), (120, 160, 200))

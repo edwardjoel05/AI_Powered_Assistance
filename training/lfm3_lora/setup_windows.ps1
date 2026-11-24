@@ -20,11 +20,18 @@ $uv = "$HOME\.local\bin\uv.exe"
 if (-not (Test-Path $uv)) { powershell -ExecutionPolicy Bypass -c "irm https://astral.sh/uv/install.ps1 | iex" }
 if (-not (Test-Path ".\venv")) { & $uv venv --python 3.11 .\venv }
 $py = ".\venv\Scripts\python.exe"
+function Assert-Ok($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed (exit $LASTEXITCODE)" } }
 & $uv pip install --python $py torch torchvision --index-url "https://download.pytorch.org/whl/$idx"
-& $uv pip install --python $py -U transformers peft accelerate pillow huggingface_hub safetensors sentencepiece numpy
+Assert-Ok "torch install"
+# No -U here: upgrading would swap the CUDA torch for PyPI's CPU-only Windows build.
+& $uv pip install --python $py transformers peft accelerate pillow huggingface_hub safetensors sentencepiece numpy
+Assert-Ok "transformers/peft install"
+& $py -c "import torch, torchvision, sys; print('torch', torch.__version__, 'cuda', torch.version.cuda); sys.exit(0 if torch.cuda.is_available() else 1)"
+Assert-Ok "CUDA check (torch can't see the GPU; is it the CPU-only build?)"
 
 Write-Host "== model download + load test"
 & $py check_model.py
+Assert-Ok "model load test"
 Write-Host "== done. Next (in this folder):"
 Write-Host '  $env:HF_HOME = "$PWD\hf"; $env:CUDA_VISIBLE_DEVICES = "0"'
 Write-Host '  .\venv\Scripts\python.exe train_lora.py --data data --out runs\smoke --max-steps 20'

@@ -22,6 +22,8 @@ import sys
 from pathlib import Path
 
 MODEL_ID = "LiquidAI/LFM3-VL-2B"
+# The repo's model and processor are custom code (trust_remote_code); this is the reviewed revision.
+MODEL_REVISION = "23387beda43c60310348e83e25f78f33c3140d3a"
 FROZEN_PARTS = re.compile(r"vision|visual|image|projector|multi_modal|mm_|lm_head|embed", re.I)
 
 
@@ -92,6 +94,8 @@ def main() -> int:
     ap.add_argument("--data", type=Path, required=True, help="folder with sft/ and views/")
     ap.add_argument("--out", type=Path, default=Path("runs/lora"))
     ap.add_argument("--model", default=MODEL_ID)
+    ap.add_argument("--revision", default=MODEL_REVISION,
+                    help="model repo commit; the repo runs custom code, so keep it pinned")
     ap.add_argument("--rank", type=int, default=16)
     ap.add_argument("--alpha", type=int, default=32)
     ap.add_argument("--dropout", type=float, default=0.05)
@@ -124,8 +128,9 @@ def main() -> int:
     from transformers import (AutoModelForImageTextToText, AutoProcessor, EarlyStoppingCallback, Trainer,
                               TrainingArguments)
 
-    processor = AutoProcessor.from_pretrained(args.model)
-    model = AutoModelForImageTextToText.from_pretrained(args.model, dtype=torch.bfloat16, device_map="cuda")
+    processor = AutoProcessor.from_pretrained(args.model, revision=args.revision, trust_remote_code=True)
+    model = AutoModelForImageTextToText.from_pretrained(args.model, revision=args.revision, trust_remote_code=True,
+                                                        dtype=torch.bfloat16, device_map="cuda")
     targets = language_lora_targets(model)
     kinds = sorted({t.rsplit(".", 1)[-1] for t in targets})
     print(f"LoRA on {len(targets)} language-model layers: {kinds}")
@@ -141,7 +146,8 @@ def main() -> int:
         output_dir=str(args.out), per_device_train_batch_size=args.batch,
         per_device_eval_batch_size=args.batch, gradient_accumulation_steps=args.grad_accum,
         learning_rate=args.lr, num_train_epochs=args.epochs, max_steps=args.max_steps,
-        lr_scheduler_type="cosine", warmup_ratio=0.05, weight_decay=0.0, bf16=True,
+        # transformers 5 dropped warmup_ratio; a float < 1 in warmup_steps is the same 5% ratio.
+        lr_scheduler_type="cosine", warmup_steps=0.05, weight_decay=0.0, bf16=True,
         gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
         logging_steps=5, eval_strategy="steps" if val else "no", eval_steps=args.eval_steps,
         save_strategy="steps", save_steps=args.eval_steps,
