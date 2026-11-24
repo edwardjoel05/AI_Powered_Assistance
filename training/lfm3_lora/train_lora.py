@@ -4,6 +4,10 @@
   python train_lora.py ... --max-steps 20                                 # smoke test
   python train_lora.py --data data --dry-run                              # no model: show one example
 
+One GPU is plenty for a 2B model (pick it with CUDA_VISIBLE_DEVICES=0). With 4 GPUs, run
+different settings side by side instead, e.g. --rank 8 / --rank 16 / --lr 5e-5, each on
+its own GPU and --out folder, then compare them with eval_gguf.py.
+
 Only the language model gets LoRA layers; the vision encoder and projector stay frozen,
 so the vest keeps its mmproj file and only a small adapter is added. The loss covers the
 answer only (the system prompt, photo and question are masked), with images resized
@@ -97,6 +101,10 @@ def main() -> int:
     ap.add_argument("--grad-accum", type=int, default=4)
     ap.add_argument("--max-length", type=int, default=2048)
     ap.add_argument("--max-steps", type=int, default=-1)
+    ap.add_argument("--eval-steps", type=int, default=20,
+                    help="check validation loss this often (optimizer steps)")
+    ap.add_argument("--patience", type=int, default=3,
+                    help="stop after this many checks without a better validation loss")
     ap.add_argument("--seed", type=int, default=3)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -111,7 +119,8 @@ def main() -> int:
 
     import torch
     from peft import LoraConfig, get_peft_model
-    from transformers import AutoModelForImageTextToText, AutoProcessor, Trainer, TrainingArguments
+    from transformers import (AutoModelForImageTextToText, AutoProcessor, EarlyStoppingCallback, Trainer,
+                              TrainingArguments)
 
     processor = AutoProcessor.from_pretrained(args.model)
     model = AutoModelForImageTextToText.from_pretrained(args.model, dtype=torch.bfloat16, device_map="cuda")
@@ -132,11 +141,15 @@ def main() -> int:
         learning_rate=args.lr, num_train_epochs=args.epochs, max_steps=args.max_steps,
         lr_scheduler_type="cosine", warmup_ratio=0.05, weight_decay=0.0, bf16=True,
         gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False},
-        logging_steps=5, eval_strategy="epoch" if val else "no", save_strategy="epoch",
+        logging_steps=5, eval_strategy="steps" if val else "no", eval_steps=args.eval_steps,
+        save_strategy="steps", save_steps=args.eval_steps,
         save_total_limit=3, load_best_model_at_end=bool(val), metric_for_best_model="eval_loss",
         report_to="none", remove_unused_columns=False, dataloader_num_workers=2, seed=args.seed)
+    # Train lightly: keep the checkpoint with the best validation loss and stop once it
+    # stops improving, so the model learns the style without forgetting everything else.
+    callbacks = [EarlyStoppingCallback(early_stopping_patience=args.patience)] if val else []
     trainer = Trainer(model=model, args=targs, train_dataset=train, eval_dataset=val or None,
-                      data_collator=collator)
+                      data_collator=collator, callbacks=callbacks)
     trainer.train()
     final = args.out / "adapter"
     model.save_pretrained(final)

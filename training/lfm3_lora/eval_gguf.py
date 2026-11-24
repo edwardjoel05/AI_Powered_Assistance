@@ -40,8 +40,8 @@ def ask(url: str, messages: list[dict]) -> str:
         return json.load(r)["choices"][0]["message"]["content"] or ""
 
 
-def run(name: str, url: str, data: Path, limit: int) -> None:
-    rows = read_jsonl(data / "labels" / "test.jsonl")[: limit or None]
+def run(name: str, url: str, data: Path, limit: int, labels: str = "test.jsonl") -> None:
+    rows = read_jsonl(data / "labels" / labels)[: limit or None]
     out_dir = data / "eval"
     out_dir.mkdir(exist_ok=True)
     with open(out_dir / f"{name}.jsonl", "w", encoding="utf-8") as out:
@@ -105,13 +105,15 @@ def main() -> None:
     ap.add_argument("--pair", nargs=2, metavar=("A", "B"))
     ap.add_argument("--tally", nargs=2, metavar=("A", "B"))
     ap.add_argument("--data", type=Path, default=DATA)
+    ap.add_argument("--labels", default="test.jsonl",
+                    help="questions + reference answers in data/labels/ (e.g. train-style.jsonl for a baseline look)")
     args = ap.parse_args()
     if args.tally:
         tally(*args.tally, args.data)
     elif args.pair:
         pair(*args.pair, args.data)
     elif args.name:
-        run(args.name, args.url, args.data, args.limit)
+        run(args.name, args.url, args.data, args.limit, args.labels)
     else:
         ap.error("give --name or --pair")
 

@@ -86,6 +86,8 @@ def main() -> int:
     labels, sel = args.data / "labels", args.data / "selected"
     split_ids = {s: set((sel / f"{s}.txt").read_text().split()) if (sel / f"{s}.txt").exists() else None
                  for s in ("train", "test")}
+    if (sel / "extra.txt").exists() and split_ids["train"] is not None:
+        split_ids["train"] |= set((sel / "extra.txt").read_text().split())  # non-campus photos train too
     errors: list[str] = []
 
     if args.round1:

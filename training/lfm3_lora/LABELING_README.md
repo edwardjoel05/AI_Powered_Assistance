@@ -20,7 +20,9 @@ All paths are relative to this folder:
 | `data/selected/train.txt` | Photo ids to label for training, one per line, in order |
 | `data/selected/test.txt` | Photo ids kept for the final test (label them last, in Part 3) |
 | `questions.txt` | Bank of real questions, grouped by kind |
-| `STYLE_TED.md` | Ted's own notes on answer style, if he added it. It overrides this file where they differ. |
+| `data/labels/STYLE.md` | **The style Ted chose in the two style rounds (Nov 24), and the fact lessons from his corrections. It overrides this file where they differ. Read it first.** |
+| `data/labels/train-style.jsonl` | Ted's 40 picked answers (style rounds), already training labels |
+| `data/selected/extra.txt`, `data/labels/extra_g3_notes.jsonl` | 74 non-campus photos (Part 2b) and their existing reference answers |
 | `data/labels/` | Where you write (create it if missing) |
 | `check_labels.py` | Rule checker; must print `OK` before a batch counts as done |
 
@@ -94,7 +96,7 @@ The photo comes with the line "This is the current camera frame from the user's 
   meaning.
 - The `kind` field must be one of: `general`, `walking`, `reading`, `find`, `people`, `seating`.
 
-## Part 1: style round (30 photos × 3 candidates)
+## Part 1: style round (done Nov 24: two rounds of 20, see STYLE.md)
 
 1. Pick 30 photos: `$PY -c "import random;ids=open('data/selected/train.txt').read().split();print('\n'.join(random.Random(0).sample(ids,30)))"`
 2. Write **one question per photo**, spreading the kinds across the 30: about 8 general,
@@ -133,6 +135,24 @@ The photo comes with the line "This is the current camera frame from the user's 
 - Every ~5 batches, show Ted 5 random answers with their photo ids for a spot check.
 - Photos to skip (black, fully blurred, a finger over the lens, or something private):
   leave them out and list their ids in `data/labels/skipped.txt` with a reason.
+
+## Part 2b: non-campus photos (keeps the model good at everything else)
+
+The 74 ids in `data/selected/extra.txt` (`xg3_*`) are homes, streets, shops and signs
+from other cameras. Label them like the campus photos, about 3-4 questions each, in
+`data/labels/train-extra-g3.jsonl`. `extra_g3_notes.jsonl` has one question per photo with
+a reference answer written by a person: include that question, and use the reference as
+a fact check, but write the answer in STYLE.md's style.
+
+## Fact check by Ted (every batch, walking and find first)
+
+After a batch passes `check_labels.py`, build Ted's check page:
+`$PY make_check_page.py train-000.jsonl` → `data/labels/check-train-000.html`. Ted marks
+each answer Right / Wrong / Not sure and downloads `check_train-000.json` (to Downloads).
+Rewrite every Wrong answer from his note, drop or soften the Not sure ones ("I can't
+tell…"), and run `check_labels.py` again. If Ted marks more than ~3 of 25 photos wrong,
+stop and update STYLE.md's fact lessons before the next batch. The test answers
+(Part 3) get the same check: they are the yardstick.
 
 ## Part 3: test photos
 
