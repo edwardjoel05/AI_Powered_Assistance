@@ -1,4 +1,5 @@
-"""Build pick.html from round1.jsonl so Ted can choose the best of 3 answers per question.
+"""Build pick.html from round1.jsonl (or pick<N>.html from round<N>.jsonl with --round N)
+so Ted can choose the best candidate answer per question.
 
   python make_pick_page.py            # writes data/labels/pick.html; open it in a browser
 
@@ -8,6 +9,7 @@ answer and Ted's note for each question); give that file to the labelling sessio
 """
 from __future__ import annotations
 
+import argparse
 import html
 import random
 
@@ -38,7 +40,7 @@ button{font-size:16px;padding:8px 14px;border-radius:8px;border:1px solid var(--
 Picks are kept in this browser if you close the page.</div></header>
 __ITEMS__
 <script>
-const KEY='apa-round1-picks';
+const KEY='apa-round__ROUND__-picks';
 function load(){try{return JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){return {}}}
 function store(s){try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
 function collect(){const out={};document.querySelectorAll('.q').forEach(q=>{
@@ -51,7 +53,7 @@ function save(){const s=collect();const rows=[];document.querySelectorAll('.q').
   rows.push({id:q.dataset.id,question:q.dataset.question,picked_style:v.style||null,
     picked_answer:r?r.dataset.answer:null,note:v.note||''})});
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,1)],{type:'application/json'}));
-  a.download='round1_picks.json';a.click()}
+  a.download='round__ROUND___picks.json';a.click()}
 const saved=load();document.querySelectorAll('.q').forEach(q=>{const v=saved[q.dataset.key];if(!v)return;
   if(v.style){const r=q.querySelector('input[value="'+CSS.escape(v.style)+'"]');if(r)r.checked=true}
   q.querySelector('textarea').value=v.note||''});
@@ -60,8 +62,11 @@ document.addEventListener('input',refresh);refresh();
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--round", type=int, default=1, help="reads round<N>.jsonl")
+    n = ap.parse_args().round
     labels = DATA / "labels"
-    rows = read_jsonl(labels / "round1.jsonl")
+    rows = read_jsonl(labels / f"round{n}.jsonl")
     rng = random.Random(1)
     items = []
     for i, r in enumerate(rows):
@@ -79,8 +84,9 @@ def main() -> None:
             f'<div><div class="ask">{i + 1}. “{html.escape(r["question"])}”</div>'
             f'<div class="kind">{html.escape(r["kind"])} &middot; {html.escape(r["id"])}</div>{opts}'
             f'<textarea placeholder="note (optional)"></textarea></div></div>')
-    out = labels / "pick.html"
-    out.write_text(PAGE.replace("__ITEMS__", "\n".join(items)), encoding="utf-8")
+    out = labels / ("pick.html" if n == 1 else f"pick{n}.html")
+    page = PAGE.replace("__ROUND__", str(n)).replace("__ITEMS__", "\n".join(items))
+    out.write_text(page.replace("<b>Pick the answer", f"<b>Round {n}: pick the answer"), encoding="utf-8")
     print(f"{out}  ({len(rows)} questions)")
 
 

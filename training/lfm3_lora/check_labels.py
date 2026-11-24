@@ -1,7 +1,7 @@
 """Check the written answers before training. Exit code 1 if anything must be fixed.
 
   python check_labels.py                 # data/labels/train-*.jsonl and test.jsonl
-  python check_labels.py --round1        # data/labels/round1.jsonl (3 candidates each)
+  python check_labels.py --round 1       # data/labels/round1.jsonl (2-5 candidates each)
 
 Each label line: {"id", "question", "answer", "kind"}. The rules mirror what the vest's
 answers must be (see LABELING_README.md): one or two short spoken sentences, no
@@ -69,8 +69,8 @@ def check_rows(rows: list[dict], where: str, ids: set[str] | None, round1: bool)
         if r["kind"] not in KINDS:
             errors.append(f"{at}: kind '{r['kind']}' not one of {sorted(KINDS)}")
         answers = [c.get("answer", "") for c in r["candidates"]] if round1 else [r["answer"]]
-        if round1 and len(answers) != 3:
-            errors.append(f"{at}: needs exactly 3 candidates")
+        if round1 and not 2 <= len(answers) <= 5:
+            errors.append(f"{at}: needs 2 to 5 candidates")
         for a in answers:
             for p in answer_problems(a):
                 errors.append(f"{at}: {p}: {a!r}")
@@ -79,7 +79,8 @@ def check_rows(rows: list[dict], where: str, ids: set[str] | None, round1: bool)
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--round1", action="store_true")
+    ap.add_argument("--round1", action="store_true", help="same as --round 1")
+    ap.add_argument("--round", type=int, default=0, help="check data/labels/round<N>.jsonl (style rounds)")
     ap.add_argument("--data", type=Path, default=DATA)
     args = ap.parse_args()
     labels, sel = args.data / "labels", args.data / "selected"
@@ -88,9 +89,12 @@ def main() -> int:
     errors: list[str] = []
 
     if args.round1:
-        rows = read_jsonl(labels / "round1.jsonl")
-        errors += check_rows(rows, "round1.jsonl", split_ids["train"], round1=True)
-        print(f"round1: {len(rows)} questions on {len({r.get('id') for r in rows})} photos")
+        args.round = 1
+    if args.round:
+        name = f"round{args.round}.jsonl"
+        rows = read_jsonl(labels / name)
+        errors += check_rows(rows, name, split_ids["train"], round1=True)
+        print(f"{name}: {len(rows)} questions on {len({r.get('id') for r in rows})} photos")
     else:
         files = sorted(labels.glob("train-*.jsonl"))
         train = []
