@@ -26,11 +26,13 @@
 ## Next steps
 1. **Ted wears the vest:** about 10 questions in a few spots. Turns are saved in
    `local_assistant/data/vest_turns/` on the board, for review.
-2. **Optional: retrain v2.** The data is `lfm3-lora-data-v2-2026-11-24.tgz` in OneDrive. On the
-   lab PC, run `train_lora.py --data data --out runs\r16_v2` (about 11 min) and zip it into
-   OneDrive. On the Mac: convert, merge, `eval_gguf.py --name r16v2` on `test.jsonl`, A/B
-   against `campus` (r16). The better one goes on the vest. Expect a small gain, mostly on
-   stairs; this is worth more after more labels are fixed.
+2. **Done Nov 24: v2 retrain = no gain; r16 stays on the vest.** r16_v2 (same settings, v2 labels;
+   val loss 0.964 vs 0.966) answered the 396 test questions; blind A/B vs r16 (2 Claude judges,
+   only the 353 differing answers judged, 43 identical = ties): r16 76, v2 75, tie 245. Stairs/
+   curb/railing questions: 49 vs 53. Wrong-and-matters answers: r16 3, v2 8. Files:
+   `runs/r16_v2/`, `data/eval/r16v2.jsonl`, `verdicts_campus_vs_r16v2.jsonl`. Lesson: fixing 9
+   labels by hand is too small to move the model; the stair/distance errors need a bigger signal
+   (step 4).
 3. **Optional checks:**
    - `data/labels/check-hazards-2.html` and `check-hazards-3.html`. Mark only the wrong
      answers; unmarked means right.
