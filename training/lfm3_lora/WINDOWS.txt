@@ -1,0 +1,18 @@
+Training on the Windows lab PC (GPUs in the PC, internet on, no admin needed)
+
+1. Copy lfm3-lora-data-2026-11-24.tgz to the Desktop. Open PowerShell:
+     cd $HOME\Desktop
+     tar xzf lfm3-lora-data-2026-11-24.tgz
+     cd lfm3_lora
+2. Setup, once (~10-15 min: Python, PyTorch, the model):
+     powershell -ExecutionPolicy Bypass -File setup_windows.ps1
+   It ends with a test answer and "language-model Linear layer kinds".
+3. Smoke test (~2 min):
+     $env:HF_HOME = "$PWD\hf"; $env:CUDA_VISIBLE_DEVICES = "0"
+     .\venv\Scripts\python.exe train_lora.py --data data --out runs\smoke --max-steps 20
+   CHECK: the line "loss is computed on:" must show only the answer, the same text as
+   "expected answer:" under it. If it also shows the question or system prompt, stop.
+4. Full run (~15-30 min):
+     .\venv\Scripts\python.exe train_lora.py --data data --out runs\r16
+5. Bring back the folder runs\r16\adapter (small) on the USB drive. The conversion for the
+   vest (adapter -> .gguf) is done on the Mac, which has llama.cpp.

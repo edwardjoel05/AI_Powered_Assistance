@@ -106,6 +106,8 @@ def main() -> int:
     ap.add_argument("--patience", type=int, default=3,
                     help="stop after this many checks without a better validation loss")
     ap.add_argument("--seed", type=int, default=3)
+    ap.add_argument("--workers", type=int, default=0 if sys.platform == "win32" else 2,
+                    help="data loader worker processes (0 on Windows, where workers are slow to start)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -144,7 +146,7 @@ def main() -> int:
         logging_steps=5, eval_strategy="steps" if val else "no", eval_steps=args.eval_steps,
         save_strategy="steps", save_steps=args.eval_steps,
         save_total_limit=3, load_best_model_at_end=bool(val), metric_for_best_model="eval_loss",
-        report_to="none", remove_unused_columns=False, dataloader_num_workers=2, seed=args.seed)
+        report_to="none", remove_unused_columns=False, dataloader_num_workers=args.workers, seed=args.seed)
     # Train lightly: keep the checkpoint with the best validation loss and stop once it
     # stops improving, so the model learns the style without forgetting everything else.
     callbacks = [EarlyStoppingCallback(early_stopping_patience=args.patience)] if val else []
