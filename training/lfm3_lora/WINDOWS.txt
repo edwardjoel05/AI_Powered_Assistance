@@ -14,5 +14,8 @@ Training on the Windows lab PC (GPUs in the PC, internet on, no admin needed)
    "expected answer:" under it. If it also shows the question or system prompt, stop.
 4. Full run (~15-30 min):
      .\venv\Scripts\python.exe train_lora.py --data data --out runs\r16
-5. Bring back the folder runs\r16\adapter (small) on the USB drive. The conversion for the
-   vest (adapter -> .gguf) is done on the Mac, which has llama.cpp.
+5. Zip runs\r16 (adapter, train.log, trainer_state.json, train_args.json; not the
+   checkpoint-* folders) into OneDrive. The conversion for the vest (adapter -> .gguf,
+   merge) is done on the Mac, which has llama.cpp. Then delete data\views (the photos)
+   and the tgz from this PC and from OneDrive.
+(A Claude session on this PC can follow LAB_PC_README.md instead.)
