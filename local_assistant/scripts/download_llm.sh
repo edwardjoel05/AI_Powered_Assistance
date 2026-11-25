@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Downloads an AI model (language model + image encoder) into ~/models/<name>/ with curl,
+# Downloads an AI model (language model + image encoder) into <project>/models/<name>/ with curl
+# (~/models/<name>/ on the Jetson, which has no project models/ folder),
 # so it works on the Jetson too (its llama.cpp build can't download by itself).
 #
 #   ./scripts/download_llm.sh                 # default model (lfm3-vl-2b)
@@ -13,7 +14,12 @@ here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/models.sh"
 
 NAME="${1:-$DEFAULT_MODEL}"
-MODEL_DIR="${MODEL_DIR:-$HOME/models}"
+# Models live in the project's own models/ folder (AI_Powered_Assistance/models) when it
+# exists, as on Ted's Mac; otherwise ~/models (the Jetson). MODEL_DIR overrides both.
+repo_root="$(cd "$here/../.." && pwd)"
+if [ -z "${MODEL_DIR:-}" ]; then
+  if [ -d "$repo_root/models" ]; then MODEL_DIR="$repo_root/models"; else MODEL_DIR="$HOME/models"; fi
+fi
 HF="${HF_ENDPOINT:-https://huggingface.co}"
 if ! model_preset "$NAME"; then
   echo "Unknown model '$NAME'. Choose one of: $(model_names)" >&2

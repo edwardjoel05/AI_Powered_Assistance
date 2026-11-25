@@ -18,6 +18,11 @@ __pycache__/
 !V0.1/models/.gitkeep
 !V0.2/models/.gitkeep
 
+# Large local assets kept inside the project folder (not tracked)
+/models/
+/llama.cpp-src/
+/weights/
+
 # Generated test media and runtime output
 V0.1/tests/fixtures/bus.mp4
 *.log

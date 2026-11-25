@@ -19,7 +19,7 @@ Run from `local_assistant/` with the virtual environment active (`source .venv/b
 | `python -m apa_local report` | Plain summary of all results; also saved as `data/summary.md` |
 | `python -m apa_local transcribe x.wav` | Test speech-to-text on a recording |
 | `./scripts/start_llm_server.sh` | Start the AI model server (`MODEL=qwen2.5-vl-3b ./scripts/...` for another model) |
-| `./scripts/download_llm.sh [model]` | Download an AI model into `~/models/` |
+| `./scripts/download_llm.sh [model]` | Download an AI model into the project's `models/` folder (`~/models/` on the Jetson) |
 | `./scripts/download_models.sh` | Download the speech-to-text model into `models/` (`./scripts/download_models.sh voice [name]` for the neural voice, into `models/tts/`; needs espeak-ng) |
 | `python scripts/get_test_sets.py [general_1 ...]` | Download the test photos (every set if none named) |
 
@@ -34,8 +34,8 @@ Tested on the Orin Nano Super (8 GB), JetPack 6.2, on Oct 25 2026.
    so update it from a Mac checkout, git history included, so the Jetson's `git` matches the
    source it builds:
    ```bash
-   # Mac: a current checkout, e.g. git clone --depth 1 https://github.com/ggml-org/llama.cpp ~/llama.cpp-src
-   rsync -a --exclude build ~/llama.cpp-src/ ted@192.168.55.1:llama.cpp/   # source and .git together
+   # Mac: a current checkout in the project folder, e.g. git clone --depth 1 https://github.com/ggml-org/llama.cpp ~/Projects/AI_Powered_Assistance/llama.cpp-src
+   rsync -a --exclude build ~/Projects/AI_Powered_Assistance/llama.cpp-src/ ted@192.168.55.1:llama.cpp/   # source and .git together
    # Jetson: check, then build (see the top of scripts/start_llm_server.sh)
    cd ~/llama.cpp && git log -1 --format='%h %cd' && git status --short --untracked-files=no
    ```
@@ -47,7 +47,7 @@ Tested on the Orin Nano Super (8 GB), JetPack 6.2, on Oct 25 2026.
    time): with the clock behind, every copied file looks "from the future", `make` warns
    "Clock skew detected" and rebuilds everything every time.
 2. **Copy the project** from a Mac if the Jetson can't log in to GitHub:
-   `rsync -av --exclude '.venv' --exclude 'data' --exclude 'models' ~/AI_Powered_Assistance/ ted@192.168.55.1:~/AI_Powered_Assistance/`
+   `rsync -av --exclude '.venv' --exclude 'data' --exclude 'models' --exclude 'llama.cpp-src' ~/Projects/AI_Powered_Assistance/ ted@192.168.55.1:~/AI_Powered_Assistance/`
 3. **Python:** in `local_assistant/`, run
    `python3 -m venv --system-site-packages .venv && source .venv/bin/activate && pip install numpy PyYAML sherpa-onnx sounddevice pytest`,
    then `./scripts/download_models.sh` and `python -m pytest -q`. Use JetPack's OpenCV;

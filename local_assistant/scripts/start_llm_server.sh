@@ -6,7 +6,8 @@
 #
 # Models are presets (see scripts/models.sh). Download one first:
 #   ./scripts/download_llm.sh qwen3.5-2b
-# Files go to ~/models/<name>/ and everything runs offline after that.
+# Files go to <project>/models/<name>/ (or ~/models/<name>/ on the Jetson) and everything
+# runs offline after that.
 #
 # Install llama-server:
 #   Mac:    brew install llama.cpp
@@ -26,15 +27,23 @@ here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/models.sh"
 
 MODEL="${MODEL:-$DEFAULT_MODEL}"
-MODEL_DIR="${MODEL_DIR:-$HOME/models}"
+# Models live in the project's own models/ folder (AI_Powered_Assistance/models) when it
+# exists, as on Ted's Mac; otherwise ~/models (the Jetson). MODEL_DIR overrides both.
+repo_root="$(cd "$here/../.." && pwd)"
+if [ -z "${MODEL_DIR:-}" ]; then
+  if [ -d "$repo_root/models" ]; then MODEL_DIR="$repo_root/models"; else MODEL_DIR="$HOME/models"; fi
+fi
 CTX="${CTX:-4096}"          # keep equal to llm.context_tokens in config.yaml
 PORT="${PORT:-8080}"
 
-# llama-server: $LLAMA_SERVER, then PATH, then a source build in ~/llama.cpp.
+# llama-server: $LLAMA_SERVER, then PATH, then a source build in the project's
+# llama.cpp-src/ folder, then ~/llama.cpp (the Jetson).
 BIN="${LLAMA_SERVER:-}"
 if [ -z "$BIN" ]; then
   if command -v llama-server >/dev/null 2>&1; then
     BIN=llama-server
+  elif [ -x "$repo_root/llama.cpp-src/build/bin/llama-server" ]; then
+    BIN="$repo_root/llama.cpp-src/build/bin/llama-server"
   elif [ -x "$HOME/llama.cpp/build/bin/llama-server" ]; then
     BIN="$HOME/llama.cpp/build/bin/llama-server"
   else
