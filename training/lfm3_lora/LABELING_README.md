@@ -12,7 +12,7 @@ Ted (the project owner) reviews the work. Read this whole file before writing an
 ## Where things are
 
 All paths are relative to this folder:
-`/Users/tedjoel/Projects/AI_Powered_Assistance-lfm3-lora/training/lfm3_lora/`
+`/Users/tedjoel/Projects/AI_Powered_Assistance/training/lfm3_lora/`
 
 | Path | What it is |
 |---|---|
@@ -30,7 +30,7 @@ Run the scripts with this Python:
 
 ```bash
 PY=/Users/tedjoel/Projects/AI_Powered_Assistance/local_assistant/.venv/bin/python
-cd /Users/tedjoel/Projects/AI_Powered_Assistance-lfm3-lora/training/lfm3_lora
+cd /Users/tedjoel/Projects/AI_Powered_Assistance/training/lfm3_lora
 ```
 
 Privacy: the photos are of a university campus and contain bystanders. Keep them in this

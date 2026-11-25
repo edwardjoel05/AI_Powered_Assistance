@@ -13,6 +13,11 @@ Affordable, real-time assistive navigation using edge AI — converting visual i
 | [`docs/roadmap.md`](docs/roadmap.md) | Version milestones |
 | [`docs/architecture.md`](docs/architecture.md) | System sketch |
 
+**Results and status (Ted's work, Oct–Nov 2026):**
+- **Offline assistant:** [`local_assistant/docs/RESULTS.md`](local_assistant/docs/RESULTS.md). Model choice, test sets, detector hints, the vest bridge.
+- **Campus LoRA:** [`training/lfm3_lora/RESULTS.md`](training/lfm3_lora/RESULTS.md) (what was done and found) and [`NEXT_STEPS.md`](training/lfm3_lora/NEXT_STEPS.md) (what's next).
+- **Branches:** `main` is the team's Oct 31 state. `ted-nov-2026` has everything since: the vest bridge, the detector fixes, campus capture and the LoRA.
+
 **GitHub (canonical):** https://github.com/edwardjoel05/AI_Powered_Assistance (`main`)
 
 ## Team
@@ -28,17 +33,19 @@ Git history and source-file headers record implementation authorship.
 
 ## Project structure
 
-| Path | Description |
-|------|-------------|
-| [`local-model-prototype-1/`](local-model-prototype-1/) | Mac webcam prototype (YOLO + depth via browser) |
-| [`V0.1/`](V0.1/) | Legacy Jetson detection baseline retained for reference |
-| [`V0.2/`](V0.2/) | Standalone live nav app: capture, world detect, depth HUD, TTS, power UI, autostart |
-| [`V0.3/`](V0.3/) | Waveshare-only production runtime using YOLO26n TensorRT and offline cues |
-| [`local_assistant/`](local_assistant/JETSON.md) | Offline LFM3-VL-2B assistant, shared YOLO26n observations, and typed questions |
-| [`shared/`](shared/) | Depth, battery, telemetry, detection types |
-| [`docs/`](docs/) | Roadmap, architecture, **HANDOFF**, plans |
-| [`push_to_talk/`](push_to_talk/) | Push-to-talk with a cloud model (Gemini, needs internet); `local_assistant/` is the offline version |
-| [`experiments/`](experiments/) | Side experiments (spatial assistant), not part of the device |
+| Path | Description | Status (Nov 24) |
+|------|-------------|-----------------|
+| [`local-model-prototype-1/`](local-model-prototype-1/) | Mac webcam prototype (YOLO + depth via browser) | History |
+| [`V0.1/`](V0.1/) | Legacy Jetson detection baseline retained for reference | History |
+| [`V0.2/`](V0.2/) | Standalone live nav app: capture, world detect, depth HUD, TTS, power UI, autostart | Earlier version, kept as is |
+| [`V0.3/`](V0.3/) | Waveshare-only production runtime using YOLO26n TensorRT and offline cues | **Current: the vest** |
+| [`local_assistant/`](local_assistant/JETSON.md) | Offline LFM3-VL-2B assistant, shared YOLO26n observations, and typed questions | **Current: the answer model** |
+| [`shared/`](shared/) | Depth, battery, telemetry, detection types | Shared code |
+| [`docs/`](docs/) | Roadmap, architecture, **HANDOFF**, plans | Team notes |
+| [`push_to_talk/`](push_to_talk/) | Push-to-talk with a cloud model (Gemini, needs internet); `local_assistant/` is the offline version | Side prototype |
+| [`experiments/`](experiments/) | Side experiments (spatial assistant), not part of the device | Side experiments |
+| [`training/lfm3_lora/`](training/lfm3_lora/README.md) | LoRA fine-tune of LFM3-VL-2B on campus photos from the vest | **Current: on the vest since Nov 24** |
+| `models/`, `weights/`, `llama.cpp-src/` | Downloaded models and tools (not in git) | Local only |
 
 ## Current status (2026-11-09)
 

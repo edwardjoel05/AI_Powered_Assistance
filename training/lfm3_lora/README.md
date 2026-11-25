@@ -44,7 +44,7 @@ of places matters more than the number of photos. Nov 24 gave 3,210 frames in tw
 
 ```bash
 PY=/Users/tedjoel/Projects/AI_Powered_Assistance/local_assistant/.venv/bin/python
-cd /Users/tedjoel/Projects/AI_Powered_Assistance-lfm3-lora/training/lfm3_lora
+cd /Users/tedjoel/Projects/AI_Powered_Assistance/training/lfm3_lora
 rsync -a -e 'ssh -o HostKeyAlias=jetson-second' aditano@192.168.55.1:campus-photos/ data/raw/
 $PY select_frames.py data/raw/session*          # Nov 24: 468 train + 132 test photos
 $PY add_extra_photos.py ../../local_assistant/test_sets/dev/general_3 --tag g3   # + 74 non-campus (train only)

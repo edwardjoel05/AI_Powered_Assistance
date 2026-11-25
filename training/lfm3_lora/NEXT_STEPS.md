@@ -46,5 +46,6 @@ Full write-up with every number and method: [RESULTS.md](RESULTS.md). How to run
    - Delete the photos and tgz files from the lab PC and from OneDrive (`Attachments/` + root).
    - The board's `~/campus-photos` (3 sessions) stay until Ted says otherwise.
    - About 9 GB of merge files are in the Mac scratchpad.
-6. **Deadline:** end of November; Thanksgiving is Thu Nov 26. Nothing is pushed (branch
-   `lfm3-lora` is local).
+6. **Deadline:** end of November; Thanksgiving is Thu Nov 26. The LoRA work is merged
+   into `v03-merge` (one folder, `~/Projects/AI_Powered_Assistance`) and backed up on GitHub as
+   branch `ted-nov-2026` (not main).

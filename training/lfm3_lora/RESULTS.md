@@ -204,7 +204,8 @@ Method (`eval_gguf.py`):
 - **Results:**
   - `data/eval/`: answers per model, judge files, keys, verdicts.
   - `runs/<name>/`: adapter, logs, converted `lfm3-campus-lora.gguf`.
-- **Archives:** `Claude outputs/lfm3-lora-data*-2026-11-24.tgz` (data for the lab PC).
+- **Archives for the lab PC:** made with `tar czf` from `data/` + the code. The Nov 24 copies
+  were deleted from the Mac; delete the OneDrive copies after use.
 - **Vest board:**
   - `~/models-campus/lfm3-vl-2b/` (merged model + mmproj link).
   - `~/models/lfm3-campus-r16.gguf` (adapter).
