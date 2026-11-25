@@ -1,0 +1,61 @@
+# Question bank for labelling. Real questions asked of the vest (Nov 20-22 2026) and the
+# project's test sets, grouped by kind. Use them as a starting point and reword freely the
+# way a person would actually say them out loud; don't copy the same wording every time.
+
+[general]
+What's in front of me?
+What's ahead of me?
+What do you see?
+Where am I?
+Can you describe this place to me?
+What is this?
+What's around me?
+Describe what's going on here.
+
+[walking]
+Is the path ahead clear?
+Is it safe to walk forward?
+Is anything in my way?
+Is anyone in my way?
+Is the sidewalk clear?
+Are there stairs ahead?
+Is there anything on the ground in front of me?
+Which way does the path go?
+Can I keep going straight?
+Is there a curb here?
+Is it safe to cross the street?
+Is there a step down?
+
+[reading]
+What does the sign say?
+Can you read that sign?
+What does it say on the door?
+What building is this?
+Which bus is this?
+What's on the poster?
+What does the board say?
+What room number is this?
+
+[find]
+Where is the door?
+Where's the entrance?
+Where's the elevator?
+Where are the stairs?
+Where's the bus stop?
+Where's the crosswalk?
+Is there a trash can nearby?
+Where's the handrail?
+How do I get out of here?
+
+[people]
+Is anyone near me?
+Is anyone coming toward me?
+Is there a line?
+How many people are here?
+Is someone standing in front of me?
+
+[seating]
+Is there somewhere to sit?
+Is there an empty seat?
+Is there a free table?
+Is there a bench nearby?

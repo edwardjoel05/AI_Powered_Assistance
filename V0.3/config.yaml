@@ -2,8 +2,8 @@
 camera:
   source: csi0
   device_index: 0
-  width: 1280
-  height: 720
+  width: 1640
+  height: 1232
   fps: 30
 model:
   backend: coco
@@ -53,8 +53,8 @@ web_dashboard:
   jpeg_quality: 72
 physical_button:
   enabled: true
-  input_board_pin: 15
-  drive_board_pin: 16
+  input_board_pin: 29
+  drive_board_pin: null
   debounce_ms: 40
   poll_ms: 10
 cloud:
@@ -77,6 +77,16 @@ local_assistant:
   enabled: true
   service_url: http://127.0.0.1:8082
   answer_timeout_seconds: 45.0
+  # Answers in a different voice from the safety cues (tts.model_path), so they're easy to tell apart.
+  voice_model_path: models/piper/en_US-ryan-medium.onnx
+# Test recording: a full camera frame plus all detections every few seconds,
+# and a log of every spoken cue. Turn off with enabled: false.
+recording:
+  enabled: true
+  dir: ~/apa-recordings
+  interval_seconds: 2.0
+  jpeg_quality: 90
+  min_free_gb: 5.0
 tts:
   enabled: true
   backend: piper

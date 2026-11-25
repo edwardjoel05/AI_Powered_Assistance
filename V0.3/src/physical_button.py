@@ -11,16 +11,20 @@ from typing import Any
 class PhysicalButton:
     """Turn a physical momentary button into PTT start/stop actions.
 
-    The production wiring places the switch between BOARD pins 15 and 16.
-    Pin 16 is toggled as an output and pin 15 is considered pressed only when
-    it follows both levels.  This avoids a floating input being mistaken for a
-    press and preserves the no-resistor wiring used by the original prototype.
+    Production wiring (2026-11-16): the switch goes from BOARD pin 29 to GND
+    (pin 30), with an external 1.5 kOhm pull-up from pin 29 to 3.3 V (pin 17).
+    Pin 29 reads 1 when released and 0 when pressed.  Set drive_board_pin to
+    null for this single-pin mode.
+
+    Legacy mode (drive_board_pin set, e.g. 15/16): the drive pin is toggled and
+    the input is pressed only when it follows both levels.
     """
 
     def __init__(self, config: dict[str, Any], gpio: Any | None = None) -> None:
         self.enabled = bool(config.get("enabled", True))
-        self.input_pin = int(config.get("input_board_pin", 15))
-        self.drive_pin = int(config.get("drive_board_pin", 16))
+        self.input_pin = int(config.get("input_board_pin", 29))
+        drive = config.get("drive_board_pin")
+        self.drive_pin = int(drive) if drive else None
         self.debounce_s = max(0.005, float(config.get("debounce_ms", 40)) / 1000)
         self.poll_s = max(0.005, float(config.get("poll_ms", 10)) / 1000)
         self._gpio = gpio
@@ -47,7 +51,9 @@ class PhysicalButton:
             gpio = self._gpio
             gpio.setwarnings(False)
             gpio.setmode(gpio.BOARD)
-            gpio.setup(self.drive_pin, gpio.OUT, initial=gpio.LOW)
+            if self.drive_pin is not None:
+                gpio.setup(self.drive_pin, gpio.OUT, initial=gpio.LOW)
+            # External pull-up does the work; Jetson.GPIO pulls are ignored on Orin.
             gpio.setup(self.input_pin, gpio.IN)
             # Establish a known released state before accepting transitions.
             self._read_pressed()
@@ -67,11 +73,16 @@ class PhysicalButton:
     def _read_pressed(self) -> bool:
         high, low = self.read_levels()
         self.last_levels = (high, low)
+        if self.drive_pin is None:
+            return high == 0  # active low
         return high == 1 and low == 0
 
     def read_levels(self) -> tuple[int, int]:
         """Return input level while the drive pin is HIGH and then LOW."""
         gpio = self._gpio
+        if self.drive_pin is None:
+            level = int(gpio.input(self.input_pin))
+            return level, level
         gpio.output(self.drive_pin, gpio.HIGH)
         time.sleep(0.0005)
         high = int(gpio.input(self.input_pin))
@@ -119,12 +130,15 @@ class PhysicalButton:
     def _safe_cleanup(self) -> None:
         if self._gpio is None:
             return
+        pins = (self.input_pin,)
+        if self.drive_pin is not None:
+            pins = (self.input_pin, self.drive_pin)
+            try:
+                self._gpio.output(self.drive_pin, self._gpio.LOW)
+            except Exception:
+                pass
         try:
-            self._gpio.output(self.drive_pin, self._gpio.LOW)
-        except Exception:
-            pass
-        try:
-            self._gpio.cleanup((self.input_pin, self.drive_pin))
+            self._gpio.cleanup(pins)
         except Exception:
             try:
                 self._gpio.cleanup()

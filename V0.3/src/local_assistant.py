@@ -14,6 +14,11 @@ from urllib.parse import urlsplit
 from src.audio_scope import select_pulse_source
 from src.cloud_assistant import CloudAssistant, _PulsePlayer, _select_pulse_sink
 
+# After a safety cue ends, wait this long before the answer goes on.
+SAFETY_SETTLE_SECONDS = 0.3
+# A sentence cut off by cues this many times in a row is skipped.
+MAX_SENTENCE_ATTEMPTS = 3
+
 
 @dataclass(frozen=True)
 class TextTurn:
@@ -39,6 +44,7 @@ class LocalAssistant(CloudAssistant):
         self._observations = None
         self.scene_provider = lambda: None
         self._safety_busy = safety_busy
+        self._answer_dropped = False
 
     def start(self):
         if self.enabled:
@@ -125,38 +131,88 @@ class LocalAssistant(CloudAssistant):
         self._set_status("WAITING", self.model)
         return True
 
-    def _say_sentence(self, text):
-        if self._safety_busy():
-            self.interrupt_for_safety()
-        if self._interrupt.is_set() or not self._speaker_sink or self._stop.is_set():
-            return
-        model = self.voice_config.get("model_path")
-        if not model or not self.voice_config.get("enabled", True):
-            return
-        from piper import PiperVoice, SynthesisConfig
+    def _load_voice(self):
+        """Load the answer voice once; returns its sample rate."""
+        from piper import PiperVoice
         if self._voice is None:
-            self._voice = PiperVoice.load(str(model))
-        player = _PulsePlayer(self._speaker_sink, self._voice.config.sample_rate)
+            self._voice = PiperVoice.load(str(self.voice_config["model_path"]))
+        return self._voice.config.sample_rate
+
+    def _audio_chunks(self, text):
+        from piper import SynthesisConfig
+        options = SynthesisConfig(length_scale=float(self.voice_config.get("length_scale", 0.90)))
+        for chunk in self._voice.synthesize(text, options):
+            yield chunk.audio_int16_bytes
+
+    def _wait_for_safety_cue(self):
+        """Wait until no warning is playing or queued, plus a short pause so the
+        answer doesn't run straight into it. False if warnings never stop."""
+        if not self._interrupt.is_set() and not self._safety_busy():
+            return True
+        self._set_status("PAUSED", "waiting for local safety cue")
+        deadline = time.monotonic() + self.safety_resume_timeout_seconds
+        quiet_since = None
+        while not self._stop.is_set():
+            now = time.monotonic()
+            if self._safety_busy():
+                quiet_since = None
+            elif quiet_since is None:
+                quiet_since = now
+            elif now - quiet_since >= SAFETY_SETTLE_SECONDS:
+                self._interrupt.clear()
+                return True
+            if now >= deadline:
+                return False
+            time.sleep(0.02)
+        return False
+
+    def _say_sentence(self, text):
+        """Speak one answer sentence. A safety cue always goes first: the answer
+        waits for it, and a sentence cut off by one is said again from the start."""
+        if self._answer_dropped or not self._speaker_sink or self._stop.is_set():
+            return
+        if not self.voice_config.get("model_path") or not self.voice_config.get("enabled", True):
+            return
+        for _attempt in range(MAX_SENTENCE_ATTEMPTS):
+            if not self._wait_for_safety_cue():
+                if not self._stop.is_set():
+                    self._answer_dropped = True
+                    print("Answer dropped: safety cues did not stop", flush=True)
+                return
+            if self._speak_once(text):
+                return
+            print("Answer sentence cut off by a safety cue; repeating it", flush=True)
+
+    def _speak_once(self, text):
+        """True if the sentence played to the end, False if a safety cue cut in."""
+        player = _PulsePlayer(self._speaker_sink, self._load_voice())
         with self._player_lock:
             self._player = player
         try:
             if self._interrupt.is_set():
-                player.stop()
-                return
+                return False
             self._set_status("SPEAKING", self.model)
-            options = SynthesisConfig(length_scale=float(self.voice_config.get("length_scale", 0.90)))
-            for chunk in self._voice.synthesize(text, options):
-                if self._interrupt.is_set() or self._stop.is_set():
-                    player.stop()
-                    return
-                player.write(chunk.audio_int16_bytes)
+            for audio in self._audio_chunks(text):
+                if self._stop.is_set():
+                    return True
+                if self._interrupt.is_set():
+                    return False
+                try:
+                    player.write(audio)
+                except (BrokenPipeError, OSError):
+                    # interrupt_for_safety() stopped the player under us
+                    if self._interrupt.is_set():
+                        return False
+                    raise
             player.close()
+            return not self._interrupt.is_set()
         finally:
             player.stop()
             with self._player_lock:
                 self._player = None
 
     def _process(self, turn):
+        self._answer_dropped = False
         payload = {"observations": self._observations}
         if isinstance(turn, TextTurn):
             payload["observations"] = turn.observations

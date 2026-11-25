@@ -15,6 +15,7 @@ Environment=DISPLAY=:0
 Environment=XDG_RUNTIME_DIR=/run/user/1000
 Environment=XAUTHORITY=/home/aditano/.Xauthority
 Environment=APA_CONFIG=/home/aditano/AI_Powered_Assistance/V0.3/config.yaml
+EnvironmentFile=-/etc/apa/cloud.env
 WorkingDirectory=/home/aditano/AI_Powered_Assistance/V0.3
 ExecStartPre=/bin/sleep 25
 ExecStart=/bin/bash /home/aditano/AI_Powered_Assistance/V0.3/scripts/run_live.sh

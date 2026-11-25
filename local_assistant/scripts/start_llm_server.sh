@@ -64,6 +64,18 @@ if "$BIN" --help 2>&1 | grep -q -- "--cache-ram"; then
   COMMON+=(--cache-ram "${CACHE_RAM_MB:-0}")
 fi
 
+# Optional LoRA adapter (e.g. the campus fine-tune), loaded next to the unchanged model:
+#   LORA=/home/aditano/models/lfm3-campus-r16.gguf   (systemd drop-in on the vest)
+# Unset = the plain model, exactly as before. Undo = remove LORA.
+if [ -n "${LORA:-}" ]; then
+  if [ -f "$LORA" ]; then
+    COMMON+=(--lora "$LORA")
+    echo "LoRA adapter: $LORA"
+  else
+    echo "LORA=$LORA not found; starting without it" >&2
+  fi
+fi
+
 # Older usage: MODEL=ggml-org/SomeModel-GGUF downloads straight from Hugging Face.
 if [[ "$MODEL" == */* ]]; then
   exec "$BIN" -hf "$MODEL" "${COMMON[@]}"
