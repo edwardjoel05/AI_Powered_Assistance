@@ -1,0 +1,14 @@
+# V0.3 Waveshare-only runtime.
+# NumPy must remain on the 1.x ABI for JetPack 6 system OpenCV/PyTorch wheels.
+numpy>=1.21,<2
+PyYAML>=6.0
+pytest>=7.0.0
+pyttsx3>=2.90
+piper-tts==1.8.0
+ultralytics==8.4.115
+transformers>=4.45,<6
+Pillow>=10.0
+Jetson.GPIO==2.1.13; platform_machine == "aarch64"
+
+# Jetson uses the NVIDIA-provided CUDA PyTorch and system OpenCV builds.
+# Do not install generic opencv-python or a PyPI CUDA torch wheel on the Jetson.

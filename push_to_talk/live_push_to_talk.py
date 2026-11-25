@@ -5,16 +5,30 @@ Difference from push_to_talk.py: your voice streams to Gemini WHILE you're still
 and Gemini answers with its own voice (streamed back as audio). There's no separate
 speech-to-text step and no say/espeak, so most of the work is done by the time you let go.
 
-Flow: press Enter -> camera frame + your audio stream up live -> press Enter to stop
-      -> Gemini starts speaking -> log timings
+Flow: hold button (or press Enter) -> camera frame + your audio stream up live
+      -> release button (or press Enter) -> Gemini starts speaking -> log timings
 
-Setup (inside ptt-env):
+Laptop setup (inside ptt-env):
     pip install google-genai opencv-python sounddevice numpy
     export GEMINI_API_KEY=...
     python live_push_to_talk.py
 
+Jetson setup (see the steps Claude gave; short version):
+    sudo apt install -y python3-venv libportaudio2 espeak-ng
+    python3 -m venv --system-site-packages ptt-env     # keeps JetPack's OpenCV (needed for CSI cameras)
+    source ptt-env/bin/activate
+    pip install google-genai sounddevice Jetson.GPIO   # do NOT pip install opencv-python here
+    export GEMINI_API_KEY=...
+    BUTTON_PIN=15 CAMERA=0 python live_push_to_talk.py
+
 Options (environment variables):
     LIVE_MODEL=...     Live API model (default gemini-3.8-live)
+    BUTTON_PIN=15      physical button on this 40-pin header pin (BOARD numbering); unset = Enter key
+    BUTTON_DRIVE_PIN=16  no-resistor wiring: button between BUTTON_PIN and this pin (instead of 3.3V)
+    CAMERA=0           USB camera index (0, 1, ...), or "csi" for a ribbon-cable camera
+    CAMERA_FLIP=0      CSI only: 2 = rotate 180 degrees (camera mounted upside down)
+    MIC_DEVICE=...     mic index or name (list them: python -m sounddevice)
+    SPEAKER_DEVICE=... speaker index or name
     FRAME_WIDTH=640    image width sent (640 = 360p)
     JPEG_QUALITY=70    JPEG compression
 
@@ -25,6 +39,7 @@ import asyncio
 import csv
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -33,6 +48,7 @@ import time
 from datetime import datetime
 
 import cv2
+import numpy as np
 import sounddevice as sd
 from google import genai
 from google.genai import types
@@ -47,7 +63,19 @@ client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 IN_RATE = 16000          # Live API input: 16-bit PCM, 16 kHz, mono
 OUT_RATE = 24000         # Live API output: 16-bit PCM, 24 kHz, mono
 CHUNK = 1600             # 100 ms of mic audio per message
-CAMERA_INDEX = 0
+CAMERA = os.environ.get("CAMERA", "0")
+CAMERA_FLIP = int(os.environ.get("CAMERA_FLIP", "0"))
+BUTTON_PIN = int(os.environ["BUTTON_PIN"]) if os.environ.get("BUTTON_PIN") else None
+BUTTON_DRIVE_PIN = int(os.environ["BUTTON_DRIVE_PIN"]) if os.environ.get("BUTTON_DRIVE_PIN") else None
+
+
+def _device(name):
+    v = os.environ.get(name)
+    return int(v) if v and v.isdigit() else (v or None)
+
+
+MIC_DEVICE = _device("MIC_DEVICE")
+SPEAKER_DEVICE = _device("SPEAKER_DEVICE")
 FRAME_WIDTH = int(os.environ.get("FRAME_WIDTH", "640"))
 JPEG_QUALITY = int(os.environ.get("JPEG_QUALITY", "70"))
 SESSION_MAX_S = 90       # reconnect before this age; sessions with video are time-limited
@@ -95,7 +123,137 @@ def flush_keyboard():
         pass
 
 
+# ---- Button (Jetson GPIO) ----
+class Button:
+    """Hold-to-talk button on the Jetson's 40-pin header.
+
+    Works with either wiring (button to 3.3V or to GND): at startup it reads the pin while the
+    button is NOT pressed and treats the opposite level as "pressed". The Jetson can't turn on
+    internal pull resistors from Python, so the pin needs an external pull-up or pull-down
+    resistor (~10k), or readings will flicker."""
+
+    def __init__(self, pin: int, drive_pin: int = None):
+        import Jetson.GPIO as GPIO
+        self.GPIO, self.pin, self.drive = GPIO, pin, drive_pin
+        GPIO.setwarnings(False)
+        GPIO.setmode(GPIO.BOARD)
+        if drive_pin:
+            # No-resistor wiring: button sits between `pin` (input only) and `drive_pin` (output).
+            # Pressed means `pin` follows `drive_pin` both ways: HIGH -> 1 and LOW -> 0.
+            # A floating `pin` left at 1 after release fails the LOW check, so it can't fake a press.
+            # Needs drive_pin unlocked for output once per boot: sudo busybox devmem 0x243D020 w 0x5 (pin 16)
+            GPIO.setup(drive_pin, GPIO.OUT, initial=GPIO.LOW)
+            GPIO.setup(pin, GPIO.IN)
+            self.idle = 0
+            print(f"  Button between pins {pin} and {drive_pin} (no-resistor mode)")
+            return
+        GPIO.setup(pin, GPIO.IN)
+        samples = []
+        for _ in range(30):                     # 0.3 s of readings; don't press it during startup
+            samples.append(GPIO.input(pin))
+            time.sleep(0.01)
+        self.idle = 1 if sum(samples) > len(samples) / 2 else 0
+        if 0 < sum(samples) < len(samples):
+            print(f"  Warning: pin {pin} flickered while idle; it probably needs a pull-up/pull-down resistor.")
+        print(f"  Button on pin {pin}: idle reads {'HIGH' if self.idle else 'LOW'}, "
+              f"pressed = {'LOW' if self.idle else 'HIGH'}")
+
+    def read(self) -> int:
+        G = self.GPIO
+        if not self.drive:
+            return G.input(self.pin)
+        G.output(self.drive, G.HIGH)
+        time.sleep(0.0005)
+        high = G.input(self.pin)
+        G.output(self.drive, G.LOW)
+        time.sleep(0.0005)
+        low = G.input(self.pin)
+        return 1 if (high == 1 and low == 0) else 0
+
+    async def _wait_level(self, level: int, stable_s: float = 0.03):
+        """Wait until the pin holds `level` for stable_s (debounce)."""
+        since = None
+        while True:
+            if self.read() == level:
+                since = since or time.monotonic()
+                if time.monotonic() - since >= stable_s:
+                    return
+            else:
+                since = None
+            await asyncio.sleep(0.01)
+
+    async def wait_press(self):
+        await self._wait_level(self.idle)        # make sure it was let go first
+        await self._wait_level(1 - self.idle)
+
+    async def wait_release(self):
+        await self._wait_level(self.idle)
+
+    def cleanup(self):
+        try:
+            if self.drive:
+                self.GPIO.output(self.drive, self.GPIO.LOW)
+            self.GPIO.cleanup()
+        except Exception:
+            pass
+
+
+# ---- Audio device rates ----
+# Gemini wants 16 kHz in and sends 24 kHz out. Many USB mics/speakers only do 48 kHz,
+# so fall back to 48 kHz and convert (48k -> 16k: average every 3 samples; 24k -> 48k: repeat each sample).
+def _pick_rate(check, preferred: int, device):
+    for rate in (preferred, 48000):
+        try:
+            check(device=device, samplerate=rate, channels=1, dtype="int16")
+            return rate
+        except Exception:
+            continue
+    sys.exit(f"Audio device {device or '(default)'} doesn't support {preferred} or 48000 Hz. "
+             "List devices with: python -m sounddevice")
+
+
+MIC_RATE = _pick_rate(sd.check_input_settings, IN_RATE, MIC_DEVICE)
+SPEAKER_RATE = _pick_rate(sd.check_output_settings, OUT_RATE, SPEAKER_DEVICE)
+
+
+def mic_to_16k(data: bytes) -> bytes:
+    if MIC_RATE == IN_RATE:
+        return data
+    a = np.frombuffer(data, dtype=np.int16)
+    a = a[: len(a) // 3 * 3].reshape(-1, 3).mean(axis=1)
+    return a.astype(np.int16).tobytes()
+
+
+def gemini_to_speaker(data: bytes) -> bytes:
+    if SPEAKER_RATE == OUT_RATE:
+        return data
+    return np.repeat(np.frombuffer(data, dtype=np.int16), 2).tobytes()
+
+
 # ---- Camera ----
+def open_camera():
+    if CAMERA.lower() == "csi":
+        pipeline = (
+            "nvarguscamerasrc sensor-id=0 ! "
+            "video/x-raw(memory:NVMM), width=1280, height=720, framerate=30/1 ! "
+            f"nvvidconv flip-method={CAMERA_FLIP} ! video/x-raw, format=BGRx ! "
+            "videoconvert ! video/x-raw, format=BGR ! appsink drop=1 max-buffers=1"
+        )
+        cap = cv2.VideoCapture(pipeline, cv2.CAP_GSTREAMER)
+        if not cap.isOpened():
+            has_gst = re.search(r"GStreamer:\s*YES", cv2.getBuildInformation()) is not None
+            hint = ("" if has_gst else
+                    " This OpenCV has no GStreamer support: make the venv with --system-site-packages "
+                    "and run 'pip uninstall opencv-python' inside it.")
+            sys.exit("CSI camera didn't open." + hint)
+        return cap
+    index = int(CAMERA) if CAMERA.isdigit() else CAMERA      # 0, 1, ... or a path like /dev/video0
+    cap = cv2.VideoCapture(index)
+    if not cap.isOpened():
+        sys.exit(f"Camera {CAMERA} not available. On the Jetson, list cameras with: ls /dev/video*")
+    return cap
+
+
 def grab_frame_jpg(cap):
     """Returns (JPEG bytes, size in KB)."""
     for _ in range(3):          # flush stale buffered frames
@@ -119,7 +277,8 @@ class Player:
 
     def __init__(self):
         self.q = queue.Queue()
-        self.stream = sd.RawOutputStream(samplerate=OUT_RATE, channels=1, dtype="int16")
+        self.stream = sd.RawOutputStream(samplerate=SPEAKER_RATE, channels=1, dtype="int16",
+                                         device=SPEAKER_DEVICE)
         self.stream.start()
         threading.Thread(target=self._run, daemon=True).start()
 
@@ -127,7 +286,7 @@ class Player:
         while True:
             data = self.q.get()
             try:
-                self.stream.write(data)
+                self.stream.write(gemini_to_speaker(data))
             finally:
                 self.q.task_done()
 
@@ -174,13 +333,13 @@ class LiveSession:
 
 
 # ---- One question ----
-async def ask(live: LiveSession, cap, player: Player) -> dict:
+async def ask(live: LiveSession, cap, player: Player, button) -> dict:
     s = live.session
     loop = asyncio.get_running_loop()
     audio_q: asyncio.Queue = asyncio.Queue()
 
     def on_mic(indata, frames, t, status):
-        loop.call_soon_threadsafe(audio_q.put_nowait, bytes(indata))
+        loop.call_soon_threadsafe(audio_q.put_nowait, mic_to_16k(bytes(indata)))
 
     async def send_audio():
         while True:
@@ -193,10 +352,16 @@ async def ask(live: LiveSession, cap, player: Player) -> dict:
     await s.send_realtime_input(activity_start=types.ActivityStart())
     sender = asyncio.create_task(send_audio())
     t_press = time.perf_counter()
-    with sd.RawInputStream(samplerate=IN_RATE, channels=1, dtype="int16", blocksize=CHUNK, callback=on_mic):
+    blocksize = CHUNK * MIC_RATE // IN_RATE
+    with sd.RawInputStream(samplerate=MIC_RATE, channels=1, dtype="int16", blocksize=blocksize,
+                           device=MIC_DEVICE, callback=on_mic):
         jpg, frame_kb = await asyncio.to_thread(grab_frame_jpg, cap)
         await s.send_realtime_input(video=types.Blob(data=jpg, mime_type="image/jpeg"))
-        await asyncio.to_thread(input, "  Recording (streaming live)... press Enter to stop.")
+        if button:
+            print("  Recording (streaming live)... release the button to stop.")
+            await button.wait_release()
+        else:
+            await asyncio.to_thread(input, "  Recording (streaming live)... press Enter to stop.")
     t_release = time.perf_counter()
 
     # User stops talking: flush remaining audio, then close the turn.
@@ -271,13 +436,14 @@ def log_timings(row: dict):
 
 # ---- Main loop ----
 async def main():
-    cap = cv2.VideoCapture(CAMERA_INDEX)
-    if not cap.isOpened():
-        sys.exit("Camera not available")
+    cap = open_camera()
     t_end = time.time() + 1.5          # let exposure/focus settle
     while time.time() < t_end:
         cap.read()
 
+    button = Button(BUTTON_PIN, BUTTON_DRIVE_PIN) if BUTTON_PIN else None
+    if MIC_RATE != IN_RATE or SPEAKER_RATE != OUT_RATE:
+        print(f"  Audio: mic {MIC_RATE} Hz, speaker {SPEAKER_RATE} Hz (converting for Gemini)")
     player = Player()
     live = LiveSession()
     try:
@@ -285,17 +451,24 @@ async def main():
         print(f"  Connected to Live API in {secs:.1f}s")
     except Exception as e:
         sys.exit(f"Couldn't open a Live API session with {MODEL}: {e}")
-    print(f"Live push-to-talk ready (model: {MODEL}).")
+    print(f"Live push-to-talk ready (model: {MODEL}, camera: {CAMERA}, "
+          f"{'button on pin ' + str(BUTTON_PIN) if button else 'Enter key'}).")
+    if button:
+        await asyncio.to_thread(speak_local, "Ready.")
 
     try:
         while True:
-            flush_keyboard()
-            cmd = (await asyncio.to_thread(input, "\nPress Enter to ask a question (q to quit): ")).strip().lower()
-            if cmd == "q":
-                break
+            if button:
+                print("\nHold the button to ask a question (Ctrl+C to quit).")
+                await button.wait_press()
+            else:
+                flush_keyboard()
+                cmd = (await asyncio.to_thread(input, "\nPress Enter to ask a question (q to quit): ")).strip().lower()
+                if cmd == "q":
+                    break
             try:
                 await live.ensure_fresh()
-                row = await ask(live, cap, player)
+                row = await ask(live, cap, player, button)
             except Exception as e:
                 reason = f"{type(e).__name__}: {e}"
                 print(f"  Error: {reason}")
@@ -325,6 +498,8 @@ async def main():
         await live.close()
         player.close()
         cap.release()
+        if button:
+            button.cleanup()
 
 
 if __name__ == "__main__":

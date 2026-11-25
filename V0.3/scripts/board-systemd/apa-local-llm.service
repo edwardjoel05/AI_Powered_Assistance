@@ -1,0 +1,32 @@
+[Unit]
+Description=APA local LFM3 vision-language model
+After=local-fs.target
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=aditano
+Environment=HOME=/home/aditano
+Environment=MODEL=lfm3-vl-2b
+Environment=PORT=8081
+Environment=CTX=4096
+Environment=CACHE_RAM_MB=0
+Environment=THREADS=2
+Environment=THREADS_BATCH=2
+Environment=BATCH=128
+Environment=UBATCH=128
+Environment=LLAMA_SERVER=/home/aditano/llama.cpp/build/bin/llama-server
+WorkingDirectory=/home/aditano/AI_Powered_Assistance/local_assistant
+ExecStart=/bin/bash /home/aditano/AI_Powered_Assistance/local_assistant/scripts/start_llm_server.sh
+Restart=on-failure
+RestartSec=10
+Nice=10
+OOMScoreAdjust=500
+MemoryMax=4G
+# Match the finite login-shell stack used by the CUDA runtime on this Jetson.
+LimitSTACK=8M
+LimitMEMLOCK=1G
+
+[Install]
+WantedBy=multi-user.target

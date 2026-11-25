@@ -7,6 +7,10 @@
 **Local Mac path:** `/Users/anthonyditano/Documents/GitHub/AI Powered Assistance`  
 **On-device path:** `aditano@<jetson>:~/AI_Powered_Assistance/` (rsync from Mac)
 
+## V0.3 update — 2026-09-29
+
+V0.3 is the Waveshare-only production runtime in `V0.3/`. Its live camera layer accepts CSI sensor 0 and rejects ELP/USB camera paths. The default path is Waveshare capture, central forward ROI, YOLO11n TensorRT, optional display, and offline cues with learned depth disabled. A separate indoor depth-evaluation config remains available, and LiDAR integration is planned for safety-critical metric distance. The V0.3 Jetson test run passed 45 tests with 2 model-weight-dependent skips and completed a 120-frame live smoke test near 30 FPS after warm-up. The polished visual demo is deferred.
+
 Read this first if you are **Grok Build, Codex, Claude Code, a teammate, or a new Hermes session**.
 
 **Attribution:** Git history and source-file headers record implementation authorship. Add your name in commits for your changes.

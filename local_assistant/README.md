@@ -18,7 +18,7 @@ spare, though answers then take about 2.3 s. Details: [docs/RESULTS.md](docs/RES
 | `apa_local/` | The program |
 | `config.yaml` | Settings (camera, button, model address, volume…) |
 | `scripts/` | One-time setup and starting the AI model server |
-| `test_sets/` | Photos with questions and the right answers, for grading the AI ([README](test_sets/README.md)) |
+| `test_sets/` | Photos with questions and the right answers, for grading the AI: `dev/` to tune on, `test/` held out, `detector/` for stairs/poles detectors ([README](test_sets/README.md)) |
 | `docs/` | [RESULTS.md](docs/RESULTS.md) (what we measured), [REFERENCE.md](docs/REFERENCE.md) (models, Jetson setup, data columns, glossary), [TASK.md](docs/TASK.md) (scope and rules) |
 | `tests/` | Automated checks of the code (`python -m pytest -q`) |
 | `data/` | Made when you run it: logs, photos, results CSVs, your profile. Not in git. Older-format CSVs go to `data/old/` |
@@ -36,7 +36,7 @@ Two Terminal tabs, both in `local_assistant/`:
 source .venv/bin/activate
 python -m apa_local run            # talk to it: Enter, speak, Enter. q to quit
 python -m apa_local text           # type questions instead
-python -m apa_local test set1      # grade the AI on test set 1 (or set2)
+python -m apa_local test general_1   # grade the AI on a dev set (test_sets/README.md lists them)
 python -m apa_local report         # plain summary of all results
 ```
 

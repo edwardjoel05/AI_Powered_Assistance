@@ -31,7 +31,7 @@ class FrameSharer:
         self.jpeg_quality = jpeg_quality
         self._last = 0.0
 
-    def offer(self, frame) -> bool:
+    def offer(self, frame, *, captured_at: float | None = None) -> bool:
         """Call with every frame; writes one only when interval_s has passed.
         Never raises: a failed write must not break obstacle detection."""
         now = time.monotonic()
@@ -43,6 +43,8 @@ class FrameSharer:
 
             if not cv2.imwrite(str(self.tmp), frame, [cv2.IMWRITE_JPEG_QUALITY, self.jpeg_quality]):
                 return False
+            if captured_at is not None:
+                os.utime(self.tmp, (captured_at, captured_at))
             os.replace(self.tmp, self.path)  # atomic: the reader never sees half a file
             return True
         except Exception:

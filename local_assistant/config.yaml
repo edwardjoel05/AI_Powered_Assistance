@@ -29,6 +29,8 @@ detection:
                          # (Jetson), else none. With V0.2 sharing boxes: "file:/dev/shm/apa_detections.json"
   model: models/yolo11s.pt
   min_confidence: 0.25
+  hazard_models: [models/yolov8s-worldv2-tuned.onnx]   # + stairs/door/railing/pole (RESULTS 23-25); skipped if the file is missing
+  #                (RESULTS section 23; scripts/export_detector.py --yoloe/--world --vocab ...)
 
 audio:
   sample_rate: 16000

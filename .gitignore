@@ -18,6 +18,23 @@ __pycache__/
 !V0.1/models/.gitkeep
 !V0.2/models/.gitkeep
 
+# Large local assets kept inside the project folder (not tracked)
+/models/
+/llama.cpp-src/
+/weights/
+/Claude outputs/
+
 # Generated test media and runtime output
 V0.1/tests/fixtures/bus.mp4
 *.log
+.cache/
+# Generated Jetson models/backups and local credentials stay on the device.
+V0.3/models/*
+!V0.3/models/.gitkeep
+V0.3/backups/
+*.gguf
+*.safetensors
+.env
+.env.*
+!.env.example
+*.env

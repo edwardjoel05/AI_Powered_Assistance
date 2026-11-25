@@ -30,7 +30,7 @@ import numpy as np
 from .assistant import Assistant, finish_answer
 from .camera import READ_MAX_PIXELS, encode_frame, open_camera
 from .config import PROJECT_DIR, Config, load_config
-from .detections import create_detector, load_detections_file
+from .detections import CombinedDetector, SharedHazards, add_hazards, create_detector, load_detections_file
 from .detections import prompt_text as detection_prompt
 from .detections import summary as detection_summary
 from .hardware import FakeHardware, SystemHardware
@@ -72,7 +72,36 @@ def make_detector(cfg: Config):
             path = path.with_suffix(".onnx")  # models/yolo11s.pt -> models/yolo11s.onnx
         path.parent.mkdir(parents=True, exist_ok=True)
         model = str(path)
-    return create_detector(source, model, d.min_confidence, d.max_age_s)
+    base = create_detector(source, model, d.min_confidence, d.max_age_s, d.backend)
+    if base is None:
+        return base
+    extras = make_hazard_detectors(cfg)
+    return CombinedDetector(base, extras) if extras else base
+
+
+def make_hazard_detectors(cfg: Config, need_onnxruntime: bool = False) -> list:
+    """The detection.hazard_models that could be loaded (stairs, doors, railings, poles), to
+    run next to another detector's boxes: make_detector here, the vest bridge in
+    jetson_service. [] when none are set."""
+    d = cfg.detection
+    paths = list(d.hazard_models) + ([d.hazard_model] if d.hazard_model else [])
+    return [e for e in (_hazard_source(cfg, m, need_onnxruntime) for m in paths) if e is not None]
+
+
+def _hazard_source(cfg: Config, entry: str, need_onnxruntime: bool = False):
+    """One hazard_models entry: an ONNX model run here, or "file:..." = V0.2's shared boxes."""
+    d = cfg.detection
+    if entry.startswith("file:"):
+        try:
+            return SharedHazards(entry[5:], cfg.resolve(d.hazard_vocab), d.max_age_s)
+        except Exception as e:
+            log.warning("hazard boxes from V0.2 unavailable: %s", e)
+            return None
+    # Always onnxruntime when installed, whatever detection.backend says: the Jetson's OpenCV 4.8
+    # scores YOLO-World wrongly (RESULTS section 25), which would mean false stairs warnings.
+    # need_onnxruntime (the vest bridge): without onnxruntime the model is left out instead.
+    return create_detector("onnx", str(cfg.resolve(entry)), d.hazard_min_confidence, d.max_age_s,
+                           "onnxruntime" if need_onnxruntime else "auto")
 
 
 def detect(detector, frame):
@@ -533,6 +562,9 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
     # running the assistant's own detector.
     det_dir = Path(args.detections).expanduser() if getattr(args, "detections", None) else None
     detector = None if (getattr(args, "no_detect", False) or det_dir) else make_detector(cfg)
+    # --with-hazards: with --detections, also run the configured hazard models on each photo, as
+    # the vest bridge does when detection.hazard_models is set (jetson_service).
+    extras = make_hazard_detectors(cfg) if det_dir and getattr(args, "with_hazards", False) else []
     # --clock: the prompt includes the time, and a different minute rewords some answers
     # (section 17 of RESULTS.md). A fixed clock makes two runs differ only by what changed.
     clock = datetime.fromisoformat(args.clock) if getattr(args, "clock", None) else None
@@ -542,8 +574,10 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
         from . import detections as det_mod
         det_mod.DEFAULT_MIN_CONFIDENCE = args.min_confidence
         det_mod.MIN_CONFIDENCE = {"person": args.min_confidence}
-    rows = [normalize(r) for r in csv.DictReader(log_path.open())]
-    # A test set (test_sets/<set>/questions.csv) has no handled_by column and gives the
+    # --split dev|test: only that half of a test set with a "split" column (detector/hazards).
+    split = getattr(args, "split", None)
+    rows = [normalize(r) for r in csv.DictReader(log_path.open()) if not split or r.get("split") == split]
+    # A test set (test_sets/<group>/<set>/questions.csv) has no handled_by column and gives the
     # right answer in "expected" instead of an earlier answer.
     rows = [r for r in rows if r.get("photo_file") and r.get("question")
             and r.get("handled_by", "llm") == "llm"]
@@ -568,12 +602,14 @@ def cmd_replay(cfg: Config, args: argparse.Namespace) -> None:
             seen = load_detections_file(det_dir / (Path(r["photo_file"]).stem + ".json"))
             if seen is None:
                 print(f"  (no saved detections for {r['photo_file']} in {det_dir})")
+            seen = add_hazards(seen, frame, extras)
         else:
             seen = detect(detector, frame)
         # Each question stands alone (no earlier questions), so follow-ups like
         # "how far is it now?" lose their context; the frame is what's being compared.
         messages, _ = build_messages(r["question"], image, profile, [], budget, now=clock,
-                                     detections="" if is_reading_question(r["question"]) else detection_prompt(seen))
+                                     detections="" if is_reading_question(r["question"])
+                                     else detection_prompt(seen, getattr(args, "hint_style", None) or "summary"))
         res = llm.chat(messages, cache_prompt=False)
         res.text = finish_answer(res.text, profile.name if profile else "", r["question"], seen)  # as `run` does
         firsts.append(res.first_sentence_s or 0)
@@ -607,18 +643,21 @@ TEST_SETS = PROJECT_DIR / "test_sets"
 
 def cmd_test(cfg: Config, args: argparse.Namespace) -> None:
     """Ask a test set's questions about its photos; each answer is printed next to what is
-    really in the photo. Shortcut for `replay` on test_sets/<set>/questions.csv."""
-    folder = TEST_SETS / args.set
+    really in the photo. Shortcut for `replay` on test_sets/<group>/<set>/questions.csv."""
+    from .test_sets import all_sets, set_name
+    name = set_name(args.set, TEST_SETS)
+    folder = TEST_SETS / name
     if not (folder / "questions.csv").is_file():
-        sets = sorted(d.name for d in TEST_SETS.iterdir() if (d / "questions.csv").is_file())
-        sys.exit(f"No test set {args.set!r}. Choose from: {', '.join(sets)}")
+        sys.exit(f"No test set {args.set!r}. Choose from: {', '.join(all_sets(TEST_SETS))}")
     if not any(folder.glob("*.jpg")):
-        sys.exit(f"No photos in {folder}. Get them with: python scripts/get_test_sets.py {args.set}")
-    label = args.label or f"{args.set}-{datetime.now():%m%d-%H%M}"
+        sys.exit(f"No photos in {folder}. Get them with: python scripts/get_test_sets.py {name}")
+    label = args.label or f"{name.rsplit('/', 1)[-1]}-{datetime.now():%m%d-%H%M}"
     cmd_replay(cfg, argparse.Namespace(log=str(folder / "questions.csv"), frames=str(folder),
                                        label=label, with_profile=False, read_width=args.read_width,
                                        no_detect=args.no_detect, detections=args.detections,
-                                       clock=args.clock, min_confidence=args.min_confidence))
+                                       clock=args.clock, min_confidence=args.min_confidence,
+                                       split=args.split, hint_style=args.hint_style,
+                                       with_hazards=args.with_hazards))
     print(f"Label: {label}  (open data/replay.csv and filter the label column)")
 
 
@@ -721,16 +760,27 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--with-profile", action="store_true", help="include this machine's profile")
     p.add_argument("--no-detect", action="store_true", help="don't use the object detector")
     p.add_argument("--detections", help="folder of saved boxes per photo instead of the detector")
+    p.add_argument("--hint-style", choices=["summary", "proposals"],
+                   help="how boxes are worded for the model (default summary; proposals = the vest)")
+    p.add_argument("--with-hazards", action="store_true",
+                   help="with --detections: add the configured hazard models' boxes")
     p.add_argument("--clock", help='fixed time for the prompt, e.g. "2026-10-31 15:00"')
     p.add_argument("--min-confidence", type=float, help="test only: one threshold for all boxes")
     p.add_argument("--read-width", type=int,
                    help="sharper-photo width for text questions (default from config; 0 = off)")
 
     p = sub.add_parser("test", help="run a test set: questions about photos with known answers")
-    p.add_argument("set", help="test set name, e.g. set1 or set2 (folders in test_sets/)")
+    p.add_argument("set", help="test set, e.g. dev/general_1 or just general_1 (folders in "
+                   "test_sets/; old names like set1 still work)")
     p.add_argument("--no-detect", action="store_true", help="don't use the object detector")
     p.add_argument("--detections", help="folder of saved boxes per photo (<photo>.json, e.g. from "
                    "scripts/export_v02_detections.py) instead of the assistant's own detector")
+    p.add_argument("--hint-style", choices=["summary", "proposals"],
+                   help="how boxes are worded for the model: summary (default, the assistant's own "
+                   "detector) or proposals (as the vest bridge does with V0.3's boxes)")
+    p.add_argument("--with-hazards", action="store_true",
+                   help="with --detections: also run the configured hazard models on each photo "
+                   "(stairs, poles), as the vest bridge does when hazard_models is set")
     p.add_argument("--clock", help='fixed time for the prompt, e.g. "2026-10-31 15:00", so two '
                    "runs differ only by what you changed")
     p.add_argument("--min-confidence", type=float,
@@ -739,6 +789,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--label", default="", help="name for this run (default: set + date)")
     p.add_argument("--read-width", type=int,
                    help="sharper-photo width for text questions (default from config; 0 = off)")
+    p.add_argument("--split", choices=["dev", "test"],
+                   help="only this half of a set that has a split column (hazards)")
 
     p = sub.add_parser("report", help="plain summary of everything in data/")
     p.add_argument("--data", help="data folder (default: this machine's data/)")

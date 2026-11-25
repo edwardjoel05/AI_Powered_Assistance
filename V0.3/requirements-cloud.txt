@@ -1,0 +1,2 @@
+# Optional cloud push-to-talk provider. The local safety loop imports this lazily.
+google-genai==2.28.0

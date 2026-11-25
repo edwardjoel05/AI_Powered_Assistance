@@ -306,3 +306,16 @@ def test_every_test_set_is_well_formed():
         rows = list(csv.DictReader((sets / name / "questions.csv").open()))
         assert rows and all(r["question"] and r["expected"] for r in rows), name
         assert {r["photo_file"] for r in rows} <= set(photos), name
+
+
+def test_test_sets_are_found_by_new_path_folder_name_and_old_name():
+    from apa_local.test_sets import OLD_NAMES, ROOT, all_sets, set_folder, set_name
+    assert all_sets() == ["detector/hazards", "dev/general_1", "dev/general_2", "dev/general_3",
+                          "test/heldout_nov9"]
+    for old, new in OLD_NAMES.items():
+        assert set_name(old) == new
+        assert set_name(new.rsplit("/", 1)[-1]) == new
+        assert (set_folder(new) / "questions.csv").is_file()
+        assert (set_folder(new) / "README.md").is_file()
+    assert set_name("dev/general_1/") == "dev/general_1"
+    assert set_folder("nonsense") == ROOT / "nonsense"

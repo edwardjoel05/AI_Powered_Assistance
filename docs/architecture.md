@@ -35,7 +35,7 @@ flowchart TB
 
 ## V0.2 Pipeline (TTS navigation cues)
 
-Extends V0.1 without replacing it. V0.2 reuses V0.1 camera/detector/overlay/display via import (thin re-exports), then:
+V0.2 is the standalone runtime. It owns camera capture, detection, overlay, display, depth, cue policy, and TTS implementations. V0.1 remains only as a historical baseline.
 
 1. **Cue policy** (`cue_policy.py`) — filter by navigation allowlist + min confidence; map bbox center to `left` / `center` / `right`; rank by class priority; build one phrase per utterance
 2. **Cooldown** — speak when cooldown elapsed **or** `(label, direction)` changes (avoids COCO spam)
@@ -54,6 +54,22 @@ flowchart LR
 ```
 
 Config lives in [`V0.2/config.yaml`](../V0.2/config.yaml). Shared detections use [`shared/detection_types.py`](../shared/detection_types.py).
+
+## V0.3 Waveshare-only production pipeline
+
+V0.3 narrows the live production path to one camera and one tested detector configuration. It accepts the Waveshare on Jetson CSI sensor 0 and rejects live USB/V4L2 camera paths. Recorded files and synthetic frames remain available for repeatable tests.
+
+```mermaid
+flowchart LR
+    waveshare[Waveshare CSI0] --> roi[Forward ROI]
+    roi --> yolo[YOLO11n TensorRT]
+    yolo --> policy[Cue policy]
+    policy --> tts[Offline TTS]
+    yolo --> overlay[Optional diagnostic overlay]
+    lidar[Future LiDAR ranging] -. planned fusion .-> policy
+```
+
+The production configuration is [`V0.3/config.yaml`](../V0.3/config.yaml). Learned monocular depth is disabled in that profile and isolated in [`V0.3/config.depth-eval.yaml`](../V0.3/config.depth-eval.yaml) for controlled indoor evaluation. A polished visual demonstration is outside the current V0.3 scope.
 
 ## Shared Components
 

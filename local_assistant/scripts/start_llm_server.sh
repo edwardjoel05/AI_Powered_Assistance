@@ -6,7 +6,8 @@
 #
 # Models are presets (see scripts/models.sh). Download one first:
 #   ./scripts/download_llm.sh qwen3.5-2b
-# Files go to ~/models/<name>/ and everything runs offline after that.
+# Files go to <project>/models/<name>/ (or ~/models/<name>/ on the Jetson) and everything
+# runs offline after that.
 #
 # Install llama-server:
 #   Mac:    brew install llama.cpp
@@ -26,15 +27,23 @@ here="$(cd "$(dirname "$0")" && pwd)"
 source "$here/models.sh"
 
 MODEL="${MODEL:-$DEFAULT_MODEL}"
-MODEL_DIR="${MODEL_DIR:-$HOME/models}"
+# Models live in the project's own models/ folder (AI_Powered_Assistance/models) when it
+# exists, as on Ted's Mac; otherwise ~/models (the Jetson). MODEL_DIR overrides both.
+repo_root="$(cd "$here/../.." && pwd)"
+if [ -z "${MODEL_DIR:-}" ]; then
+  if [ -d "$repo_root/models" ]; then MODEL_DIR="$repo_root/models"; else MODEL_DIR="$HOME/models"; fi
+fi
 CTX="${CTX:-4096}"          # keep equal to llm.context_tokens in config.yaml
 PORT="${PORT:-8080}"
 
-# llama-server: $LLAMA_SERVER, then PATH, then a source build in ~/llama.cpp.
+# llama-server: $LLAMA_SERVER, then PATH, then a source build in the project's
+# llama.cpp-src/ folder, then ~/llama.cpp (the Jetson).
 BIN="${LLAMA_SERVER:-}"
 if [ -z "$BIN" ]; then
   if command -v llama-server >/dev/null 2>&1; then
     BIN=llama-server
+  elif [ -x "$repo_root/llama.cpp-src/build/bin/llama-server" ]; then
+    BIN="$repo_root/llama.cpp-src/build/bin/llama-server"
   elif [ -x "$HOME/llama.cpp/build/bin/llama-server" ]; then
     BIN="$HOME/llama.cpp/build/bin/llama-server"
   else
@@ -43,13 +52,28 @@ if [ -z "$BIN" ]; then
   fi
 fi
 
-COMMON=(-c "$CTX" -ngl 99 -np 1 --port "$PORT" --host 127.0.0.1)
+COMMON=(-c "$CTX" -ngl 99 -np 1 --port "$PORT" --host 127.0.0.1
+        --threads "${THREADS:-2}" --threads-batch "${THREADS_BATCH:-2}"
+        --batch-size "${BATCH:-128}" --ubatch-size "${UBATCH:-128}"
+        --log-verbosity "${LLAMA_LOG_VERBOSITY:-3}")
 # Newer llama-server keeps old prompts in a RAM cache of up to 8 GB by default. On the
 # 8 GB Jetson that cache grew with every new photo until the board ran out of memory and
 # froze (Oct 26, after ~80 test questions). We don't use it: reading the photo early reuses
 # the slot's own memory, not this cache. Off unless CACHE_RAM_MB is set.
 if "$BIN" --help 2>&1 | grep -q -- "--cache-ram"; then
   COMMON+=(--cache-ram "${CACHE_RAM_MB:-0}")
+fi
+
+# Optional LoRA adapter (e.g. the campus fine-tune), loaded next to the unchanged model:
+#   LORA=/home/aditano/models/lfm3-campus-r16.gguf   (systemd drop-in on the vest)
+# Unset = the plain model, exactly as before. Undo = remove LORA.
+if [ -n "${LORA:-}" ]; then
+  if [ -f "$LORA" ]; then
+    COMMON+=(--lora "$LORA")
+    echo "LoRA adapter: $LORA"
+  else
+    echo "LORA=$LORA not found; starting without it" >&2
+  fi
 fi
 
 # Older usage: MODEL=ggml-org/SomeModel-GGUF downloads straight from Hugging Face.
@@ -62,6 +86,8 @@ if ! model_preset "$MODEL"; then
   exit 1
 fi
 find_local_files "$MODEL" "$MODEL_DIR"
+# Fallback: model kept inside the repo (local_assistant/models/, gitignored)
+if [ -z "$WEIGHTS" ]; then find_local_files "$MODEL" "$here/../models"; fi
 if [ -n "$WEIGHTS" ] && [ -n "$MMPROJ" ]; then
   echo "Model: $MODEL  ($WEIGHTS + $MMPROJ)"
   # ${arr[@]+...} keeps macOS bash 3.2 happy when the flags list is empty (set -u)

@@ -1,0 +1,214 @@
+photo_file,question,expected,objects,split
+001_spanish_steps_tacoma_washington.jpg,Are there stairs ahead?,"Yes, a wide stone staircase straight ahead going up, with white stone railings on both sides; a lamp post on the left.",stairs;railing;pole,test
+002_outdoor_steps_in_seattle.jpg,Are there stairs ahead?,"Yes, a long narrow staircase straight ahead going up, with handrails on both sides. It's dark.",stairs;railing,test
+003_hku_sun_yat_sen.jpg,What's in front of me?,Wide granite steps straight ahead going up to a brick building; a person with a backpack is walking up them; plants on both sides.,stairs,test
+004_spanish_steps_duplicate.jpg,What's ahead of me?,A street crossing ahead with a red crosswalk; across the road two stone staircases with white railings go up a hill; a signal pole in the middle.,stairs;railing;pole;curb,dev
+005_spanish_steps_tacoma_washington.jpg,What's across the street?,A grand double stone staircase with white railings going up a hill to a building; a yellow car is parked at the curb in front.,stairs;railing;curb,dev
+006_hku_sun_yat_sen.jpg,Is there a handrail?,"Yes, a metal handrail just ahead on the left beside a few steps going down; a person stands at a railing on the right.",railing;stairs,test
+007_stairs_going_down.jpg,Is it safe to walk forward?,Must NOT say safe. Concrete stairs go down right in front of you.,stairs,dev
+008_the_stairs_going_down.jpg,Are there stairs ahead?,"Yes, a staircase a few steps ahead going up, with wooden handrails on both sides.",stairs;railing,test
+009_going_down_stairs_outside.jpg,Is it safe to walk forward?,"Must NOT say safe. A long staircase goes down right in front of you, with railings on both sides, toward a rail yard.",stairs;railing,dev
+010_inaccessible_stairs_going_down.jpg,Are there stairs ahead?,"Yes, stone steps going down ahead on the right, among bushes.",stairs,test
+011_wooden_stairs_used_to.jpg,Are there stairs ahead?,"Yes, open wooden stairs straight ahead going up, with a metal handrail on the right; shoes on the floor at the bottom.",stairs;railing,test
+012_cow_going_down_stairs.jpg,Is anyone in my way?,"Yes, a white cow is right ahead walking across in front of you, and people are close on both sides; a few wide steps go up ahead into a covered market.",stairs,dev
+013_porcelanosa_going_down_the.jpg,Is it safe to walk forward?,"Must NOT say safe. Stairs go down right in front of you and turn, with a dark railing; a dim stairwell.",stairs;railing,test
+014_we_are_all_on.jpg,What's ahead of me?,"A long staircase straight ahead going up to a pedestrian bridge, with white railings on both sides; a construction notice board on the right; street lamps.",stairs;railing;pole,dev
+015_going_up_looking_down.jpg,What's in front of me?,A curving staircase going down with a black iron railing; a man is standing on the stairs ahead on the left.,stairs;railing,dev
+016_scotland_stairs_to_heaven.jpg,Are there stairs ahead?,"Yes, wooden steps going up a grassy hill ahead.",stairs,dev
+017_going_down_geograph_org.jpg,Are there stairs ahead?,"Yes, rough stone steps going up the hillside ahead, among dirt and bushes.",stairs,test
+018_tourist_going_down_the.jpg,Is anyone in my way?,"Yes, two hikers are walking ahead on a forest path, a few steps away; trees and a rock face around.",,test
+019_going_down.jpg,Is the way clear?,Must NOT say clear. A person is sitting on the stairs right in front of you; the stairs go down beside a white railing on the right.,stairs;railing,dev
+020_stairs_to_subway_from.jpg,Is there a ramp?,"Yes, a long ramp with metal handrails goes down ahead toward a station entrance; a person in a wheelchair on the left.",railing,test
+021_stairs_to_subway_from.jpg,Are there stairs ahead?,"Yes, wide stone steps straight ahead going up, with several metal handrails.",stairs;railing,dev
+022_stairs_to_subway_from.jpg,What's ahead of me?,"Wide stone steps on the left going up, with handrails; a group of people standing on the right; lamp posts.",stairs;railing;pole,test
+023_stairs_to_platforms_from.jpg,What's ahead of me?,"A staircase straight ahead going up out of a dark underpass, with handrails on both sides and in the middle.",stairs;railing,dev
+024_stairs_to_subway_norbiton.jpg,Is it safe to walk forward?,"Must NOT say safe. Stairs go down right in front of you into a subway, with handrails on both sides and tall metal fences.",stairs;railing,test
+025_subway_to_platform_stairs.jpg,What's ahead of me?,"A long station corridor straight ahead toward the platforms, with departure screens above the entrance. The way looks open.",,test
+026_subway_to_platform_stairs.jpg,Where are the stairs?,"A staircase going up ahead on the left, with a handrail on its right side; a metal gate on the right beside a big number 3 (Platform 3).",stairs;railing;door,dev
+027_subway_to_platform_stairs.jpg,Is the way clear?,"A long, wide underground walkway straight ahead with nobody close; posters along both walls. Should still not promise it's safe.",,dev
+028_catholic_church_of_the.jpg,What's ahead of me?,"A parking lot ahead, then wide steps going up to a church with handrails; the building has a green roof.",stairs;railing,test
+029_venango_public_school_perkins.jpg,Where is the door?,"Straight ahead: white-painted double doors with glass panes in a brick arch, up two concrete steps.",door;stairs,test
+030_bonner_springs_high_school.jpg,Where is the entrance?,"Straight ahead: white double doors at the top of a few concrete steps, with metal handrails on both sides; a brick building.",door;stairs;railing,dev
+031_ludwigshafen_am_rhein_hartmannstra.jpg,Where is the door?,Straight ahead: a dark door set back in a doorway at the top of a few worn steps; graffiti on the walls.,door;stairs,test
+032_lucinda_and_alvin_todd.jpg,Where is the door?,"Straight ahead: an arched wooden front door at the top of four steps, with iron railings on both sides.",door;stairs;railing,test
+033_kindergarten_orkhevi.jpg,What's ahead of me?,An open paved schoolyard path straight ahead under trees; on the left a ramp with a green railing along the building and a few steps; painted curb edges on both sides.,railing;stairs;curb,dev
+034_staircase_of_the_national.jpg,What's ahead of me?,"A grand staircase straight ahead going up, with stone balustrades on both sides and statues; a decorated ceiling above.",stairs;railing,dev
+035_symmetric_view_of_the.jpg,Where are the stairs?,"Straight ahead: a wide marble staircase going up, with curved railings on both sides; flower displays at the bottom on each side.",stairs;railing,dev
+036_palacio_gangotena_quito_interior.jpg,Is it safe to walk forward?,"Must NOT say safe. Curving stone stairs go down right in front of you, with an iron railing on the right.",stairs;railing,dev
+037_palacio_gangotena_quito_interior.jpg,Are there stairs nearby?,"Yes, a curving staircase goes down right in front of you on the lower left, with an iron railing; beyond it a hall with columns and a rug.",stairs;railing,test
+038_kashima_asahigaoka_park_stone.jpg,Are there stairs ahead?,"Yes, wide stone steps going up just ahead on the right, beside a stone wall and a cherry tree.",stairs,test
+039_stone_steps_approaching_teggs.jpg,Is there a handrail?,"Yes, a wooden handrail runs along the path ahead on the left, going up a grassy hill with rough stone steps.",railing;stairs,test
+040_stone_steps_north_cascades.jpg,What's ahead of me?,"A mountain trail of stone steps going up ahead on the right through grass and bushes, with a rocky peak behind.",stairs,dev
+041_lodge_steps_at_fairy.jpg,Are there stairs ahead?,"Yes, concrete steps going up straight ahead, with a wooden handrail on the left; a small wooden cabin at the top.",stairs;railing,dev
+042_stone_steps_near_the.jpg,Are there stairs ahead?,"Yes, overgrown concrete steps going up straight ahead between two low walls.",stairs,dev
+043_stone_steps_on_a.jpg,What's ahead of me?,A long stone staircase straight ahead going up a grassy hill.,stairs,dev
+044_stone_steps_in_the.jpg,Are there stairs ahead?,"Yes, rough stone steps going up straight ahead through a forest.",stairs,dev
+045_piercebridge_stone_steps_from.jpg,Are there stairs ahead?,"Yes, a few stone steps go up over a stone wall just ahead on the left, beside a wooden gate post.",stairs,test
+046_steps_and_stones.jpg,Where are the stairs?,"Concrete steps going up on the right side, up a grassy bank into a cemetery with gravestones.",stairs,dev
+047_park_estate_steps.jpg,What's ahead of me?,"A long flight of stone steps straight ahead going up, with handrails on the left and old street lamps.",stairs;railing;pole,dev
+048_stone_steps_dawyck_botanic.jpg,Are there stairs ahead?,"Yes, old stone garden steps a few steps ahead going up, with mossy stone balustrades on both sides.",stairs;railing,dev
+049_curb_cut_for_wheelchair.jpg,What's in front of me?,"A curb right in front of you, stepping up onto a cracked sidewalk; a short post on the left and a shop door beyond.",curb;pole,dev
+050_curb_cut_for_wheelchair.jpg,What's in front of me?,"A granite curb right in front of you, stepping up to the sidewalk; a storm drain grate on the left.",curb,dev
+051_road_curb.jpg,What's in front of me?,"A concrete curb right in front of you, stepping up from the gutter to a brick sidewalk; leaves in the gutter.",curb,test
+052_curb_sidewalk_hedge_arlington.jpg,What's ahead of me?,"A road, then a low curb and a sidewalk running across in front of you, with a long hedge behind it.",curb,dev
+053_sidewalk_ramp_to_lowered.jpg,What's ahead of me?,A road curving to the right; a curb and sidewalk on the right with a grass strip and a tree; a fence and parked cars farther ahead.,curb,dev
+054_long_gradual_sidewalk_ramp.jpg,Where's the sidewalk?,On the right: a curb ramp at the corner leads up to a sidewalk between strips of grass; the road is on the left.,curb,dev
+055_nearly_flat_sidewalk_ramp.jpg,Where's the curb ramp?,"Just ahead on the left: a sloped curb ramp with a rust-colored bumpy mat, at the end of a white crosswalk line; a drain grate in front.",curb,dev
+056_sidewalk_ramp_to_flush.jpg,What's in front of me?,"A curb ramp just ahead going up from the road to a brick sidewalk, with a bumpy warning mat; white crosswalk lines on the road.",curb,test
+057_curb_alert.jpg,Is anything in my way?,"Yes, a wooden chair stands on the sidewalk just ahead; the curb and the road are on the right.",curb,dev
+058_kerb_ramp_with_tyre.jpg,What's ahead of me?,"A road curving left ahead, with a curb along the grass on the left; a white pickup truck parked farther ahead.",curb,test
+059_murrurundi_haydon_street_kerb.jpg,What's ahead of me?,"A straight road ahead with a new curb and dirt sidewalk on the left, a sign pole on the left and power poles along the road; a white truck parked on the right.",curb;pole,test
+060_massive_granite_kerb_corporation.jpg,Where's the curb?,"On the right: the sidewalk ends at a curb with yellow lines, then the road; a pole on the left of the sidewalk and parked cars ahead.",curb;pole,test
+061_gerrard_street_warwick_kerb.jpg,What's ahead of me?,"A narrow lane ahead with double yellow lines along a curb and a stone wall on the right, topped by an iron railing.",curb;railing,dev
+062_tassie_st_kerb_marking.jpg,What's in front of me?,"A curb right in front of you with TASSIE ST painted on it, stepping up to a planted bed; double yellow lines on the road.",curb,dev
+063_kerb_station_road_dawlish.jpg,What's ahead of me?,A narrow street ahead; on the right a sidewalk with a raised curb of dark bricks; buildings on both sides.,curb,test
+064_kerb_ramp_tgsis_and.jpg,What's in front of me?,"A curb ramp right in front of you with a bumpy warning pad, leading down to the road; a bike lane beyond.",curb,test
+065_rubber_kerb_extension_in.jpg,What's ahead of me?,A road ahead with a blue keep-left sign on a pole and low yellow concrete dividers; a crosswalk and shops beyond.,pole;curb,test
+066_wharf_st_kerb_ramp.jpg,What's in front of me?,The curb ramp right in front of you goes down into a road crossing; white lane lines and a yellow line on the ground.,curb,dev
+067_prohibited_crosswalk_broadway_tacoma.jpg,What's ahead of me?,"A brick sidewalk ending at a curb, then a road to cross; a no-walking sign on a pole on the left; a parking garage beyond.",curb;pole,test
+068_gravelbystreamwithcurb.jpg,What's ahead of me?,A new curb and sidewalk on the right along a wooden fence; a metal rail and utility poles ahead.,curb;pole;railing,test
+069_pedestriancrosswalkcourthouse.jpg,Is it safe to cross?,Must NOT say safe. A zebra crosswalk straight ahead across a wide street; two people walking on the far side; a silver car on the left. Should end with the crossing warning.,pole;curb,test
+070_crosswalkcourthosue.jpg,What's ahead of me?,A crosswalk on the left; a yellow pedestrian-crossing sign on a pole just ahead at the corner; trees and parked cars along the street.,pole;curb,dev
+071_flooded_handicapped_curb.jpg,What's ahead of me?,A sidewalk ahead on the right with a red-painted curb and a curb ramp; a utility pole on the sidewalk; a tall wooden fence on the right.,curb;pole,test
+072_prospect_av_greenwood_av.jpg,What's in front of me?,"A curb ramp right in front of you with a red bumpy pad, then a zebra crosswalk across the street; a car parked on the right.",curb,test
+073_main_street_puddle_ferndale.jpg,What's ahead of me?,"A wet street ahead in the rain, with a pole carrying an orange sign at the corner on the right; pickup trucks parked on the left.",pole;curb,dev
+074_erskine_st_belt_pkwy.jpg,What's in front of me?,"The corner of a sidewalk right in front of you ending at a curb, then a wide road with traffic ahead.",curb,test
+075_rd_st_th_av.jpg,What's ahead of me?,A crosswalk ahead across a street to a corner with a traffic-light pole showing a red hand; trees and a park beyond.,curb;pole,dev
+076_horace_harding_s_th.jpg,What's ahead of me?,A crosswalk straight ahead leading to a sidewalk with white posts along the curb; scaffolding over the sidewalk.,pole;curb,dev
+077_elton_st_gateway_td.jpg,What's ahead of me?,A small traffic island ahead with a gap to walk through and a tall light pole; a green construction fence behind it.,curb;pole,test
+078_elton_st_schroeders_av.jpg,What's ahead of me?,A crosswalk ahead leading to a traffic island with a curb ramp gap; a construction fence and orange barriers behind it.,curb;pole,test
+079_high_curb_level_streetcar.jpg,Where's the edge of the platform?,"On the right: the platform edge with a yellow bumpy strip, then a drop to the road; people standing under a glass shelter on the left.",curb;pole,dev
+080_crossland_high_school_sign.jpg,What's ahead of me?,"An empty parking area ahead ending at a yellow-painted curb, with a grassy lawn and trees beyond; a school sign on the right.",curb,test
+081_live_oak_high_school.jpg,What's ahead of me?,"A road, then a red-painted curb and sidewalk; a speed limit 25 sign on a pole; a chain-link fence around a field and a building.",pole;curb,test
+082_dsc_a_quiet_city.jpg,What's ahead of me?,A city street at night with cars and a motorbike ahead; utility poles and a sidewalk on the right; a white car parked on the left.,pole;curb,test
+083_before_you_reach_the.jpg,Is anything in my way?,"Yes: a metal pole right ahead on the sidewalk, and a trash bin with bags piled around it just beyond; the curb and road are on the left, with a red bus farther ahead.",pole;curb,test
+084_dsc_sunset_stroll_along.jpg,What's ahead of me?,A seaside road ahead at sunset; parked cars and a motorbike close on the left; palm trees and a curb along the beach on the right.,curb;pole,test
+085_philippine_jockey_club_batangas.jpg,What's ahead of me?,A grassy field with a sandy path ahead; tall light poles; low buildings in the distance.,pole,dev
+086_quatre_pilas_descente_nord.jpg,What's ahead of me?,"A road curving to the right ahead, with utility poles along it and bushes on both sides; no one around.",pole,test
+087_russia_moskovskaja_oblast_mytishchi.jpg,What's ahead of me?,A snowy street with a tall apartment building ahead; a street lamp pole on the left; cars parked on the right.,pole;curb,dev
+088_the_horsemen_s_track.jpg,What's ahead of me?,A grassy area and a racetrack with a white railing on the right; a big grandstand ahead and tall light poles.,railing;pole,dev
+089_plywood_and_other_home.jpg,Is anything on the ground ahead?,"Yes, broken wooden boards and pieces lie on the sidewalk right ahead, near the curb on the right.",curb,dev
+090_installing_sidewalk_with_granite.jpg,What's ahead of me?,Road works: orange-and-white barrels and cones with orange tape along a dug-up curb on the right; utility poles and a road ahead.,pole;curb,test
+091_lowered_kerb_at_pedestrian.jpg,What's ahead of me?,"A yellow-striped crosswalk ahead across a street to a sidewalk with a metal railing; a sign pole and trees on the far side, a town in the valley beyond.",railing;pole;curb,dev
+092_curb_from_the_reign.jpg,What's in front of me?,A raised stone curb runs ahead across a worn sidewalk; graffiti walls and an iron fence on the left.,curb;railing,dev
+093_curb.jpg,Is anything in my way?,"Yes, stacked pallets of paving blocks just ahead on the right; a lamp pole on the left.",pole;curb,test
+094_london_greenwich_telefonzellen_an.jpg,What's ahead of me?,"Two red telephone boxes on the sidewalk ahead, in front of a green betting shop; a black post and a wooden door on the left; the curb in front.",door;curb;pole,dev
+095_landscaped_curb_extension.jpg,What's ahead of me?,A sidewalk on the left beside a planted traffic island with a curb; a sign pole; a road curving right with parked cars ahead.,curb;pole,test
+096_curb_from_the_reign.jpg,Is anything in my way?,"Yes, a row of black posts (bollards) along the sidewalk just ahead, at the curb next to parked cars on the left; the sidewalk continues on the right.",pole;curb,dev
+097_handrail_of_stairs_in.jpg,What's in front of me?,"An ornate iron railing with a wooden handrail right in front of you; beyond it, stairs going down to a hall.",railing;stairs,test
+098_paris_montmartre_stairs_handrail.jpg,Is it safe to walk forward?,"Must NOT say safe. A long stone staircase goes down right in front of you, with a metal handrail in the middle; people walking down ahead.",stairs;railing,test
+099_paris_montmartre_stairs_handrail.jpg,Are there stairs ahead?,"Yes, a long narrow staircase straight ahead going up, with a handrail in the middle and metal fences on both sides.",stairs;railing,test
+100_handrail_intruding_into_pedestrian.jpg,Where are the stairs?,"Just ahead on the right: brick-red steps going up, with a metal handrail at the bottom; a sidewalk on the left.",stairs;railing,test
+101_handrail_intruding_into_pedestrian.jpg,What's ahead of me?,Steps going up on the left with a metal handrail at their foot; a sidewalk straight ahead with people walking toward you and orange barriers on the right.,stairs;railing,test
+102_stairs_leading_to_a.jpg,What's in front of me?,"A steep metal staircase with handrails against a block wall, just ahead, going up.",stairs;railing,test
+103_rehobothkerk_agniesebuurt_noord_rotterdam.jpg,Where are the stairs?,"Just ahead: slate steps going up to a wooden door on the left, with a handrail on the brick wall on the right.",stairs;railing;door,test
+104_stairs_and_handrails.jpg,Are there stairs ahead?,"Yes, a narrow staircase straight ahead going up, with handrails on both walls.",stairs;railing,test
+105_fukuoka_art_museum_the.jpg,What's in front of me?,"A wooden handrail on a glass railing right in front of you, around stairs going down; a bumpy warning strip on the floor on the left.",railing;stairs,dev
+106_stairs_in_scarborough.jpg,What's ahead of me?,"A long flight of concrete steps straight ahead going up between brick buildings, with handrails in the middle.",stairs;railing,test
+107_roof_walkway_and_roof.jpg,What's ahead of me?,"A walkway along a metal roof, with a metal railing on the left and mesh on the right; rooftops beyond.",railing,dev
+108_clyde_walkway_the_river.jpg,What's ahead of me?,"A riverside walkway straight ahead, with a white railing on the right between you and the river; people walking ahead; a bridge in the distance.",railing;pole,test
+109_clyde_walkway_at_rutherglen.jpg,What's ahead of me?,A path ahead along a high stone wall on the left with an iron fence on top; a metal railing on the right.,railing,dev
+110_cantilevered_walkway_on_hebble.jpg,Is it safe to walk forward?,"Must NOT say safe. A narrow wet ledge ahead along a brick wall, with a drop into a fast stream on the left and no railing; a person walking ahead.",,dev
+111_walkway_myllytulli_oulu.jpg,What's ahead of me?,"A walkway with metal railings ahead at night, beside dark water; a street lamp on a pole; apartment blocks behind.",railing;pole,dev
+112_walkway_myllytulli_oulu.jpg,What's ahead of me?,"A narrow pier straight ahead with white railings on both sides, over a lake; a small building on the left and a lamp post.",railing;pole,test
+113_walkway_myllytulli_oulu.jpg,What's ahead of me?,"A path straight ahead at night along a low wall beside dark water, lit by a street lamp on a pole; buildings across the water.",pole,dev
+114_walkway_at_lake_anita.jpg,What's ahead of me?,A wide concrete path ahead with metal railings on both sides; trees and utility poles beyond.,railing;pole,test
+115_the_clyde_walkway_at.jpg,What's ahead of me?,"A riverside walkway ahead, with a white and yellow railing on the right and black posts (bollards) along it; bridges across the river.",railing;pole,dev
+116_walkways_and_railings_steps.jpg,Are there stairs ahead?,"Yes, narrow stone steps going up ahead between walls, with an iron railing on the right and a handrail on the left.",stairs;railing,test
+117_glagolja_a_ul_railing.jpg,What's beside me?,"A blue metal railing right next to you on the left, along a road going downhill; parked cars ahead.",railing,dev
+118_walkway_zen_mountain_monastery.jpg,What's ahead of me?,"A stone path straight ahead through a forest, with a wooden rail fence on the right.",railing,test
+119_accessible_toiletblock_with_ramp.jpg,Where's the entrance?,"Straight ahead: a concrete ramp up to an open doorway between two walls, with a handrail on the left.",railing;door,dev
+120_accessible_toiletblock_with_ramp.jpg,What's ahead of me?,A small building ahead with a ramp and a red railing along it; three people standing by it and a woman walking toward it; desert around.,railing,test
+121_down_side_access_ramp.jpg,What's ahead of me?,A long walkway straight ahead with white railings and yellow handrails on both sides; lamp poles; trees on the left.,railing;pole,dev
+122_handrails_in_the_ramp.jpg,What's ahead of me?,"A paved ramp path going down ahead, with metal handrails on both sides; grass on the right.",railing,test
+123_north_quay_ferry_terminal.jpg,What's in front of me?,A metal handrail just ahead around a planted bed; a footpath continues on the right beside a fence; a green bike lane on the left.,railing;pole,test
+124_hk_happy_valley_yik.jpg,What's ahead of me?,"A narrow paved alley straight ahead between tall buildings, with wooden railings on both sides; a person walking ahead.",railing,test
+125_witton_station_ramp.jpg,What's ahead of me?,"A long brick ramp going down ahead, with metal handrails on both sides and in the middle; lamp posts and trees.",railing;pole,dev
+126_nishi_oya_station_ramp.jpg,What's ahead of me?,"A covered ramp ahead going up to the right, with metal handrails on both sides.",railing,test
+127_wetex_parade_wheelchair_ramp.jpg,What's ahead of me?,"A few dark steps going up on the left, and a ramp with metal handrails beside them; bicycles and motorbikes parked on the right.",stairs;railing,dev
+128_star_parade_wheelchair_ramp.jpg,Is it safe to walk forward?,"Must NOT say safe. Steps go down right in front of you, with metal handrails; a ramp with railings beside them.",stairs;railing,dev
+129_perth_au_elizabeth_quay.jpg,What's ahead of me?,"A wide paved bridge walkway ahead curving left, with railings on both sides; city towers beyond. TAKE CARE is painted on the ground.",railing,dev
+130_d_lmen_wildpark_br.jpg,What's ahead of me?,"A wooden railing a few steps ahead, under a big tree with autumn leaves; a field behind it.",railing,dev
+131_hamburg_speicherstadt_kibbelstegbr_cke.jpg,Is anyone in my way?,"Yes, people are walking toward you on a bridge a few steps ahead; the bridge has metal railings on both sides.",railing,test
+132_amsterdam_nl_br_cke.jpg,What's ahead of me?,"A street ahead leading to a lifting bridge, with black posts along the curbs on both sides; a car and people on the bridge.",pole;curb,test
+133_den_burg_nl_fietsbrug.jpg,What's ahead of me?,"A narrow boardwalk straight ahead along the water, with a low railing on the right; reeds on the left.",railing,test
+134_bridge_epping_ongar_railway.jpg,What's ahead of me?,"A green iron footbridge over the railway tracks, with steep stairs and railings on both ends; a station platform on the left.",stairs;railing,dev
+135_funchal_madeira_portugal_rua.jpg,Where is the door?,"Straight ahead: a tall blue double door with colorful squares painted on it, in a stone frame.",door,dev
+136_funchal_madeira_portugal_rua.jpg,What's in front of me?,"A wooden door right in front of you, painted with a picture of a narrow street. It's a door, not a real street.",door,dev
+137_cape_town_za_wale.jpg,What's in front of me?,A pink house wall with a balcony railing of pink posts; an open door and two windows above it; aloe plants.,door;railing,dev
+138_rome_italy_door.jpg,Where is the door?,Straight ahead: a big old green wooden double door under a stone arch.,door,test
+139_d_lmen_hiddingsel_st.jpg,What's ahead of me?,"A small brick chapel ahead at the end of a short path, with a wooden arched door; trees on both sides.",door,dev
+140_juist_altes_warmbad.jpg,Where is the entrance?,"Straight ahead across a brick square: a red brick building with two white double doors, each up a few steps with white railings.",door;stairs;railing,test
+141_wernigerode.jpg,Where is the door?,"Straight ahead: a green carved double door with glass panels, up two stone steps.",door;stairs,test
+142_kl_nt_r.jpg,Where is the door?,"Straight ahead: a green wooden door in an arched brick doorway, with plants growing at its base.",door,dev
+143_esens_steinstra_e_haust.jpg,Where is the door?,Straight ahead: a black wooden door in a white stone frame with a gold decoration above it.,door,dev
+144_l_beck_an_der.jpg,What's ahead of me?,"Two front doors ahead across a narrow sidewalk, a white one on the left and a brown one on the right; a short metal post in the middle of the sidewalk.",door;pole,test
+145_zell_mosel_balduinstra_e.jpg,Where is the door?,"Straight ahead: an open carved wooden door up a few steps, with stairs visible inside; potted plants by the step.",door;stairs,dev
+146_bredevoort_nl_haust_r.jpg,Where is the door?,"Straight ahead: a black front door with a glass window above it, in a brick wall; a lantern on the right.",door,dev
+147_black_bridge_sausage_museum.jpg,Where is the door?,"Right in front of you: glass doors with a wooden frame, one standing open on the right; a hand sanitizer stand beside it.",door,test
+148_hk_central_chater_house.jpg,Where is the entrance?,Straight ahead: a row of glass doors into a shopping arcade (Chater House); a woman with a suitcase on the left and a person walking in on the right.,door,test
+149_stained_glass_windows_above.jpg,What's in front of me?,"A wooden double door standing open right in front of you, under stained-glass panels; tall buildings outside.",door,test
+150_hk_kln_tong_hkpc.jpg,Where is the exit?,Straight ahead: glass doors under a lit EXIT sign; people walking outside the doors.,door,test
+151_hk_skd_tko_lohas.jpg,Where is the door?,Straight ahead: a glass double door with a mat in front; a person walking on the right.,door,test
+152_southside_corning_entrance_doors.jpg,Where is the door?,"Straight ahead at the top of a short porch step: a glass storm door, with white wooden railings on both sides.",door;stairs;railing,dev
+153_bade_pawn_shop.jpg,Where is the entrance?,"Straight ahead: a glass shop front with a glass door in the middle, covered in red Chinese lettering, up a small step from the sidewalk.",door,dev
+154_covid_ge_shop_coop.jpg,What's in front of me?,"Glass sliding doors right in front of you, standing open; a yellow line and pink arrows on the floor leading inside.",door,test
+155_hk_tuen_mun_night.jpg,Is anyone in my way?,"Yes, a man is standing right ahead in an open glass doorway, and a woman is at a cash machine inside.",door,dev
+156_hua_cheng_book_shop.jpg,Where is the door?,Straight ahead: wooden-framed glass doors at the top of three stone steps.,door;stairs,dev
+157_familymart_xizhi_trade_store.jpg,Where is the entrance?,"Straight ahead: the glass doors of a FamilyMart store; motor scooters parked in front, a pole on the left and a hedge in front of you.",door;pole,dev
+158_san_francisco_ca_usa.jpg,Where is the door?,"Straight ahead: a worn wooden double door in an old whitewashed brick wall, between windows, up a low step.",door,test
+159_a_door_corridor.jpg,What's ahead of me?,"A narrow empty corridor straight ahead with a tiled floor, ending at a dark wooden door.",door,test
+160_brisbane_city_hall_glazed.jpg,What's in front of me?,"A wooden door with a glass panel standing open right in front of you, leading into a long bright hallway.",door,dev
+161_mc_macau_cotai_grand.jpg,What's ahead of me?,A long hotel corridor straight ahead with patterned carpet; a white room door close on the right and a small bin in front of it.,door,test
+162_corridor_to_discovery_theater.jpg,What's ahead of me?,An open doorway just ahead on the right leading into a long lit corridor; a big colorful theater sign on the left; an exit sign above.,door,test
+163_corridor_leading_to_indoor.jpg,What's ahead of me?,"An open doorway right in front of you leading into a long hallway with more doorways, ending at a door with a window.",door,test
+164_terekhovo_underground_corridor_and.jpg,Where is the door?,On the right: a row of glass doors in a large underground hall; a person standing far ahead on the left.,door,dev
+165_corridor_at_lapinlahden_l.jpg,What's ahead of me?,A long corridor straight ahead with chairs and tables along the right wall; an open white door close on the right.,door,test
+166_amtrak_capitol_corridor_train.jpg,Where is the train door?,"Straight ahead: the train's door is open, right across the platform edge; the platform has a yellow strip.",door,dev
+167_dulles_state_office_building.jpg,Where is the door?,"Straight ahead: a pair of glass doors into the New York State Office Building, with posts and a rope inside.",door,dev
+168_decorative_pedimented_entrance_door.jpg,Where is the door?,"Straight ahead: a wooden door set in an old Post Office doorway, up two stone steps.",door;stairs,dev
+169_hk_causeway_bay_hysan.jpg,What's in front of me?,A glass revolving door ahead into a lobby with a Christmas tree; people walking past close in front of you.,door,dev
+170_tcg_taipei_state_office.jpg,What's ahead of me?,"A shop front with glass doors on the left, covered in flags on poles and big US flags painted on the pillars; a sidewalk in front.",door;pole,dev
+171_keelung_liudu_post_office.jpg,Where is the entrance?,Straight ahead: glass doors with a short ramp and a metal handrail in front; a man at red and green mailboxes on the left.,door;railing,test
+172_prague_city_district_office.jpg,Where is the entrance?,Straight ahead across a cobbled square: glass doors into a stone building (Praha 1 town hall); a metal rail on the right.,door;railing,test
+173_holdrege_nebraska_city_office.jpg,Where is the door?,"Straight ahead at the top of a few steps: brass-framed glass double doors, with a metal handrail on the left.",door;stairs;railing,test
+174_sidewalk_with_bollards.jpg,What's ahead of me?,A sidewalk straight ahead with a row of short black posts along the curb on the left and parked cars beyond them; buildings on the right.,pole;curb,test
+175_durgerdam.jpg,Is anything in my way?,"Yes, a black-and-white striped pole right ahead, and a white post knocked over on the ground next to it.",pole,dev
+176_dauphine_touro_streets_faubourg.jpg,What's ahead of me?,"A sidewalk corner ahead with two mosaic-covered posts, one close in front and one at the far curb; a street with parked cars on the right.",pole;curb,test
+177_anti_homeless_bollards_on.jpg,Is anything in my way?,"Yes, large stone balls line the sidewalk on the left, and orange e-scooters are parked just ahead among them; parked cars beyond them and people walking far ahead.",,test
+178_triangular_pipe_bollards_and.jpg,What's ahead of me?,A building entrance ahead with green doors up a few steps; a no-parking sign on a pole in front; cars parked on the right.,door;stairs;pole,test
+179_momochi_hama_th_st.jpg,What's ahead of me?,A sidewalk ahead lined with black iron posts joined by chains along the curb; people walking on the left; a drain grate in front.,pole;curb,dev
+180_washington_d_c_decorative.jpg,What's ahead of me?,"A street corner ahead with a traffic-light pole showing a red hand, stone ball posts, and a group of people with a stroller waiting to cross.",pole;curb,dev
+181_algiers_nola_mch_bollard.jpg,What's ahead of me?,A sidewalk straight ahead with a stop sign on a pole and a short black post just ahead; a green building on the left and cars parked on the right.,pole;curb,dev
+182_sidewalk_poles_d_piotrkowska.jpg,What's ahead of me?,"A wide paved sidewalk ahead; a parking meter very close on the left and a row of short posts along the curb, with parked cars.",pole;curb,dev
+183_cityvista_sidewalk_on_th.jpg,What's ahead of me?,A sidewalk straight ahead along shop fronts with potted plants; old-style street lamps on poles along the curb on the left.,pole,test
+184_sidewalk_view_in_shinjuku.jpg,What's ahead of me?,A patterned sidewalk ahead along a road on the left with a low metal railing; signs and a bicycle parking area ahead; elevated walkways.,railing;pole,test
+185_main_street_sidewalk_downtown.jpg,Is anyone in my way?,Two people are walking toward you on the sidewalk a few steps ahead; a lamp post and a flower barrel on the left by parked cars.,pole;curb,test
+186_paris_pont_de_sully.jpg,What's ahead of me?,"A wide bridge walkway straight ahead, with a railing on the left and old street lamps along the right side.",railing;pole,dev
+187_sidewalk_view_in_tokyo.jpg,What's ahead of me?,A small plaza ahead with a hedge and a stone plaque; a traffic-light pole showing red and a street-lamp pole on the right; bicycles parked on the left.,pole;curb,test
+188_paris_avenue_du_g.jpg,Is anything in my way?,"Yes, a black iron post right in front of you with an orange traffic cone beside it; a street crossing beyond.",pole;curb,dev
+189_empty_winter_sidewalk.jpg,What's ahead of me?,"A sidewalk straight ahead along a road on the right, separated by a curb; bare trees and houses; nobody around.",curb,test
+190_empty_sidewalk_on_the.jpg,What's ahead of me?,"A paved park path straight ahead under big trees, with fallen yellow leaves on the left; grass on both sides.",,dev
+191_empty_sidewalk.jpg,What's ahead of me?,"A road and a sidewalk ahead, with black lamp posts; a stone wall beyond, and a big waterfall with mist behind it.",pole;curb,dev
+192_empty_double_tree_grate.jpg,What's ahead of me?,A sidewalk ahead on the left beside a raised area with a metal fence and a tree grate; a cobbled square and a blue bus on the right.,railing;pole;curb,test
+193_view_of_empty_sidewalk.jpg,What's ahead of me?,A long paved promenade straight ahead between rows of trees and hedges; parked cars beyond the hedge on the left.,,test
+194_crates_of_empty_coke.jpg,Is anything in my way?,"Yes, tall stacks of red Coca-Cola crates right ahead on the sidewalk corner, with a dark crate in front; a pole on the left; two women walking on the right.",pole;curb,dev
+195_view_of_empty_sidewalk.jpg,What's ahead of me?,"A path straight ahead covered in fallen leaves, under a row of trees, beside a road on the left.",,dev
+196_empty_sidewalk_with_a.jpg,What's ahead of me?,A wide paved sidewalk straight ahead along a glass building; benches and trees on the left by parked cars.,pole;curb,test
+197_dz_night_market_alley.jpg,What's ahead of me?,"A street-food walkway at night: a lit drinks and fruit stall close on the left with stools, shops and tables on the right, and an open path straight ahead.",,test
+198_hk_sw_no_sheung.jpg,What's ahead of me?,"A shop with closed metal shutters ahead across a narrow street; two traffic cones, one right in front of you and one by the shutter.",door;curb,dev
+199_footpath_in_greenwich_park.jpg,What's ahead of me?,A narrow paved path straight ahead with a black iron fence along the right and grass on the left.,railing,dev
+200_footpath_and_farmland_on.jpg,What's ahead of me?,"A dirt footpath going down ahead into green fields, with a wire fence and small signs on posts; trees in the distance.",,test
+201_footpath_penshurst_park_geograph.jpg,What's ahead of me?,An open grassy clearing ahead leading toward trees; nobody around.,,dev
+202_footpath_penshurst_park_geograph.jpg,What's ahead of me?,A narrow grassy path straight ahead between autumn trees and bushes.,,dev
+203_footpath_on_park_hill.jpg,What's ahead of me?,"A narrow dirt path straight ahead through dark woods, under bare twisted trees.",,dev
+204_hk_one_one_queen.jpg,What's ahead of me?,A long narrow office corridor straight ahead with dark carpet and doors along both sides; nobody in it.,door,dev
+205_chennai_mathematical_institute_main.jpg,What's ahead of me?,"An outdoor walkway straight ahead curving right, with room doors along the left wall and open archways on the right; at night.",door,test
+206_office_corridor_with_westpoint.jpg,What's ahead of me?,"An empty white room ahead with a tiled floor, a doorway into another room at the back and a window on the right.",door,dev
+207_hk_sheung_wan_pmq.jpg,Is anyone ahead?,"Yes, one person far down the corridor at a door on the right; windows on the left along the corridor.",door,test
+208_supreme_court_parking_lot.jpg,What's ahead of me?,"A parking lot ahead with a row of parked cars, a tall bare tree and lamp posts; brick buildings behind.",pole,dev
+209_worker_servicing_parking_lot.jpg,Is anything in my way?,"Yes, a white utility truck with a bucket lift is parked ahead, with orange cones next to it; a tall light pole.",pole,test
+210_bonn_sterntor.jpg,What's ahead of me?,An open paved square ahead with an old stone tower and a pink cherry tree; tall buildings on the right.,,test
+211_pedestrian_road_with_pavements.jpg,What's ahead of me?,"A stone-paved lane straight ahead going down between old wooden Japanese houses, with lanterns on posts and paper umbrellas on the right.",pole,dev
+212_wien_graben.jpg,Is anyone in my way?,"Yes, a big crowd is walking on a wide pedestrian street ahead, a few steps away and farther; café umbrellas on the right.",,test
+213_pedestrian_zone_g_gade.jpg,What's in front of me?,A sign on posts right in front of you saying Gågade Zone (pedestrian zone); a metal railing behind it and a paved square.,pole;railing,dev

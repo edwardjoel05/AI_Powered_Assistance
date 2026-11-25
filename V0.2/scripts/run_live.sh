@@ -20,6 +20,7 @@ if [ -z "${XAUTHORITY:-}" ]; then
   fi
 fi
 export PYTHONUNBUFFERED=1
+export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}"
 export HF_HOME="${HF_HOME:-${HOME}/.cache/huggingface}"
 export PYTHONPATH="/usr/lib/python3.10/dist-packages:${PYTHONPATH:-}"
 # Prefer X11 backend for OpenCV windows
@@ -28,16 +29,16 @@ export GDK_BACKEND="${GDK_BACKEND:-x11}"
 
 ROOT="${HOME}/AI_Powered_Assistance"
 V02="${ROOT}/V0.2"
-V01="${ROOT}/V0.1"
-CFG="${V02}/config.yaml"
+CFG="${APA_CONFIG:-${V02}/config.fast-path.yaml}"
 LOCKDIR="${HOME}/.cache/apa-v02.lock"
+MAIN_PATTERN="AI_Powered_Assistance/V0[.]2/[.]venv/bin/python.*src/main[.]py"
 
 mkdir -p "$(dirname "${LOCKDIR}")"
 
 # Single instance via mkdir lock (atomic)
 if ! mkdir "${LOCKDIR}" 2>/dev/null; then
   # If another live python is running, exit; else stale lock
-  if pgrep -f "AI_Powered_Assistance/V0.2/src/main.py" >/dev/null 2>&1; then
+  if pgrep -f "${MAIN_PATTERN}" >/dev/null 2>&1; then
     echo "already running (lock held) — exit"
     exit 0
   fi
@@ -75,10 +76,23 @@ xhost +SI:localuser:"${USER}" >/dev/null 2>&1 || true
 # Extra settle time for nvargus + desktop compositor after login
 sleep 5
 
+# Prefer an attached USB speaker for spoken warnings. PulseAudio can reset the
+# default sink to the Jetson analog output after a reboot, so select it each run.
+if command -v pactl >/dev/null 2>&1; then
+  APA_AUDIO_SINK=$(pactl list short sinks 2>/dev/null | awk '$2 ~ /^alsa_output\.usb-/ {print $2; exit}')
+  if [ -n "${APA_AUDIO_SINK}" ]; then
+    pactl set-default-sink "${APA_AUDIO_SINK}" >/dev/null 2>&1 || true
+    pactl set-sink-volume "${APA_AUDIO_SINK}" 85% >/dev/null 2>&1 || true
+    echo "audio output=${APA_AUDIO_SINK} volume=85%"
+  else
+    echo "no USB audio sink found; using current default"
+  fi
+fi
+
 # Kill any orphaned main that isn't us (shouldn't happen with lock)
-pgrep -af "AI_Powered_Assistance/V0.2/src/main.py" >/dev/null 2>&1 && {
+pgrep -af "${MAIN_PATTERN}" >/dev/null 2>&1 && {
   echo "cleaning leftover main.py"
-  pkill -f "AI_Powered_Assistance/V0.2/src/main.py" || true
+  pkill -f "${MAIN_PATTERN}" || true
   sleep 2
   # restart nvargus if camera was stuck
   sudo -n systemctl restart nvargus-daemon >/dev/null 2>&1 || true
@@ -89,7 +103,7 @@ pgrep -af "AI_Powered_Assistance/V0.2/src/main.py" >/dev/null 2>&1 && {
 MODE=2
 if [ -f "${CFG}" ]; then
   MODE=$(
-    "${V01}/.venv/bin/python" -c "
+    "${V02}/.venv/bin/python" -c "
 import yaml
 cfg=yaml.safe_load(open('${CFG}', encoding='utf-8')) or {}
 p=cfg.get('power') or {}
@@ -108,29 +122,24 @@ if [ -x "${HOME}/bin/jetson-normal" ]; then
   "${HOME}/bin/jetson-normal" >/dev/null 2>&1 || true
 fi
 
-if [ -f "${V01}/.venv/bin/activate" ]; then
-  # shellcheck disable=SC1091
-  source "${V01}/.venv/bin/activate"
-  echo "venv: V0.1 $(command -v python)"
-elif [ -f "${V02}/.venv/bin/activate" ]; then
-  # shellcheck disable=SC1091
-  source "${V02}/.venv/bin/activate"
-  echo "venv: V0.2 $(command -v python)"
+if [ -x "${V02}/.venv/bin/python" ]; then
+  PYBIN="${V02}/.venv/bin/python"
+  echo "venv: V0.2 ${PYBIN}"
 else
-  echo "WARNING: no venv"
+  echo "ERROR: V0.2 environment missing: ${V02}/.venv"
+  exit 1
 fi
 
-mkdir -p "${V01}/models"
-if [ ! -f "${V01}/models/yolov8s-worldv2.pt" ] && [ -f "${HOME}/yolov8s-worldv2.pt" ]; then
-  cp -n "${HOME}/yolov8s-worldv2.pt" "${V01}/models/" || true
+mkdir -p "${V02}/models"
+if [ ! -f "${V02}/models/yolov8s-worldv2.pt" ] && [ -f "${HOME}/yolov8s-worldv2.pt" ]; then
+  cp -n "${HOME}/yolov8s-worldv2.pt" "${V02}/models/" || true
 fi
 
 cd "${V02}" || { echo "cd V0.2 failed"; exit 1; }
-PYBIN="$(command -v python3 || command -v python)"
-echo "exec ${PYBIN} src/main.py DISPLAY=${DISPLAY} ..."
+echo "exec ${PYBIN} src/main.py --config ${CFG} DISPLAY=${DISPLAY} ..."
 # Keep lock until process exits: don't exec (trap would fire early with exec on some shells)
 # Use exec and move trap cleanup into a wrapper — run without exec so EXIT cleans lock
-"${PYBIN}" -u src/main.py --source csi0 --device cuda "$@"
+"${PYBIN}" -u src/main.py --config "${CFG}" --device cuda "$@"
 RC=$?
 echo "main exited rc=${RC} at $(date -Is)"
 exit "${RC}"

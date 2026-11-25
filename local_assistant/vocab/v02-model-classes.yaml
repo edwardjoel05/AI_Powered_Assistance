@@ -1,0 +1,48 @@
+# Proposed V0.2 `model:` settings so V0.2's YOLO-World finds stairs, doors, railings and
+# poles as well as the assistant's tuned copy (RESULTS sections 23-29), and can share its
+# boxes with the assistant (apa_local/detection_share.py) instead of the assistant running
+# a second YOLO-World. For An to decide: it replaces V0.2's 40-word list, so V0.2 would no
+# longer see labels outside this list (couch, bed, toilet, ...).
+# The words compete for each box, so keep this exact list and order: the cut-offs in
+# vocab/yolov8s-worldv2-tuned.names.txt were tuned for it.
+model:
+  conf_threshold: 0.06     # lowest tuned cut-off; the assistant applies the per-word ones
+  classes:
+    - stairs
+    - door
+    - railing
+    - pole
+    - steps
+    - stairway
+    - flight of stairs
+    - glass door
+    - banister
+    - street light
+    - person
+    - car
+    - tree
+    - wall
+    - window
+    - building
+    - bench
+    - chair
+    - table
+    - bicycle
+    - bus
+    - truck
+    - sign
+    - plant
+    - sidewalk
+    - road
+    - grass
+    - floor
+    - ceiling
+    - column
+    - pillar
+    - elevator
+    - escalator
+    - ramp
+    - trash can
+    - traffic light
+    - bag
+    - dog

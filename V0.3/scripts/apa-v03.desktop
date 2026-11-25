@@ -1,0 +1,12 @@
+# Author: Anthony M. DiTano (Villanova ECE) — APA captain / Jetson lead
+[Desktop Entry]
+Type=Application
+Name=AI Powered Assistance V0.3
+Comment=Autostart Waveshare navigation after login
+Exec=/bin/bash /home/aditano/AI_Powered_Assistance/V0.3/scripts/run_live.sh
+Path=/home/aditano/AI_Powered_Assistance/V0.3
+Terminal=false
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=20
+StartupNotify=false
+OnlyShowIn=GNOME;Unity;XFCE;

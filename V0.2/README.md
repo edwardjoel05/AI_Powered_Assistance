@@ -1,7 +1,7 @@
 <!-- Author: Anthony M. DiTano (Villanova ECE) — APA captain / hardware & Jetson lead -->
-# V0.2 — Live nav stack (TTS + depth HUD + power UI)
+# V0.2 — Standalone live navigation stack
 
-Spoken navigation cues and Jetson UI for assistive guidance. Builds on **V0.1** capture/detect/display.
+Standalone Jetson application for camera capture, detection, depth, spoken navigation cues, telemetry, and the operator HUD. V0.2 does not import code, models, or environments from V0.1.
 
 > **Agents:** also read **[`../docs/HANDOFF.md`](../docs/HANDOFF.md)** for hardware, power caveats, autostart, deploy.
 
@@ -31,12 +31,13 @@ V0.2/
     main.py                  # full loop
     cue_policy.py
     tts_engine.py
-    _v01_import.py           # loads V0.1 modules without drift
-    camera.py / detector.py / display.py / overlay.py  # re-exports
+    camera.py                # CSI, USB, image, video, synthetic capture
+    detector.py              # YOLO-World, PyTorch YOLO, TensorRT YOLO
+    display.py / overlay.py  # HUD, controls, boxes, distance labels
   tests/
 ```
 
-Shared: `../shared/{depth_estimate,battery_monitor,jetson_telemetry,detection_types}.py`
+Shared: `../shared/{depth_estimate,battery_monitor,jetson_telemetry,detection_types}.py`. These are version-neutral project libraries; no V0.1 runtime dependency remains.
 
 ## Setup
 
@@ -46,24 +47,26 @@ Shared: `../shared/{depth_estimate,battery_monitor,jetson_telemetry,detection_ty
 cd V0.2
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-pip install -r ../V0.1/requirements-jetson.txt
 pytest tests/ -q
 ```
 
 ### Jetson
 
-Prefer V0.1 venv + system OpenCV:
+Use the V0.2-owned environment. JetPack's system OpenCV/GStreamer bindings are inherited with `--system-site-packages`:
 
 ```bash
-source ../V0.1/.venv/bin/activate
-pip install pyttsx3 pyyaml  # if missing
+python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 sudo apt-get install -y espeak-ng espeak-ng-data   # optional real speech
 export PYTHONPATH=/usr/lib/python3.10/dist-packages:$PYTHONPATH
 ```
 
+Install NVIDIA's JetPack-compatible CUDA PyTorch wheel before running `pip install -r requirements.txt`. Do not allow pip to replace it with a generic PyPI build.
+
 Weights (download once on device; **not in git**):
 
-- `../V0.1/models/yolov8s-worldv2.pt` (world backend)
+- `models/yolov8s-worldv2.pt` (world backend)
 - optional `yolo11n.engine` for COCO/TRT backend
 - HF Depth Anything cache under `~/.cache/huggingface`
 
@@ -79,7 +82,7 @@ pytest tests/ -q
 
 ```bash
 python src/main.py \
-  --source ../V0.1/tests/fixtures/bus.jpg \
+  --source tests/fixtures/bus.jpg \
   --no-display --tts-backend log --max-frames 10
 ```
 
@@ -96,6 +99,25 @@ Manual:
 ```bash
 export DISPLAY=:0 PYTHONPATH=/usr/lib/python3.10/dist-packages:$PYTHONPATH
 python -u src/main.py --source csi0 --device cuda
+```
+
+### Primary forward-path profile (Waveshare mono camera)
+
+`config.waveshare.yaml` selects the approximately 150-degree-FOV CSI camera,
+the local YOLO11n TensorRT engine, a central forward-path ROI, no software depth
+model, and the live-switchable 25 W power mode. No API key or network connection
+is required.
+
+```bash
+python -u src/main.py --config config.waveshare.yaml --device cuda
+```
+
+Compare camera capture rates and save one frame from each source after stopping
+the kiosk app so CAM0 is free:
+
+```bash
+python scripts/benchmark_cameras.py \
+  --source csi0 --source stereo:1:left --source stereo:1:right
 ```
 
 ## On-screen controls
@@ -120,11 +142,13 @@ python -u src/main.py --source csi0 --device cuda
 | `--max-frames N` | Finite run |
 | `--device auto\|cpu\|cuda\|mps` | Torch device |
 | `--model path` | Override weights |
+| `--roi x1,y1,x2,y2` | Normalized detector crop, for example `0.15,0,0.85,1` |
 
 ## Config highlights (`config.yaml`)
 
 - `camera.source: csi0`
 - `model.backend: world` + `classes:` nav list (door, stairs, …)
+- `model.detection_roi` optionally limits detection to the forward path
 - `depth.enabled` + HF model id
 - `power.low_frame_interval_s: 0.5`, `nvpmodel_low: 1` (25W), `nvpmodel_full: 2`
 - `battery.i2c_bus: 7`, `i2c_addr: "0x41"`

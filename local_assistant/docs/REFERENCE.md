@@ -13,15 +13,15 @@ Run from `local_assistant/` with the virtual environment active (`source .venv/b
 | `python -m apa_local check` | Shows what works on this machine (mic, camera, AI server, speech-to-text) |
 | `python -m apa_local run` | The real thing: push to talk, spoken answers |
 | `python -m apa_local text` | Type questions instead (`--speak` to hear answers, `--image x.jpg` to use a photo) |
-| `python -m apa_local test set1` | Grade the AI on a test set; prints each answer next to the right one (`--label name`, `--read-width 0`, `--clock "2026-10-31 15:00"` so two runs differ only by what you changed, `--detections DIR` to use saved boxes per photo, e.g. V0.2's from `scripts/export_v02_detections.py`) |
+| `python -m apa_local test general_1` | Grade the AI on a test set; prints each answer next to the right one (`--label name`, `--read-width 0`, `--clock "2026-10-31 15:00"` so two runs differ only by what you changed, `--detections DIR` to use saved boxes per photo, e.g. V0.2's from `scripts/export_v02_detections.py`) |
 | `python -m apa_local bench --image x.jpg` | Speed test with one photo (`--runs 5 --compare-image --prewarm --label name`) |
 | `python -m apa_local replay --log other/latency_log.csv` | Re-ask logged questions on their saved photos (e.g. Mac photos on the Jetson) |
 | `python -m apa_local report` | Plain summary of all results; also saved as `data/summary.md` |
 | `python -m apa_local transcribe x.wav` | Test speech-to-text on a recording |
 | `./scripts/start_llm_server.sh` | Start the AI model server (`MODEL=qwen2.5-vl-3b ./scripts/...` for another model) |
-| `./scripts/download_llm.sh [model]` | Download an AI model into `~/models/` |
+| `./scripts/download_llm.sh [model]` | Download an AI model into the project's `models/` folder (`~/models/` on the Jetson) |
 | `./scripts/download_models.sh` | Download the speech-to-text model into `models/` (`./scripts/download_models.sh voice [name]` for the neural voice, into `models/tts/`; needs espeak-ng) |
-| `python scripts/get_test_sets.py [set1/set2]` | Download the test photos |
+| `python scripts/get_test_sets.py [general_1 ...]` | Download the test photos (every set if none named) |
 
 ## On the Jetson
 
@@ -34,8 +34,8 @@ Tested on the Orin Nano Super (8 GB), JetPack 6.2, on Oct 25 2026.
    so update it from a Mac checkout, git history included, so the Jetson's `git` matches the
    source it builds:
    ```bash
-   # Mac: a current checkout, e.g. git clone --depth 1 https://github.com/ggml-org/llama.cpp ~/llama.cpp-src
-   rsync -a --exclude build ~/llama.cpp-src/ ted@192.168.55.1:llama.cpp/   # source and .git together
+   # Mac: a current checkout in the project folder, e.g. git clone --depth 1 https://github.com/ggml-org/llama.cpp ~/Projects/AI_Powered_Assistance/llama.cpp-src
+   rsync -a --exclude build ~/Projects/AI_Powered_Assistance/llama.cpp-src/ ted@192.168.55.1:llama.cpp/   # source and .git together
    # Jetson: check, then build (see the top of scripts/start_llm_server.sh)
    cd ~/llama.cpp && git log -1 --format='%h %cd' && git status --short --untracked-files=no
    ```
@@ -47,7 +47,7 @@ Tested on the Orin Nano Super (8 GB), JetPack 6.2, on Oct 25 2026.
    time): with the clock behind, every copied file looks "from the future", `make` warns
    "Clock skew detected" and rebuilds everything every time.
 2. **Copy the project** from a Mac if the Jetson can't log in to GitHub:
-   `rsync -av --exclude '.venv' --exclude 'data' --exclude 'models' ~/AI_Powered_Assistance/ ted@192.168.55.1:~/AI_Powered_Assistance/`
+   `rsync -av --exclude '.venv' --exclude 'data' --exclude 'models' --exclude 'llama.cpp-src' ~/Projects/AI_Powered_Assistance/ ted@192.168.55.1:~/AI_Powered_Assistance/`
 3. **Python:** in `local_assistant/`, run
    `python3 -m venv --system-site-packages .venv && source .venv/bin/activate && pip install numpy PyYAML sherpa-onnx sounddevice pytest`,
    then `./scripts/download_models.sh` and `python -m pytest -q`. Use JetPack's OpenCV;
@@ -80,6 +80,24 @@ Still to set up on the vest:
 - **Object detector on the Jetson (testing):** on a Mac run `python scripts/export_detector.py`,
   then `scp models/yolo11s.onnx ted@192.168.55.1:~/AI_Powered_Assistance/local_assistant/models/`.
   With `detection.source: auto` the Jetson then runs it through OpenCV (no PyTorch needed).
+- **onnxruntime-gpu on the Jetson (installed Nov 1 2026):** the detector uses it when present.
+  It runs YOLO11s in ~42 ms per photo instead of ~630 ms (JetPack's OpenCV 4.8 is CPU-only), and it is
+  **required for YOLO-World**, whose class scores OpenCV 4.8 gets wrong (RESULTS section 25).
+  The Jetson is offline, so download on a Mac and copy:
+  `pip download onnxruntime-gpu --index-url https://pypi.jetson-ai-lab.io/jp6/cu126 --extra-index-url https://pypi.org/simple --platform linux_aarch64 --python-version 3.10 --only-binary=:all: -d wheels`,
+  copy `onnxruntime_gpu-*.whl` and `flatbuffers-*.whl`, then on the Jetson
+  `.venv/bin/python -m pip install --no-index --no-deps <those two wheels>`. `--no-deps` keeps
+  numpy at 1.x for JetPack's OpenCV. `APA_DETECTOR_BACKEND=opencv` forces the old path.
+- **Hazard words (stairs, doors, railings, poles):** export the tuned YOLO-World on a Mac with
+  `python scripts/export_detector.py --world --vocab vocab/yolov8s-worldv2-tuned.names.txt --simplify`,
+  copy `models/yolov8s-worldv2-tuned.onnx` and `.names.txt`. `detection.hazard_models` lists it
+  in config.yaml **by default** (since Nov 1); without the file the assistant logs a warning and
+  uses the standard detector only (RESULTS sections 23-26).
+- **Recommended on the vest (assistant + V0.2; RESULTS section 29):** in config.yaml set
+  `detection.backend: opencv` and `detection.hazard_models: ["file:/dev/shm/apa_detections.json"]`.
+  On V0.2's side (An): use the `model:` settings in `vocab/v02-model-classes.yaml` (the tuned
+  words) and add the 3 lines from `apa_local/detection_share.py`. To try it without editing V0.2:
+  `cd V0.2 && YOLO_OFFLINE=1 HF_HUB_OFFLINE=1 ../V0.1/.venv/bin/python ../local_assistant/scripts/run_v02_with_sharing.py --tuned-vocab --source <photo or camera> --no-display`.
 - **Detections from V0.2 (the vest):** V0.2 already runs the object detector. Add the 3 lines shown in
   `apa_local/detection_share.py` to `V0.2/src/main.py` and set
   `detection.source: "file:/dev/shm/apa_detections.json"` in `config.yaml`, so the assistant

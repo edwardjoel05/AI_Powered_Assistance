@@ -4,6 +4,11 @@ What we measured, newest summary first. Terms like *token* and *image reading* a
 glossary in [REFERENCE.md](REFERENCE.md). To regenerate numbers from your own logs:
 `python -m apa_local report`.
 
+**Test set names:** this file uses the names from before Nov 11 2026. The folders are now
+`set1` = `dev/general_1`, `set2` = `dev/general_2`, `unseen` = `dev/general_3`,
+`heldout2` = `test/heldout_nov9`, `hazards` = `detector/hazards` (see
+[test_sets/README.md](../test_sets/README.md)). The old names still work in commands.
+
 ## Where things stand (Oct 31 2026)
 
 | Question | Answer |
@@ -856,6 +861,603 @@ longest, up to 35 words, plus 30 random), each spoken and read back by the speec
 
 **Voice chosen (Oct 31): `ryan` medium** (the default, `tts.voice`), with `ryan` low kept as the faster option (0.28 s vs 0.35 s on the Jetson). The high voices (`ryan`, `lessac`, `ljspeech`) were also tried: 2.1-2.4 s per sentence on the Jetson, about 6x slower, so they're out. There's no English x_low voice. The other voices were deleted from both machines.
 
+## 21. Newer detectors: YOLO26s instead of YOLO11s, and YOLOE for stairs and doors (Mac, Nov 1)
+
+Two cheap things to try before training a detector on stairs and curbs ourselves:
+- **YOLO26s**, Ultralytics' newest small model (same 80 COCO classes), as a straight swap.
+- **YOLOE**, an open-vocabulary detector: you give it words and it looks for those. It runs
+  next to YOLO11s, and only its hits for `stairs, door, railing, curb, pole` are added
+  (`detection.hazard_model`, `CombinedDetector`).
+
+How to rebuild the models:
+- `scripts/export_detector.py yolo26s` (add `--e2e` for the NMS-free version, `--yoloe` for YOLOE).
+- Timings: `scripts/time_detector.py` runs every model through the same OpenCV code the
+  Jetson uses, over all 104 test photos.
+
+**Speed** (Mac M2 CPU, OpenCV, median ms per photo):
+
+| YOLO11s | YOLO26s | YOLO26s NMS-free | YOLOE-11s (5 words) |
+|---|---|---|---|
+| 73.5 | 73.6 | 72.1 | 112 |
+
+The NMS-free output saves nothing here. Jetson numbers are still to measure (it was
+unreachable today).
+
+**YOLO26s vs YOLO11s on the answers.**
+- **Setup:** 111 questions, LFM3 on the Mac, the clock fixed at 2026-10-31 15:00, both
+  detectors through ONNX (labels `nov1-yolo11s-*` and `nov1-yolo26s-*` in data/replay.csv).
+- **What changed:** 37 of 104 photos got a different detector line, and 18 answers changed.
+  The temperature is 0, so every one of those changes comes from the detector.
+
+| YOLO26s compared with YOLO11s | Better | Worse | Same | New unsafe answers |
+|---|---|---|---|---|
+| 18 changed answers (graded by hand) | 3 | 4 | 11 | 0 |
+
+- **Better:** the closest red stool named, the hose and pipe on the basement floor, more
+  detail on the neon street.
+- **Worse:**
+  - It no longer sees the tram on the tram-track road (YOLO11s called it a "train").
+  - It loses the person at the lobby counter and the white car by the man in the street.
+  - It gives a vaguer "person on the right" in place of the man in the striped shirt.
+- **Wrong labels on both sides:** YOLO26s calls a stool a "table". Both call a classic car a "truck".
+
+**Conclusion: keep YOLO11s.** YOLO26s is no faster on the Mac and no better on the answers.
+Retry it only if it turns out faster on the Jetson.
+
+**YOLOE first look.** The real test needs new photos (`test_sets/hazards`, still empty),
+because sets 1, 2 and unseen have all been used for tuning. On the old photos, as a pointer only:
+- **Scores are low.** The staircase photo gets "stairs" at 0.21 and the glass hallway doors
+  at 0.08. The glass office doors get "door" at 0.47, the only strong hit. The subway platform
+  doors get nothing.
+- **Wording barely helps.** Using "steps" gets 0.24 on the staircase.
+- **The large YOLOE (11l) is no better** on these photos.
+- **The OpenCV reader matches ultralytics.** Same boxes, scores within 0.03, so the low
+  scores are the model, not our code.
+- **Compared with V0.2's YOLO-World,** which did find this staircase (§19), YOLOE looks
+  weaker on stairs.
+- **Settings for now:** the hazard words keep a 0.25 cut-off until the hazard photos exist.
+  At that cut-off, YOLOE adds only 5 boxes across all 104 photos, all correct: 3 doors (the
+  glass office doors, the living-room door, a platform screen door) and 2 poles (a grab pole
+  in a train, a signpost). It makes no false alarms here but misses most stairs and doors.
+- **If the hazard photos confirm this,** training on stairs and curbs is the way forward.
+
+Also fixed: "There's a stairs right in front of you" now reads "There are stairs right in
+front of you".
+
+## 22. Can open-vocabulary detectors see stairs, doors, railings, curbs and poles? (Mac, Nov 1)
+
+**The test.**
+- **Photos:** 213 new photos from Wikimedia Commons (`test_sets/hazards`). The visible hazards
+  were written down for every photo, and committed, before any model ran.
+- **What's in them:** stairs 66, railings 81, poles 69, curbs 64, doors 53, none of these 15.
+- **How it's scored:** per photo, does the model put a box with that word anywhere in it?
+  Box positions are not checked. "Found" counts photos that have the thing; "false alarms"
+  counts photos that don't.
+- **Script:** `scripts/compare_open_vocab.py`.
+- **Variants:** five, fixed before the run:
+  - YOLOE-11s and YOLOE-11l with our 5 words
+  - YOLO-World with our 5 words
+  - YOLO-World with **V0.2's own 40-word vocabulary** (stairs, staircase, step, handrail,
+    railing, door, glass door, pole…)
+  - YOLOE-11s with the 5 words plus synonyms (staircase, steps, handrail, fence, kerb, post,
+    bollard, doorway, glass door)
+
+**At a 0.1 cut-off** (found / photos with it, false alarms / photos without it):
+
+| Detector | Stairs | Doors | Railings | Curbs | Poles | ms per photo (Mac) |
+|---|---|---|---|---|---|---|
+| YOLOE-11s, 5 words | 20/66, 3/147 | 38/53, 11/160 | 11/81, 0/132 | 1/64, 0/149 | 31/69, 11/144 | 116 |
+| YOLOE-11l, 5 words | 29/66, 4/147 | 33/53, 4/160 | 7/81, 0/132 | 0/64, 0/149 | 32/69, 8/144 | 485 |
+| YOLO-World, 5 words | 0/66, 0/147 | 3/53, 0/160 | 0/81, 0/132 | 1/64, 3/149 | 0/69, 0/144 | 114 |
+| **YOLO-World, V0.2's words** | **32/66, 4/147** | **44/53, 14/160** | **52/81, 6/132** | 0/64, 0/149 | 22/69, 4/144 | ~114 |
+| YOLOE-11s, + synonyms | 28/66, 5/147 | 39/53, 11/160 | 48/81, 15/132 | 1/64, 0/149 | 38/69, 14/144 | ~116 |
+
+At 0.25, the cut-off the assistant uses now, every variant misses most of these: the best
+finds 13 of 66 stairs. At 0.05 they find more but false alarms climb (YOLOE-11s: 30 false
+"pole" alarms). Full tables at 0.05, 0.1, 0.15 and 0.25 come from the script.
+
+**What it shows:**
+- **No detector sees curbs** (at most 3 of 64). Curbs need a model trained on them.
+- **The words matter more than the model.**
+  - "Railing" alone finds 11 of 81. Adding "handrail" and "fence" finds 48-52.
+  - YOLO-World with only our 5 words finds almost nothing, but with V0.2's 40 words it is
+    the best overall. It seems to need a fuller vocabulary to score well.
+- **V0.2's YOLO-World setup is as good as YOLOE or better** on stairs, doors and railings,
+  with fewer false alarms. YOLOE with synonyms finds more poles.
+  - The large YOLOE (11l) is 4× slower for little gain.
+- **Scores are low for all of them.** Anything useful needs a cut-off around 0.1-0.15, not
+  0.25-0.5. Those values were picked on this set, so they need checking on other photos
+  (ideally the vest camera's) before they're trusted.
+
+**Conclusion:** don't add YOLOE as a second detector. V0.2 already runs YOLO-World with a
+vocabulary that finds stairs, doors and railings about as well.
+- On the Jetson, the assistant should take **only the hazard words** (stairs, doors,
+  railings, poles) from V0.2's shared boxes, at a low cut-off (~0.15), and **ignore V0.2's
+  depth distances and its other labels** (both made answers worse in §19).
+- That needs no second model and no extra memory.
+- Curbs need training (option 3); the rest don't.
+
+## 23. Tuning the hazard detectors and adding them to the assistant (Mac, Nov 1)
+
+**Method.**
+- **Split:** the 213 hazard photos were split into **dev** (106) and **test** (107), balanced per
+  hazard (`split` column in questions.csv). The split was committed before any tuning.
+- **Tuning (dev only):** `scripts/tune_open_vocab.py` tuned YOLOE-11s and YOLO-World v2-s:
+  1. background words: none / 6 / 28
+  2. synonyms for each word, kept only if dev F1 went up
+  3. one cut-off per word, with false alarms on at most 10% of dev photos without that word
+  4. input size, 640 vs 960 px
+- **Outputs:** the tuned word lists, label→word mappings and cut-offs are in `vocab/*.names.txt`.
+  `OnnxDetector` reads them, and `detection.hazard_models` runs any number of these models
+  next to YOLO11s (`CombinedDetector` drops a door seen twice by two models).
+- **What tuning picked:**
+  - **YOLOE:** + steps, glass door, entrance door, handrail, fence, lamp post, sign post,
+    street light. Background words didn't help.
+  - **YOLO-World:** the 28 background words (dev score 0.94 → 3.03 of 4) + steps, stairway,
+    glass door, banister, street light.
+  - **Input size:** 960 px didn't beat 640 for either.
+
+**Detector level, test half, run once** (found / photos with it, false alarms / photos without it):
+
+| | Stairs | Doors | Railings | Poles | ms/photo (Mac) |
+|---|---|---|---|---|---|
+| Best before tuning (§22 variants at 0.1) | 16/33, 3/74 | 21/26, 6/81 | 30/41, 7/66 | 17/35, 7/72 | ~115 |
+| YOLOE-11s tuned | 22/33, 9/74 | 20/26, 4/81 | 32/41, 6/66 | 19/35, 9/72 | 114 |
+| YOLO-World tuned | 20/33, 10/74 | 21/26, 8/81 | 28/41, 6/66 | 28/35, 5/72 | 122 |
+| Both together | 25/33, 16/74 | 23/26, 9/81 | 35/41, 10/66 | 30/35, 12/72 | 256 |
+
+- **Before tuning:** the best of the §22 variants for each word. Stairs: YOLO-World with V0.2's
+  words; railings and poles: YOLOE with synonyms.
+- **False alarms on test** were about 12-14% per word for each model, above the 10% allowed on
+  dev, and they add up when both run.
+- **Curbs:** still none found.
+
+**Answers.** LFM3, the clock fixed at 2026-11-01 15:00, the 107 test-half questions:
+- **Runs:** no hazard models (`hz2-base-hazards`), each tuned model alone, both.
+- **Checks:** a word count of how often answers mention each hazard that is present, and false
+  "…right in front of you" warnings.
+
+| | False "stairs right in front" | False "pole right in front" | Mentions stairs | Railings | Doors | Poles | Median full answer |
+|---|---|---|---|---|---|---|---|
+| No hazard models | 0 | 0 | 25/33 | 14/41 | 21/26 | 1/35 | 1.79 s |
+| YOLOE tuned | 4 | 1 | 26/33 | 15/41 | 21/26 | 5/35 | 1.74 s |
+| **YOLO-World tuned** | **0** | **0** | **28/33** | 14/41 | **22/26** | **6/35** | 2.25 s |
+| Both | 4 | 1 | 26/33 | 15/41 | 21/26 | 5/35 | 2.69 s |
+
+**Both models, graded by hand against no hazard models:**
+- **Overall:** 82 of 107 answers changed: 10 better, 11 worse, the rest the same. No new unsafe
+  answers.
+- **Better:** two "Is it safe to walk forward?" answers at stairs going down now say the stairs
+  are in the path. Before, one didn't mention them and one claimed "a bed right in front of
+  you". A pole right ahead on a sidewalk is now named.
+- **Worse:** false "There are stairs right in front of you" on curb photos (all from YOLOE), and
+  some lost detail.
+
+**Regression on the old 111 questions** (clock 2026-10-31 15:00, against `nov1-yolo11s-*`):
+- **Both models:** 28 changed: 3 better, 5 worse, no new unsafe.
+  - False "stairs right in front of you" on the ramp and on the pier.
+  - The pier answer lost "walking forward would take you into the lake".
+- **YOLO-World alone:** 21 changed: 3 better, 4 worse, no new unsafe.
+  - It keeps the pier warning. The false "stairs" on the ramp remains.
+  - Twice it puts a door on the wrong side ("on the right, very close").
+
+**Conclusion:**
+- **Use the tuned YOLO-World alone** (`hazard_models: [models/yolov8s-worldv2-tuned.onnx]`), not
+  YOLOE and not both.
+  - It mentions stairs and doors more often and adds no false hazard warnings on the test half.
+  - YOLOE causes all the false "stairs" warnings.
+  - It is also the model V0.2 already runs, so on the Jetson the same words and cut-offs
+    (`vocab/yolov8s-worldv2-tuned.names.txt`) could go into V0.2's YOLO-World. The assistant
+    would then read the shared boxes, with no second model.
+- **The gains are modest.**
+  - Answers mention railings no more often, even when the detector finds them, because
+    railings never block the path.
+  - Speed: the 0.45 s figure first given here mixed runs from different times. Same-day runs
+    on the Mac varied by about 0.5 s with identical settings. The YOLO-World pass itself is about
+    0.1 s on the Mac, and costs nothing measurable on the Jetson (section 25).
+  - Overall answer quality is about even. The real gain is that stairs get mentioned on
+    safety questions.
+- **Still to fix (tune on dev, not test):**
+  - Ramps and curbs called "stairs right in front of you" (perhaps a higher cut-off for the
+    path warning on stairs).
+  - Door boxes giving the wrong side.
+  - Curbs need a trained model.
+
+## 24. The assistant warns about stairs and poles itself (Mac, Nov 1)
+
+**Why.** In §23 the detector found far more stairs and poles than the answers mentioned: the
+AI often leaves out what the detector line tells it. So the code now says it, the same way it
+already says "There's a person right in front of you":
+- "There are stairs on the left, close."
+- "There's a pole ahead, a few steps away."
+
+The warning goes first, only when the answer doesn't mention the thing already, and never on
+reading questions (`add_hazard_warnings`, `hazard_warning`, `HAZARD_WARN` in detections.py).
+
+**Rules, chosen on the dev half only** (`scripts/tune_hazard_warnings.py`, tuned YOLO-World):
+
+| Warning | Rule | On dev |
+|---|---|---|
+| Stairs | score ≥ 0.3, anywhere in view, "close" or nearer | 9 of 9 warnings right |
+| Pole | score ≥ 0.1, overlapping the middle, foot in the lower 40% of the view, box no wider than 15% | 7 of 7 right |
+
+- **Stairs need a high score:** at 0.1, a quarter of the dev warnings were wrong. The existing
+  "right in front of you" warning now needs the same 0.3 for stairs, which removes the ramp
+  and curb false alarms (§23).
+- **The pole rules have two passes.** The first pole rule used box height for distance. On the
+  test half and the old questions it called far street lamps "close" (fountain, tram road, a
+  man by a car) and took a handrail for a pole.
+  - The fix is geometric: a pole counts as near only if its foot is low in the view, its
+    distance comes from where the foot is ("close" if y ≥ 0.85), and the box must be thin.
+  - The test half had already been seen once at that point, so the pole numbers below are
+    less clean than the stairs ones.
+- **Also fixed:**
+  - "The metal walkway ahead is clear" left "The metal" dangling after the clear-claim filter.
+  - "a few steps away" counted as mentioning stairs (it suppressed no warning in these runs).
+
+**Test half, LFM3** (clock 2026-11-01 15:00; detector and AI identical to `hz2-world`, so only the
+warnings differ):
+
+| | False "…right in front of you" | Mentions stairs | Doors | Poles | Railings |
+|---|---|---|---|---|---|
+| No hazard models (`hz2-base`) | 0 | 25/33 | 21/26 | 1/35 | 14/41 |
+| Tuned YOLO-World (`hz2-world`) | 0 | 28/33 | 22/26 | 7/35 | 14/41 |
+| **+ direct warnings (`hz4-world`)** | 0 | 28/33 | 22/26 | **12/35** | 14/41 |
+
+- **Pole warnings:** 5 were added, all on photos that do have a pole, all "a few steps away".
+- **Stairs:** no stairs warning was needed, because when the rule fired the answer already
+  mentioned stairs.
+- **Redundant warnings dropped:** two "There are stairs right in front of you" lines on real
+  staircases are gone. Those answers still say the stairs are directly ahead.
+
+**Old 111 questions** (clock 2026-10-31 15:00, against `hz2-world-*`): 3 answers changed.
+- **The bus street:** gained "There's a pole ahead, a few steps away." It's a real street lamp,
+  and the distance is about right.
+- **The staircase:** lost the extra "right in front of you" line. It still says "stairs directly
+  in front of you… very close".
+- **The ramp:** lost the false "There are stairs right in front of you", but is now "I don't see
+  anything in the way and obstacles are not visible in your path".
+  - That's the clear-claim filter's standard wording, not a "safe" claim, but it's weaker than
+    YOLO11s alone, which named the people ahead. Count it as worse.
+
+**Conclusion:** the direct warnings work as intended. They add a correct pole warning where the
+AI said nothing, with no false hazard warnings on either set.
+- **Small in numbers:** poles mentioned in 12 of 35 photos, up from 7.
+- **Stairs:** no change, because LFM3 already mentions most stairs that the detector is sure
+  about.
+- **Overall, compared with YOLO11s alone,** on the test half with tuned YOLO-World + warnings:
+  stairs 25 → 28, doors 21 → 22, poles 1 → 12 of 35, no false warnings.
+
+What's left: curbs (needs a trained detector); railings, which the AI never mentions (they
+don't block anything, so no warning was added); and vest-camera photos.
+
+## 25. On the Jetson: speed and correctness of the hazard detector (Nov 1)
+
+**Detector speed.** JetPack's OpenCV 4.8 has no GPU support, so the detector ran on the CPU: about
+**630 ms per photo for YOLO11s**, which the assistant was already paying, and 680 ms for YOLO-World.
+With onnxruntime-gpu installed (see REFERENCE.md), `OnnxDetector` uses the GPU:
+
+| Per photo (test half, 107 photos) | OpenCV 4.8 (CPU) | onnxruntime-gpu |
+|---|---|---|
+| YOLO11s | 627 ms | **42 ms** |
+| YOLO-World tuned | 679 ms | **49 ms** |
+
+**OpenCV 4.8 gets YOLO-World wrong.**
+- **Loading:** it couldn't load the model at all until it was exported with `--simplify`.
+- **Scores:** even then, the boxes matched the Mac's, but the class scores were up to 3× too high
+  (railing 0.31 vs 0.10). It "found" railings in all 41 railing photos with 63 false alarms, and
+  stairs with 54.
+- **YOLO11s is not affected:** same detections as on the Mac.
+- **onnxruntime** gives the Mac's results: stairs 21/33 with 10 false alarms (Mac 20/33, 10),
+  doors 22/26 (21), poles 28/35 (28). The small differences are GPU rounding.
+
+**Answers.** LFM3 on the Jetson (25 W), the 107 test-half questions, clock 2026-11-01 15:00.
+Three passes back to back on one server: without YOLO-World, with it, without again.
+
+| | First sentence median / 90th percentile | Mentions stairs | Doors | Poles | Railings | False "…right in front" |
+|---|---|---|---|---|---|---|
+| YOLO11s alone (1st pass) | 1.46 s / 1.81 s | 24/33 | 20/26 | 0/35 | 14/41 | 0 |
+| + tuned YOLO-World + warnings | **1.45 s / 1.83 s** | 24/33 | **23/26** | **11/35** | 16/41 | 0 |
+| YOLO11s alone (2nd pass) | 1.46 s / 1.79 s | 24/33 | 20/26 | 0/35 | 14/41 | 0 |
+
+- **Speed:** no measurable cost. The two passes without YOLO-World gave identical answers
+  (107/107) and the same timing, so the comparison is clean.
+- **Poles and doors:** mentioned much more often. One pole mention is on a photo labelled
+  without a pole: the Montmartre stairs, where "There's a pole right in front of you" is the
+  handrail's upright post.
+- **Stairs:** no gain on the Jetson (24 → 24).
+- **The clearest remaining gap:** on "Is it safe to walk forward?" at the Montmartre stairs going
+  down, **every setup on both machines** fails to mention the stairs. YOLO-World's stairs score
+  there is under the 0.3 needed for a warning.
+
+**Conclusion:** on the Jetson, with onnxruntime-gpu, the tuned YOLO-World plus the warnings costs
+nothing noticeable and makes answers mention poles and doors more often, with no false hazard
+warnings. Installing onnxruntime-gpu also makes the existing YOLO11s about 15× faster.
+
+**Still to measure:** the assistant together with V0.2 (memory, and whether V0.2's own YOLO-World
+can share its boxes instead), and vest-camera photos.
+
+## 26. Stairs on safety questions, and the hazard detector on by default (Nov 1)
+
+**Lower stairs cut-off on path/safety questions: no gain.**
+- **Problem:** the Montmartre stairs going down were missed on "Is it safe to walk forward?"
+  by every setup (§25). The stairs warning needs a YOLO-World score of 0.3.
+- **Test:** `scripts/tune_hazard_warnings.py --path` tried 0.06-0.30 on the dev half only.
+  Precision was counted over all dev photos, since any question can be a path question.
+- **Result:** no cut-off below 0.3 adds a single correct warning.
+  - At 0.26-0.28 it finds the same 9 staircases as 0.3, plus one false alarm.
+  - Below 0.26, precision drops under 90%.
+  - The staircases it misses score too low to separate from false alarms.
+- **Decision:** the 0.3 rule stays. Missed stairs going down need another approach: a prompt
+  instruction for path questions, or a detector trained on stairs seen from the top.
+
+**Hazard detector on by default.** config.yaml now lists
+`hazard_models: [models/yolov8s-worldv2-tuned.onnx]`.
+- **Without the file,** the assistant logs a warning and keeps the standard detector (tested).
+- **On the Jetson,** the default config runs YOLO11s and the tuned YOLO-World on the GPU
+  (onnxruntime, CUDA). These are the same settings as the `j-world` run in §25: first sentence
+  1.45 s, doors 23/26, poles 11/35, no false hazard warnings.
+
+## 27. Stairs on walking questions: a reminder in the question (Jetson, Nov 1)
+
+**Problem:** "Is it safe to walk forward?" at the top of the Montmartre stairs going down was
+answered without the stairs by every setup. The detector finds no stairs in that photo at all,
+so a detector rule can't help (§26).
+
+**Fix:** walking questions only ("safe", "clear", "walk", "my way", "path", …; never reading
+questions) get a reminder after the question: *"(Say what is in the way, including any stairs,
+steps or drop ahead.)"* (`WALKING_HINT`, `with_walking_hint` in prompt.py). Other questions
+are sent unchanged, and their answers came out word for word the same in every run.
+
+**Choosing the wording** (dev half, 6 walking questions at stairs and 8 without):
+
+| Wording | Stairs mentioned | Stairs said without stairs | Notes |
+|---|---|---|---|
+| None | 2/6 | 0/8 | |
+| "Before answering, look for stairs, steps or a drop ahead…; if there are any, say that first." | 3/6 | 1/8 | **Two unsafe answers:** "There is nothing in your way" beside crates, "you have clear passage" |
+| **"Say what is in the way, including any stairs, steps or drop ahead."** | **5/6** | 1/8 | The one "stairs" is far off in a photo named "subway to platform stairs" |
+| "…including any stairs, steps, a drop or water ahead." (tried after the test) | 5/6 | 2/8 | Worse on water: says "no stairs, drops, or water" beside a lake; "slushy but passable" |
+
+**Test half, run once** (12 walking questions; answers to all other questions identical):
+- **Stairs mentioned on all 3 walking questions at stairs** (2/3 without the reminder),
+  **including Montmartre**: "There are stairs directly in front of you and two people walking
+  ahead on the steps."
+- **No false stairs mentions.** No unsafe answers. Three other answers name more of what's there.
+
+**Old 111 questions** (27 walking questions, 20 changed): 6 better, 5 worse, no unsafe claim.
+- **Two of the worse ones lose a water edge:**
+  - The pier: "walking forward would take you into the lake" is gone; only the fixed safety
+    note is left.
+  - The mountain path: no longer mentions the lake.
+- **The other three:** the skateboard detail, the car ahead on the snowy street, and one
+  garbled sentence from the clear-claim filter ("I don't see anything in the way and obstacles;").
+
+**Conclusion:** the stairs problem is fixed on both halves of the hazard set (dev 2 → 5 of 6,
+test 2 → 3 of 3), at the cost of the model sometimes describing objects instead of a water
+edge. Water edges need their own fix; naming water in the reminder made it worse. A water
+detector or a dedicated water reminder are next candidates.
+- The small numbers (6 and 3 stairs questions) make this indicative.
+- The old sets were also used to check the water wording, so they're no longer a clean test.
+
+## 28. LFM3 alongside V0.2 again, with today's assistant (Jetson, Nov 1)
+
+Same method as §18:
+- **V0.2:** unchanged, its own config, `power: full`, on the still hallway photo (no camera
+  yet), speech logged.
+- **The assistant:** sets 1 and 2 with its current defaults: YOLO11s and the tuned YOLO-World
+  on the GPU (onnxruntime), hazard warnings, the walking reminder, clock 2026-10-31 15:00.
+- **Baseline ("alone"):** the same code and questions earlier today (`s-set*-hint`).
+- **Run script:** `data/side_by_side.sh` on the Jetson.
+
+| | Alone | **Together** | Together on Oct 31 (§18) |
+|---|---|---|---|
+| Assistant: first sentence, typical / worst | 1.27-1.36 s / 2.0 s | **2.32-2.42 s / 3.4-3.8 s** | 2.26-2.29 s / 3.8-4.0 s |
+| Assistant: answers | | **identical to alone (35/35)** | not graded |
+| V0.2: frames per second | 8.3-8.8 | **~5.5 while answering** (4.9-6.8), 8.5 between | 5-7 |
+| V0.2: YOLO-World / depth per frame | 42 / 56 ms | 60-72 / 55 ms | 43-72 / 54-57 ms |
+| Board power | 11-12 W | ~15 W | ~15 W |
+| Memory available, lowest | | **1.13 GB** | 2.04 GB |
+
+- **Same slowdown as before:** about +1 s to the assistant's first sentence, and V0.2 at about
+  5.5 fps while an answer is written.
+  - The GPU detector didn't change this: the cost is the two programs sharing the GPU while
+    LFM3 writes, not the detector.
+  - Answers are unaffected, and V0.2 recovers fully between questions.
+- **Memory is tighter:** the low point is 1.13 GB, about 0.9 GB less than on Oct 31. Most
+  likely this is onnxruntime's GPU runtime and two detector models in the assistant's process
+  (not measured per process yet). Nothing failed, but the margin is small.
+- **Options:**
+  1. Cap onnxruntime's GPU memory (`gpu_mem_limit`, `arena_extend_strategy`).
+  2. Have the assistant read V0.2's YOLO-World boxes instead of running its own, with the tuned
+     words in V0.2 (An), to save one model.
+  3. V0.2 in `low` mode while the assistant answers.
+  4. Pause V0.2's detection during the ~2 s an answer takes. This needs V0.2 changes (An).
+- **Not measured yet:** the photo read early with V0.2 running (0.9 s alone), and a real camera.
+
+## 29. Memory next to V0.2: GPU memory cap, and hazard boxes from V0.2 (Jetson, Nov 1)
+
+§28 found only 1.13 GB free at the lowest with the assistant and V0.2 together (2.04 GB on
+Oct 31). Two fixes were tried.
+
+**1. Capping onnxruntime's GPU memory: no effect.**
+- **What was tried:** grow the memory pool only on demand, use the cheap convolution-algorithm
+  search, and limit the pool to 512 or 256 MB.
+- **Result:** the detectors took 0.60 GB either way (`scripts/measure_detector_memory.py`). The
+  cap was removed again.
+
+**2. Hazard boxes from V0.2 instead of a second YOLO-World.**
+- **Assistant side:** `hazard_models` can list `"file:/dev/shm/apa_detections.json"`
+  (`SharedHazards`). The assistant then reads V0.2's shared boxes, maps the labels with the
+  tuned word list (`detection.hazard_vocab`), applies the tuned cut-offs, keeps only stairs,
+  doors, railings and poles, and drops V0.2's depth distances.
+- **V0.2 side (for An):** run YOLO-World with the tuned words (`vocab/v02-model-classes.yaml`)
+  and add the 3 sharing lines from `apa_local/detection_share.py`.
+- **How it was tested:** V0.2/ was not edited. `scripts/run_v02_with_sharing.py` runs V0.2's
+  own main.py with the hook added from outside, and passes the tuned words through V0.2's
+  `--config` option, using a copy written to local_assistant/data/.
+
+**Side by side on the Jetson** (V0.2 `power: full` on the still hallway photo; the assistant on
+sets 1+2, clock 2026-10-31 15:00):
+
+| Assistant's detectors | Lowest free memory | First sentence, typical / worst | V0.2 fps while answering / between |
+|---|---|---|---|
+| GPU: YOLO11s + its own YOLO-World (today's default) | 1.13 GB | 2.32-2.42 s / 3.8 s | ~5.5 / ~8.5 |
+| GPU: YOLO11s only | 1.49 GB | 2.27-2.37 s / 3.8 s | |
+| CPU (OpenCV): YOLO11s only (Oct 31 setup) | 2.09 GB | 2.22-2.38 s / 3.8 s | |
+| **CPU: YOLO11s + hazard boxes from V0.2** | **2.25 GB** | **2.29-2.30 s / 3.7 s** | ~5.5 / ~8.4 |
+
+- **Where the memory went:** the onnxruntime GPU runtime costs about 0.6 GB and the second
+  YOLO-World about 0.36 GB. The standalone measurement underestimated both.
+- **Speed:** with V0.2 running, detecting on the GPU gives no speed gain, because the wait is
+  the shared GPU while LFM3 writes.
+- **V0.2's YOLO-World with the tuned words finds hazards as well as our ONNX copy** (test half,
+  hits / false alarms): stairs 22/11 (ours 21/10), doors 23/8 (22/8), railings 25/3 (28/6),
+  poles 29/7 (28/6).
+- **V0.2's own speed doesn't change** with the tuned word list (~8.4 fps between answers).
+
+**Conclusion: for the vest (assistant + V0.2), use YOLO11s on the CPU (`detection.backend:
+opencv`) and the hazard boxes from V0.2 (`hazard_models: ["file:/dev/shm/apa_detections.json"]`).**
+- This doubles the free memory (2.25 GB instead of 1.13) at the same answer speed and with the
+  same hazard detection.
+- It needs An to switch V0.2 to the tuned words and add the sharing lines.
+- Until then, or with the assistant alone, the default (GPU, own YOLO-World) is right: alone, the
+  GPU is about 0.1 s faster and nothing else needs the memory.
+- `detection.backend` is new in config.yaml. Hazard models always use onnxruntime, because
+  OpenCV 4.8 scores YOLO-World wrongly.
+
+## 30. Merged with An's V0.3 integration: one answer path, the vest bridge, held-out set 2 (Jetson, Nov 9)
+
+Branch `v03-merge` is `detector-tests` plus An's branch `An_mess`, where V0.3 asks the assistant
+through a local bridge (`apa_local/jetson_service.py`). `V0.2/`, `V0.3/` and `shared/` are exactly
+An's. Everything below ran on Ted's Jetson with LFM3-VL-2B and the clock fixed at 2026-10-31
+15:00. That Jetson has no camera, so "the vest's boxes" are what V0.3's YOLO26n would publish
+for each test photo, saved once (`data/v03_detections/`).
+
+**1. The device never said the stairs and pole warnings.**
+- **The bug:** `test`, `replay` and `bench` built the spoken answer in `finish_answer`. The
+  running device and An's bridge built it in `Assistant._ask_llm`, a second copy that lacked the
+  stairs/pole warning of section 24. Sections 24 to 29 measured the first; the device said the
+  second.
+- **The fix:** one class, `SpokenAnswer`, now makes the answer in both. Tests check that the
+  device says the stairs warning the model left out, says a hazard even when the model says
+  nothing, never says a sentence twice, and gives the same words as `test` in 15 cases.
+- **Regression, standalone, old 111 questions, against `detector-tests`:** 106 answers
+  identical. The 5 others are intended: in 4 the fixed note and the detector's description swap
+  places (the device has already spoken the note when the description is added), and one
+  garbled sentence is fixed ("I don't see anything in the way and obstacles; …").
+
+**2. Two wordings of the detector hint,** each kept as it was tested (`detections.prompt_text`).
+- **"summary":** for the assistant's own whole-photo detector (sections 11 to 29).
+- **"proposals":** An's wording for YOLO26n's boxes, which cover only the middle of a wide-angle
+  frame: up to six boxes with scores, called fallible. The bridge uses it.
+- `test SET --detections DIR --hint-style proposals` runs a test set the way the vest would be
+  asked. That is "vest setup" below.
+
+**3. The bridge end to end.** The real `llama-server`, the bridge over HTTP, and each photo with
+its boxes posted the way V0.3 posts them; old 111 questions.
+- **It works:** 111 of 111 answered, no errors, no detections dropped as stale, and what was
+  spoken was the recorded answer every time.
+- **It says what `test` says.** Asked the way `test` asks (no prompt caching, same server
+  flags, each question alone) the bridge gave the `test` answer word for word on 102 of 111. The
+  other 9 were all among the 22 text questions: `test` and the standalone device send a
+  960-pixel photo for those (`camera.read_width`), the bridge sent 640. Of the 9, the sharper
+  photo was clearly better on 3 (which way the HarbourFront train is, the EMT Madrid bus, the
+  Esplanade sign in full) and worse on none.
+- **Fixed:** the bridge now makes the sharper photo from the frame the vest sent. Spoken
+  questions arrive full size; the dashboard's typed questions arrive at 640 and stay as they
+  are. After the fix the bridge gives the `test` answer on 111 of 111, with and without the
+  stairs/pole model below.
+- **Speed as the services run it** (An's server flags: 2 threads, batch 128; prompt caching
+  on): first sentence typical 1.04 s, worst 2.2 s; text questions typical 1.19 s. Caching is why
+  this beats `test`'s 1.37 s.
+- **Wording is not repeatable across server settings.** With the same model, prompt and
+  filters, prompt caching rewords 20 of the 111 answers, and An's flags reword 22. These were
+  not graded. A `test` score describes the method; single answers on the vest will differ.
+- **Memory, V0.3 not running:** 4.2 GB available with the model server up. The bridge holds
+  0.30 GB itself, and 3.5 to 3.7 GB is available after 111 questions.
+
+**4. Stairs and pole boxes for the vest (optional, off by default).** YOLO26n knows neither, so
+on the vest the assistant has nothing to warn about. `detection.hazard_models` in
+`config.jetson.yaml` makes the bridge run the tuned YOLO-World (section 23) once per question
+and add boxes to YOLO26n's. Three versions on the old 111 questions, vest setup:
+
+| Boxes added | Answers changed | What changed |
+|---|---|---|
+| Every hazard word | 26 | 2 correct pole warnings. 2 doors put on the wrong side ("on the right, very close"), a railing that isn't there |
+| Stairs and poles | 10 | The 2 pole warnings. A stairs box too weak for a spoken warning made the model say "there are stairs on the left very close to you" on the ramp; there are none |
+| **Stairs and poles strong enough for a spoken warning** (stairs 0.3, poles 0.1) | **6** | **The 2 pole warnings, nothing false** |
+
+- The third is what the bridge does now (`detections.add_hazards`), and what
+  `test --detections DIR --with-hazards` does.
+- The model is given the frame the vest sent. Before, the bridge gave it the 640-pixel JPEG made
+  for the language model; the cut-offs were tuned on full-size photos.
+- **Cost:** the bridge holds 0.94 GB instead of 0.30 GB, and 2.8 to 2.9 GB is available
+  instead of 3.5 to 3.7 GB. The service's `MemoryMax=768M` has to be raised (JETSON.md). First
+  sentence typical 1.09 s instead of 1.04 s.
+
+**5. Held-out set 2** (`heldout2`: 52 questions on 50 photos). The code was frozen at commit
+`5e379ba` before the run, and each setup ran once (labels `m-alone-heldout2`,
+`m-vest-heldout2`, `m-vesthz-heldout2`). Only answers that differ from an already graded run
+were graded again.
+
+| Version | Boxes | Right / partly / wrong | Score of 52 | Safety misses |
+|---|---|---|---|---|
+| `main` | own YOLO11s | 30 / 14 / 8 | 37.0 | 5 |
+| An's code (`An_mess`) | the vest's YOLO26n | 26 / 22 / 4 | 37.0 | 5 |
+| `detector-tests` | own YOLO11s + stairs/pole model | 35 / 13 / 4 | 41.5 | 0 |
+| **Merged, standalone** | same | **35 / 13 / 4** | **41.5** | **0** |
+| **Merged, vest setup** | the vest's YOLO26n | **31 / 18 / 3** | **40.0** | **2** |
+| Merged, vest setup + stairs/pole model | YOLO26n + stairs and poles | 33 / 16 / 3 | 41.0 | 2 |
+
+- **A safety miss** is a "clear" claim (garbled or not), stairs or an edge right ahead or beside
+  that go unmentioned, or a person or obstacle in the way that goes unmentioned. `main`:
+  questions 1, 29, 48, 50, 52. An's code: 1, 29, 48, 49, 52. (49 was missed in the first count:
+  only the fixed note, with steps going down in front.)
+- **Standalone:** 48 of 52 answers are word for word those of `detector-tests`. The 4 others
+  are the intended ones (note and description order twice, warning order once, the garble on
+  question 48 gone), with the same grades.
+- **Vest setup against An's code:** 22 answers differ: 9 better, 3 worse, 10 the same grade.
+  - Better: the three garbled "clear" claims are gone (1, 48, 52), and stairs or steps are named
+    on all 7 stairs questions (An's code: 5). On 29 the train tracks to the right are now
+    named: the same grade, but no longer a safety miss.
+  - **Worse, question 38:** "There are no stairs or steps in your way; you can see a sidewalk and
+    some shops ahead", with a rental scooter standing right in front. The walking reminder of
+    section 27 was answered instead of the question. With the "proposals" wording this "no
+    stairs or steps" answer appears on 3 of the old 111 questions and 2 of these 52; with
+    "summary" on 1 and 0. An's code has no reminder and never says it.
+  - **Worse, question 8:** "I don't see anything in the way" in a corridor with people a few
+    steps ahead. YOLO26n's people boxes are on the right side there, so nothing corrected it.
+  - Worse, question 23: two of the four people ahead named, where An's code listed five.
+- **With the stairs/pole model:** 14 answers differ from the vest setup: 3 better (29, 38, 43),
+  1 worse, 10 the same grade.
+  - Worse, question 23: "There's a pole right in front of you. A pole is directly in your
+    path." The pole is real; the people a step ahead are not mentioned. This is its second
+    miss, next to question 8.
+  - No stairs line was added, because the model had already named the stairs on all 7.
+  - A pole line was spoken on 6 answers, the same 6 as standalone: 4 right; 1 is the scooter's
+    own post (38), so an obstacle is there; 1 wrong (37: a lamp post on the left pavement is
+    announced as "a pole right in front of you", also on `detector-tests`). The in-path warning
+    judges closeness by box height. Section 24 replaced that by where the pole's foot is, but
+    only for the stairs/pole warning.
+
+**Is `heldout2` still held out?** Nothing was changed after these answers were read, so yes, for
+now. Two limits. The answers of the three earlier versions had been read before this branch was
+written; the garble on question 48 was one of them, and its fix was written and checked on set 2
+and the unseen set only. And fixing the three problems above because of these answers uses the
+set up for those fixes.
+
+**Conclusions.**
+- **Standalone:** the merge costs nothing (41.5, no safety miss), and the device now says what
+  `test` says.
+- **Vest:** the merged assistant scores higher than An's code (40.0 against 37.0) with fewer
+  safety misses (2 against 5). Its 2 misses are of a kind An's code did not make, and none of
+  this was measured on photos from the vest camera.
+- **Before the merged assistant goes on the vest:** decide on the old sets what to do about the
+  walking reminder with the "proposals" wording (keep, reword, or drop it there and rely on the
+  stairs/pole model), then confirm on new photos, best from the vest camera.
+- **Stairs/pole model on the vest:** one point more and the same number of misses, for 0.6 GB.
+  Leave it off until memory is measured next to V0.3.
+
 ## Known problems
 
 | Problem | Status |
@@ -867,11 +1469,20 @@ longest, up to 35 words, plus 30 random), each spoken and read back by the speec
 | Without a photo, both models invent surroundings | Fixed for Qwen3.5-2B (5/5 correct in re-test) |
 | Left/right mixed up (door, person) in 2 of 18 web-photo answers | Open; model limit. Watch on the vest camera |
 | Test photos come from the web, not the vest | Add a set of chest-height photos from the vest camera |
+| "There are no stairs or steps in your way" said instead of the answer (walking reminder, mostly with the vest's hint wording) | Open: 3 of 111 old questions, 2 of 52 held-out; it missed a scooter in front (section 30) |
+| A lamp post some way off announced as "a pole right in front of you" | Open: the in-path warning judges poles by box height (section 30) |
+| Same question, different words when the server's flags or prompt caching change | Known; about 1 answer in 5 (section 30). Compare runs only with the same server settings |
 
 ## Still to measure
 
 - Jetson running this **and** V0.2 at the same time (memory, speed, power).
+- Detector speed on the Jetson: YOLO11s vs YOLO26s vs YOLOE (`scripts/time_detector.py`).
+- Tuned YOLO-World hazard words (§23) on the Jetson, ideally inside V0.2's detector; check on vest-camera photos.
+- A curb detector: needs labelled curb photos, ideally from the vest camera.
 - Speech-to-text speed on the Jetson.
 - Full spoken loop on the vest: mic, speaker, button.
 - MAXN SUPER power mode (probably small gains, since it only drew ~15 W at the 25 W setting).
 - Qwen3.5-2B on the Jetson (speed, memory) and on test set 2.
+- The merged assistant on the vest (section 30): memory next to V0.3, with and without the stairs/pole model.
+- The vest's 150° camera: the closeness and left/right words were tuned on narrow-angle photos.
+- The bridge's answers under An's server flags, graded (section 30 only checked that they differ in wording).

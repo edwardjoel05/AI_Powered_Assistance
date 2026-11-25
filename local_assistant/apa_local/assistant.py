@@ -16,9 +16,17 @@ from pathlib import Path
 from typing import Callable
 
 from .commands import HELP_TEXT, Command, Kind, parse
-from .detections import Seen, describe, path_warning, person_nearby, prompt_text, something_nearby
+from .detections import (
+    Seen,
+    describe,
+    hazard_warning,
+    path_warning,
+    person_nearby,
+    prompt_text,
+    something_nearby,
+)
 from .hardware import Hardware
-from .llm import LlmResult, LlmUnavailable, LocalLlm
+from .llm import SENTENCE_END, LlmResult, LlmUnavailable, LocalLlm
 from .profile import Onboarding, UserProfile
 from .prompt import PromptBudget, Turn, build_messages, is_reading_question
 
@@ -50,12 +58,23 @@ def strip_leading_name(text: str, name: str) -> str:
 # "The path ahead looks clear" from one photo is a safety claim the model can't back up, and
 # Qwen3.5-2B kept making it even when the prompt forbade it (2 of 5 runs, Oct 26).
 _CLEAR_CLAIM = re.compile(
-    r"\b(?:the |your )?(?:path|way|floor|area|route|hallway|walkway|sidewalk|pavement|street|"
+    # "The metal walkway ahead is clear": up to two describing words after "the"/"your" are part
+    # of the claim, else "The metal" was left dangling (ramp photo, section 24).
+    r"\b(?:(?:the|your) (?:[a-z-]+ ){0,2}?)?(?:path|way|floor|area|route|hallway|walkway|sidewalk|pavement|street|"
     r"road|lane|corridor|aisle|ramp|stairs|steps|crosswalk|pier|dock|bridge|platform|ground|"
     r"space|coast)"
     r"(?: ahead| in front of you| forward| ahead of you| on (?:the|your) (?:left|right))?"
     r" (?:looks|is|seems|appears)(?: to be)?(?: completely| totally| mostly)?"
-    r" (?:clear|safe|free)(?: of (?:any |immediate |visible |other )?[a-z]+)?\b", re.I)
+    r" (?:clear|safe|free)(?: of (?:any |immediate |visible |other )?[a-z]+"
+    # "...is clear of people and obstacles; you can see framed pictures" left "and obstacles"
+    # behind ("I don't see anything in the way and obstacles;", unseen set, section 27). More
+    # things it is clear of belong to the claim, but only these words, and not when a verb
+    # follows ("...and obstacles are not visible" is a clause of its own).
+    r"(?:(?:, and|, or|,| and| or) (?:any |other )?(?:people|pedestrians|persons|vehicles|cars|"
+    r"traffic|obstacles|obstructions|hazards|objects|debris|furniture|bicycles|bikes|animals|"
+    r"clutter|barriers)\b"
+    r"(?! (?:is|are|was|were|can|could|do|does|will|would|may|might|should|appears?|seems?|looks?)\b)"
+    r"){0,3})?\b", re.I)
 NOT_CLEAR = "I don't see anything in the way"
 # Catch-all for "<anything> is clear" that the list above doesn't name: on the held-out set
 # LFM3 said "The wooden boardwalk ahead is clear…" (Oct 29). Sentences about text, the photo
@@ -98,7 +117,12 @@ _NO_HAZARD = re.compile(
     r"(?:[a-z]+,?\s+(?:or\s+|and\s+)?){0,3}?"
     r"(?:hazards?|dangers?|unsafe conditions|safety (?:issues|concerns|risks)|risks?|obstacles?|"
     r"obstructions?|edges?|drop-?offs?|traffic|vehicles|cars)\b"
-    r"|\bnothing (?:dangerous|unsafe|hazardous)\b", re.I)
+    r"|\bnothing (?:dangerous|unsafe|hazardous)\b"
+    # the same claim the other way round: "...is clear and obstacles are not visible in your
+    # path" (ramp, set 2, section 24) was left as "I don't see anything in the way and
+    # obstacles are not visible in your path", without the people the detector saw ahead
+    r"|\b(?:hazards?|dangers?|obstacles?|obstructions?)\s+(?:are|is)(?:n't|\s+not)\s+"
+    r"(?:visible|present|apparent|evident|seen|detected|in sight|in (?:the|your) (?:way|path))\b", re.I)
 _CONDITIONAL = re.compile(r"\b(?:if|whether|not sure|can't tell|cannot tell)\b", re.I)
 CANT_TELL_SAFE = "I can't tell if it's safe from a photo, so check with your cane or ask someone."
 
@@ -186,24 +210,98 @@ def informative(text: str, warning: str = "") -> bool:
     return any(x.strip() and x.strip() not in fixed for x in _SENTENCES.split(text or ""))
 
 
+# Words that count as the answer already mentioning a hazard (then no extra warning).
+# "a few steps away" is a distance, not stairs.
+_MENTIONS = {"stairs": re.compile(r"\bstair|\bsteps?\b(?! away)|staircase", re.I),
+             "pole": re.compile(r"\bpoles?\b|\bposts?\b|bollard|lamp ?post", re.I)}
+
+
+class SpokenAnswer:
+    """What the device says for one question, built one sentence at a time.
+
+    The same steps make the answer when the device runs (`Assistant._ask_llm`: each sentence is
+    spoken as the model writes it) and in `test`/`replay`/`bench` (`finish_answer`), so a test
+    shows exactly what the device says. Until Nov 9 these were two hand-kept copies, and the
+    stairs/pole warning had only been added to the test copy: the device never said it.
+
+        start()      the detector's "right in front of you" warning, on questions about the way
+        sentence(s)  one sentence from the model, made safe (clean_answer, drop_contradictions).
+                     Before the first one: a stairs/pole warning the detector is sure about
+                     (detections.HAZARD_WARN), unless that sentence or the warning above already
+                     mentions it. The AI often leaves out stairs and poles the detector told it
+                     about (RESULTS section 23); a blind user needs to hear them whatever the
+                     question, and first. Not for reading questions.
+        finish()     what the detector saw, when nothing the model said was left; then the
+                     fixed safety note
+
+    Each call returns the sentences to say now. Nothing is said twice."""
+
+    def __init__(self, question: str, seen: list[Seen] | None = None, name: str = "") -> None:
+        self.question, self.name, self.seen = question or "", name, seen
+        self.warning = path_warning(seen)
+        self.nearby, self.thing = person_nearby(seen), something_nearby(seen)
+        self.hazards = [] if is_reading_question(self.question) else hazard_warning(seen)
+        self.said: list[str] = []
+        self._from_model: list[str] = []  # the model's sentences after cleaning
+        self._hazards_due = bool(self.hazards)
+        self._warned: set[str] = set()    # hazard words a warning was said for
+
+    @property
+    def text(self) -> str:
+        return " ".join(self.said)
+
+    def _say(self, sentences: list[str]) -> list[str]:
+        new = []
+        for s in sentences:
+            if s and s not in self.said:
+                self.said.append(s)
+                new.append(s)
+        return new
+
+    def _hazard_lines(self, upcoming: str = "") -> list[str]:
+        if not self._hazards_due:
+            return []
+        self._hazards_due = False
+        heard = " ".join(self.said + [upcoming])
+        lines = [(word, line) for word, line in self.hazards if not _MENTIONS[word].search(heard)]
+        self._warned = {word for word, _ in lines}
+        return [line for _, line in lines]
+
+    def start(self) -> list[str]:
+        # The most important thing, said before the model even starts.
+        return self._say([self.warning] if self.warning and is_path_question(self.question) else [])
+
+    def sentence(self, raw: str) -> list[str]:
+        kept = [drop_contradictions(s, self.warning, self.nearby, self.thing)
+                for s in _SENTENCES.split(clean_answer(raw, self.name))]
+        kept = [s for s in kept if s]
+        self._from_model += kept
+        return self._say(self._hazard_lines(" ".join(kept)) + kept)
+
+    def finish(self) -> list[str]:
+        out = self._hazard_lines()  # still due when the model said nothing at all
+        # A path warning already says the key thing. Otherwise, when everything the model said
+        # was unsafe and got replaced, say what the detector saw (ramp, people by a bus,
+        # sidewalk vendor; LFM3 and Qwen, Oct 29).
+        # A hazard that just got its own warning isn't described again ("a pole ahead, close"
+        # and "a pole ahead, a few steps away": the two measure distance differently).
+        rest = [s for s in self.seen or [] if s.label not in self._warned]
+        described = "" if self.warning else describe(rest)
+        if described and not informative(" ".join(self._from_model), self.warning):
+            out.append(described)
+        out = self._say(out)
+        return out + self._say([safety_note(self.question, self.text)])
+
+
 def finish_answer(text: str, name: str, question: str, seen: list[Seen] | None = None) -> str:
-    """clean_answer, the detector's path warning and the fixed safety note: exactly what the
-    device would say."""
-    text = clean_answer(text, name)
-    warning, nearby, thing = path_warning(seen), person_nearby(seen), something_nearby(seen)
-    if warning or nearby or thing:
-        kept = [drop_contradictions(s, warning, nearby, thing) for s in _SENTENCES.split(text)]
-        text = " ".join(dict.fromkeys(s for s in kept if s))
-        if is_path_question(question) and warning not in text:
-            text = f"{warning} {text}".strip()
-    described = "" if warning else describe(seen)  # a path warning already says the key thing
-    if described and not informative(text, warning):
-        # Everything the model said was unsafe and got replaced: say what the detector saw
-        # (ramp, people by a bus, sidewalk vendor; LFM3 and Qwen, Oct 29).
-        parts = [x for x in _SENTENCES.split(text) if x]
-        at = 1 if parts and parts[0] == warning else 0
-        text = " ".join(parts[:at] + [described] + parts[at:])
-    return f"{text} {safety_note(question, text)}".strip()
+    """Exactly what the device says for this question, model answer and detections: the text
+    goes through SpokenAnswer sentence by sentence, split the way the stream splits it."""
+    answer = SpokenAnswer(question, seen, name)
+    answer.start()
+    for sentence in SENTENCE_END.split(text or ""):
+        answer.sentence(sentence)
+    answer.finish()
+    return answer.text
 
 
 def _clear_clause(clause: str) -> str:
@@ -299,6 +397,9 @@ class Assistant:
     history_turns: int = 3
     history_answers: bool = False
     now: Callable[[], datetime] = datetime.now
+    # How detector boxes are worded for the model (detections.prompt_text): "summary" for the
+    # assistant's own whole-photo detector, "proposals" for the vest program's boxes.
+    hint_style: str = "summary"
 
     def __post_init__(self) -> None:
         self.history: list[Turn] = []
@@ -472,7 +573,8 @@ class Assistant:
         now = self.now()
         self._prewarmed = (image_b64, now)  # reuse the same clock text so the prefix matches
         messages, _ = build_messages("", image_b64, self.profile, self._recent_history(),
-                                     self.budget, now, self.history_answers, prompt_text(seen))
+                                     self.budget, now, self.history_answers,
+                                     prompt_text(seen, self.hint_style))
         try:
             self.llm.chat(messages, max_tokens=1)
             return True
@@ -493,35 +595,20 @@ class Assistant:
         # Text questions read the sign, not the scene: with the detector's "bus on the left,
         # 2 cars" in the prompt, "Which buses stop here?" got "a white bus and a yellow taxi"
         # instead of the route numbers (Jetson, set 2). The safety check below still uses `seen`.
-        hint = "" if is_reading_question(question) else prompt_text(seen)
+        hint = "" if is_reading_question(question) else prompt_text(seen, self.hint_style)
         messages, est = build_messages(question, image_b64, self.profile, self._recent_history(),
                                        self.budget, now, self.history_answers, hint)
-        warning, nearby, thing = path_warning(seen), person_nearby(seen), something_nearby(seen)
-        lead = warning if warning and is_path_question(question) else ""
+        answer = SpokenAnswer(question, seen, self.profile.name)  # the same steps as `test`
+
+        def say(sentences: list[str]) -> None:
+            for s in sentences:
+                self.speak(s)
+
         try:
-            if lead:  # the most important thing, said before the model even starts
-                self.speak(lead)
-
-            def speak_clean(sentence: str) -> None:
-                sentence = drop_contradictions(clean_answer(sentence, self.profile.name),
-                                               warning, nearby, thing)
-                if sentence:
-                    self.speak(sentence)
-
-            result = self.llm.chat(messages, on_sentence=speak_clean)
-            body = clean_answer(result.text, self.profile.name)
-            if warning or nearby or thing:
-                body = " ".join(x for x in (drop_contradictions(s, warning, nearby, thing)
-                                            for s in _SENTENCES.split(body)) if x)
-            result.text = f"{lead} {body}".strip()
-            described = "" if warning else describe(seen)
-            if described and not informative(result.text, warning):
-                self.speak(described)
-                result.text = f"{result.text} {described}".strip()
-            note = safety_note(question, result.text)
-            if note:
-                self.speak(note)
-                result.text = f"{result.text} {note}".strip()
+            say(answer.start())
+            result = self.llm.chat(messages, on_sentence=lambda s: say(answer.sentence(s)))
+            say(answer.finish())
+            result.text = answer.text
         except LlmUnavailable as e:
             log.warning("%s", e)
             return self._say(Reply(LLM_DOWN, "fallback", prompt_tokens_est=est))

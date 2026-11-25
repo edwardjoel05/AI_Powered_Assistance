@@ -1,0 +1,22 @@
+[Unit]
+Description=APA offline assistant and speech recognition
+After=apa-local-llm.service
+Wants=apa-local-llm.service
+
+[Service]
+Type=simple
+User=aditano
+Environment=HOME=/home/aditano
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/usr/lib/python3.10/dist-packages
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+WorkingDirectory=/home/aditano/AI_Powered_Assistance/local_assistant
+ExecStart=/home/aditano/AI_Powered_Assistance/local_assistant/.venv/bin/python -m apa_local.jetson_service --config config.jetson.yaml --port 8082
+Restart=on-failure
+RestartSec=5
+Nice=5
+OOMScoreAdjust=300
+MemoryMax=768M
+
+[Install]
+WantedBy=multi-user.target

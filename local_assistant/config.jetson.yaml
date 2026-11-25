@@ -1,0 +1,42 @@
+# The vest owns camera, YOLO26n inference, GPIO and speaker arbitration.
+llm:
+  base_url: http://127.0.0.1:8081/v1
+  model: lfm3-vl-2b
+  context_tokens: 4096
+  max_tokens: 120
+  max_sentences: 2
+  temperature: 0.0
+  presence_penalty: 0.0
+  request_timeout_s: 45.0
+  send_image: true
+  prewarm: false
+camera:
+  source: file:/dev/shm/apa_latest.jpg
+  max_width: 640
+  jpeg_quality: 75
+  read_width: 960   # sharper photo for "read the sign" questions when the vest sent a bigger frame; 0 = off
+detection:
+  source: file:/dev/shm/apa_detections.json
+  max_age_s: 1.0
+  # Optional, off by default: stairs and poles, which YOLO26n can't see. The
+  # model runs once per question on the question's photo. Read "Stairs and poles" in JETSON.md
+  # first: it needs onnxruntime-gpu, the model file and a higher MemoryMax for the bridge.
+  # hazard_models: [models/yolov8s-worldv2-tuned.onnx]
+stt:
+  backend: sherpa_whisper
+  model_dir: models/sherpa-onnx-whisper-base.en
+  num_threads: 2
+tts:
+  backend: auto
+  threads: 2
+trigger:
+  kind: keyboard
+hardware:
+  allow_power_commands: false
+memory:
+  profile_path: data/profile.json
+  max_notes: 20
+  history_turns: 3
+  history_answers: false
+debug:
+  save_frames: false

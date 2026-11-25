@@ -1,22 +1,29 @@
-"""Download the test photos for test_sets/set1, set2 and unseen, at most 1280 px wide.
+"""Download the test photos into test_sets/, at most 1280 px wide.
 
-    python scripts/get_test_sets.py              # both sets
-    python scripts/get_test_sets.py set2         # one set
-    python scripts/get_test_sets.py --force      # download again
+    python scripts/get_test_sets.py                   # every set
+    python scripts/get_test_sets.py dev/general_2     # one set (general_2 or old name set2 work too)
+    python scripts/get_test_sets.py --force           # download again
 
-All are example images that public GitHub projects ship with their code (sources in
-test_sets/README.md), so this works on the Jetson too. The photos aren't committed to our
-repo; each set's questions.csv is.
+dev/general_1-3 are example images that public GitHub projects ship with their code (sources in
+each folder's README.md). test/heldout_nov9 and detector/hazards come from Wikimedia Commons;
+their URLs, licenses and authors are in each folder's sources.csv. The photos aren't committed
+to our repo; each set's questions.csv is.
 """
 
 from __future__ import annotations
 
+import csv
 import sys
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 import cv2
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from apa_local.test_sets import ROOT as TEST_SETS, set_name  # noqa: E402
 
 RAW = "https://raw.githubusercontent.com/"
 ICDAR = RAW + "open-mmlab/mmocr/main/tests/data/det_toy_dataset/imgs/test/"  # ICDAR 2015, head-worn camera
@@ -26,7 +33,7 @@ DA1 = RAW + "LiheYoung/Depth-Anything/main/assets/examples/"
 DA2 = RAW + "DepthAnything/Depth-Anything-V2/main/assets/examples/"
 JI = RAW + "dusty-nv/jetson-inference/master/data/images/"  # NVIDIA's Jetson test photos
 SETS = {
-    "set1": {
+    "dev/general_1": {  # was set1
         "01_hallway_glass_doors.jpg": ICDAR + "img_2.jpg",
         "02_subway_platform_doors.jpg": ICDAR + "img_10.jpg",
         "03_station_walkway.jpg": ICDAR + "img_9.jpg",
@@ -43,7 +50,7 @@ SETS = {
         "14_receipt.jpg": QWEN + "ocr/ocr_example2.jpg",
         "15_bridge_walkway.jpg": DA2 + "demo06.jpg",
     },
-    "set2": {
+    "dev/general_2": {  # was set2
         "01_ramp_walkway.jpg": EAST + "img_10.jpg",
         "02_glass_office_doors.jpg": EAST + "img_14.jpg",
         "03_bus_stop.jpg": EAST + "img_2.jpg",
@@ -60,10 +67,10 @@ SETS = {
         "14_train_platform.jpg": ICDAR + "img_5.jpg",
         "15_sidewalk_vendor.jpg": DA1 + "demo3.png",
     },
-    # Held out: never tune on these (see test_sets/README.md). 01-15 written Oct 29 2026 and
-    # 16-74 on Oct 31 2026, each before any model saw them. ("url", 0.72) keeps only the top
+    # Was "unseen", held out until Oct 31 2026 (dev/general_3/README.md). 01-15 written Oct 29
+    # 2026 and 16-74 on Oct 31 2026, each before any model saw them. ("url", 0.72) keeps only the top
     # fraction of the photo; ("url", (left, top, right, bottom)) crops to that box (fractions).
-    "unseen": {
+    "dev/general_3": {  # was unseen
         "01_boardwalk_path.jpg": RAW + "THUDM/CogVLM/main/openai_demo/demo.jpg",
         "02_people_walking_toward.jpg": RAW + "pytorch/vision/main/gallery/assets/FudanPed00054.png",
         "03_highway.jpg": RAW + "IDEA-Research/Grounded-Segment-Anything/main/assets/car/frame_0001.png",
@@ -143,18 +150,39 @@ SETS = {
 WIDTH = 1280
 
 
+# Wikimedia refuses requests without a User-Agent that says who is asking.
+HEADERS = {"User-Agent": "APA-local-assistant-test-sets/1.0 (Villanova student project)"}
+# Sets listed in their own sources.csv (photo_file,url,...) instead of SETS above.
+for _name in ("test/heldout_nov9", "detector/hazards"):
+    SETS[_name] = {r["photo_file"]: r["url"]
+                   for r in csv.DictReader(open(TEST_SETS / _name / "sources.csv"))}
+
+
+def fetch(url: str) -> bytes:
+    """Download, waiting and retrying when the server says "too many requests" (Wikimedia)."""
+    for wait in (5, 15, 45, None):
+        try:
+            data = urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=30).read()
+            time.sleep(0.3)  # stay polite: about 3 photos a second at most
+            return data
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or wait is None:
+                sys.exit(f"couldn't download {url}: {e}")
+            time.sleep(wait)
+        except OSError as e:
+            sys.exit(f"couldn't download {url}: {e}")
+    raise AssertionError("unreachable")
+
+
 def download_set(name: str, force: bool) -> None:
-    out = Path(__file__).resolve().parents[1] / "test_sets" / name
+    out = TEST_SETS / name
     out.mkdir(parents=True, exist_ok=True)
     for photo, source in SETS[name].items():
         url, crop = source if isinstance(source, tuple) else (source, None)
         dest = out / photo
         if dest.exists() and not force:
             continue
-        try:
-            data = urllib.request.urlopen(url, timeout=30).read()
-        except OSError as e:
-            sys.exit(f"couldn't download {url}: {e}")
+        data = fetch(url)
         img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         if isinstance(crop, float):  # e.g. drop the OCR results printed under a sample photo
             img = img[: int(img.shape[0] * crop)]
@@ -172,7 +200,7 @@ def download_set(name: str, force: bool) -> None:
 
 def main() -> None:
     names = [a for a in sys.argv[1:] if not a.startswith("-")] or list(SETS)
-    for n in names:
+    for n in map(set_name, names):
         if n not in SETS:
             sys.exit(f"unknown set {n!r}; choose from {', '.join(SETS)}")
         download_set(n, "--force" in sys.argv)
