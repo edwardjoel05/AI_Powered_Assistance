@@ -1,6 +1,8 @@
 # Campus LoRA: where we are and what's next (saved Nov 24 2026)
 
 ## Where we are
+Full write-up with every number and method: [RESULTS.md](RESULTS.md). How to run each step: [README.md](README.md).
+
 - **Data:** 3,210 frames captured (vest, Nov 24). Selected 468 train / 132 test, plus 74 non-campus
   photos (`general_3`).
 - **Labels:** 1,581 train answers (v2) and 396 test answers. Style is in `data/labels/STYLE.md`.
