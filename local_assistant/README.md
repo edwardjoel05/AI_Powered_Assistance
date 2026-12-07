@@ -86,5 +86,3 @@ python -m apa_local check                 # shows what works
 ```
 
 Jetson setup, other models and every data column: [docs/REFERENCE.md](docs/REFERENCE.md).
-
-Written with help from Claude (Anthropic); reviewed and owned by the team.
